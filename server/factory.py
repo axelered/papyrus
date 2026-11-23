@@ -15,6 +15,7 @@ from server.api import health, inspect, markdown, render, screenshot
 from server.api.admission import Admission
 from server.config import Config, ConfigError, Settings
 from server.io.http import HttpFetcher
+from server.io.links import LINKS
 from server.io.locations import presigned_client
 from server.io.resolver import Resolver
 from server.services.base import Service
@@ -199,7 +200,8 @@ def create_app(settings: Settings | None = None, config: Config | None = None) -
         log_startup(resolved_settings, resolved_config, topology)
         async with AsyncExitStack() as stack:
             max_file_size = int(resolved_config.limits.max_file_size)
-            http = HttpFetcher(resolved_config.http, max_file_size)
+            links = LINKS if resolved_config.http.shared_links else ()
+            http = HttpFetcher(resolved_config.http, max_file_size, links=links)
             stack.push_async_callback(http.aclose)
             app.state.http = http
             presigned = presigned_client(resolved_config.http)

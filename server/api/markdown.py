@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from server.api.output import op_responses, respond, result_of, source_of
+from server.api.output import check_shared_file, op_responses, respond, result_of, source_of
 from server.api.request import op_context, openapi_body
 from server.auth import require_api_key
 from server.blocks.block import PagedDocument
@@ -67,6 +67,7 @@ async def markdown(request: Request) -> Response:
         # block ids hash the source as received: modernized and converted copies differ on every request
         with stage('hash'):
             sha256 = await asyncio.to_thread(sha256_file, original.path)
+        check_shared_file(source, original)
         # todo: for mode=OCR modernize can be skipped, office files are converted to PDF anyway
         with stage('modernize'):
             document = await services.convert.modernize(original, op.workspace)

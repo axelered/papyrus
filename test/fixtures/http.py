@@ -6,6 +6,7 @@ import pytest
 
 from server.config import HttpConfig
 from server.io.http import HttpFetcher
+from server.io.links import LinkResolver
 
 Handler = Callable[[httpx.Request], httpx.Response]
 FetcherFactory = Callable[..., HttpFetcher]
@@ -33,6 +34,7 @@ def make_fetcher() -> FetcherFactory:
         handler: Handler,
         dns: dict[str, list[str]] | None = None,
         max_file_size: int = 1024,
+        links: tuple[LinkResolver, ...] = (),
         **config: object,
     ) -> HttpFetcher:
         return HttpFetcher(
@@ -40,6 +42,7 @@ def make_fetcher() -> FetcherFactory:
             max_file_size,
             transport=httpx.MockTransport(handler),
             resolver=_resolver(dns),
+            links=links,
         )
 
     return make

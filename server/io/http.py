@@ -1,5 +1,6 @@
 import logging
 import mimetypes
+from collections.abc import Sequence
 from dataclasses import dataclass
 from email.message import Message
 from email.utils import collapse_rfc2231_value
@@ -12,6 +13,7 @@ import httpx
 from server import version
 from server.config import HttpConfig
 from server.errors import SourceFetchFailed, SourceForbidden, SourceNotFound, SourceTooLarge
+from server.io.links import LinkResolver
 from server.io.workspace import Workspace
 from server.utils.net import (
     HostForbidden,
@@ -20,6 +22,7 @@ from server.utils.net import (
     RedirectFailed,
     Resolver,
     SafeClient,
+    Target,
     pin_transport,
     resolve_host,
 )
@@ -36,6 +39,7 @@ class Fetched:
     path: Path
     url: str  # final URL after redirects
     status: int
+    link: str | None = None  # share link resolver the URL went through
 
 
 class HttpFetcher:
@@ -53,9 +57,11 @@ class HttpFetcher:
         transport: httpx.AsyncBaseTransport | None = None,
         resolver: Resolver = resolve_host,
         network: httpcore.AsyncNetworkBackend | None = None,
+        links: Sequence[LinkResolver] = (),
     ):
         self._config = config
         self._max_file_size = max_file_size
+        self._links = tuple(links)
         policy = HostPolicy(config.allowed_hosts, config.allow_private, resolver)
         if transport is None:
             transport = pin_transport(httpx.AsyncHTTPTransport(trust_env=False), policy, network)
@@ -70,10 +76,19 @@ class HttpFetcher:
     async def fetch(self, url: str, workspace: Workspace) -> Fetched:
         if not self._config.enabled:
             raise SourceForbidden('http(s) sources are disabled')
+        matched: list[str] = []
+
+        async def intercept(hop: httpx.URL) -> Target | None:
+            for link in self._links:
+                if (target := await link.resolve(hop, self._client)) is not None:
+                    matched.append(link.name)
+                    return target
+            return None
+
         try:
-            async with self._client.stream(url) as response:
+            async with self._client.stream(url, intercept=intercept if self._links else None) as response:
                 path = await self._save(response, workspace)
-                return Fetched(path, str(response.url), response.status_code)
+                return Fetched(path, str(response.url), response.status_code, matched[0] if matched else None)
         except HostForbidden as e:  # per hop on the name, and on connect for every new connection
             raise SourceForbidden(str(e)) from None
         except RedirectFailed as e:
