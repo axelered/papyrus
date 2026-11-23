@@ -332,7 +332,7 @@ class Location(Protocol):
     has no public option, a test fails if the private attribute changes. Rejected alternatives: rewriting the URL to
     the IP (pool keyed by IP reuses a TLS connection across hostnames), routing through `PinningProxy` (extra copy
     of every download).
-  - Per hop, `_check` before the request validates only the scheme and the `allowed_hosts` name; the DNS check
+  - Per hop, `SafeClient` before the request validates only the scheme and the `allowed_hosts` name; the DNS check
     happens on connect. `HostForbidden` from the backend maps to `403 source_forbidden`, `HostUnresolvable` to
     `502 source_fetch_failed`.
   - Tests run the real pinned transport over a fake socket layer (`HttpFetcher(network=...)`, httpcore
@@ -340,7 +340,8 @@ class Location(Protocol):
 - `trust_env=False`: the fetcher ignores `HTTP(S)_PROXY`, `SSL_CERT_FILE` and `.netrc`. A proxy would make
   `connect_tcp` validate the proxy instead of the target, and `.netrc` credentials must never reach user URLs. The
   browser never used env proxies either. todo: an explicit `http.proxy` (target name checked, the proxy resolves).
-- The file name is the decoded URL basename; when it has no extension, one is guessed from `Content-Type`.
+- The file name comes from `Content-Disposition`, else the decoded URL basename; when it has no extension, one is
+  guessed from `Content-Type`.
 - If `http.allowed_hosts` is non-empty, only those hosts are allowed.
 - Re-validate on every redirect, at most `http.max_redirects`. Enforce `http.timeout` and `limits.max_file_size`.
 - Rejection: `403 source_forbidden`.
