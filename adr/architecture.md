@@ -19,7 +19,7 @@ and returns the result as a file or JSON, or writes it to a configured destinati
 | Models / config      | Pydantic v2 models from YAML (pyyaml), pydantic-settings for env |
 | Process pools        | `pebble.ProcessPool` (per-task timeout kills the worker)       |
 | Worker hardening     | `pyseccomp` over the image `libseccomp.so.2`                   |
-| Remote sources       | httpx (SSRF-guarded)                                           |
+| Remote sources       | httpx (SSRF-guarded), share link resolvers, see `adr/links.md` |
 | Storage              | s3fs for `s3` locations, httpx for `s3presigned`, see Locations |
 | Markdown extraction  | markitdown with `pdf,docx,pptx,xlsx,xls,outlook` extras        |
 | Rendering            | pypdfium2 + Pillow (PyMuPDF rejected: AGPL)                    |
