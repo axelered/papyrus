@@ -30,6 +30,8 @@ docs:
     PDFs and documents read with OCR start each page with a `<!-- Page number: N -->` marker. `options.pageRange` reads only some pages (`1-5,8`): PDFs in every mode, images, presentations and Word documents with `ocr`. Markers keep the page numbers of the document, and `ocr.max_pages` counts only the selected pages, so a long document can be read in slices.
 
     `options.blocks` adds `document`: the pages as typed blocks (headings, text, tables, code, images) in reading order, each with its `offset` in `result.content` and, for PDFs read as text and pages read by Mistral, its `bbox` on the page as fractions. Use them to cite and highlight where a chunk or an answer comes from: the blocks of a chunk are the ones whose offsets overlap its `start` and `end`. Ids are stable for the same file read the same way. Images are written as `![]()` in the Markdown; `options.images: embed` puts their bytes in the image blocks as data URLs, which can make a response several megabytes. With a destination or `output: file`, blocks turn the output into the JSON document, as chunks do.
+
+    Public share links of Google Drive, Docs, Sheets and Slides, Dropbox, OneDrive and GitHub are processed as the file they share, not as a web page.
   type: text/markdown
 
 examples:
@@ -552,6 +554,94 @@ examples:
               ]
             }
           }
+  - name: Convert a shared Google Drive file
+    description: Share links of Google Drive, Dropbox, OneDrive and GitHub fetch the file they share, not the viewer page. `source.fetch.link` names the provider, `source.fetch.url` is the download URL and `source.name` the shared file name.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "https://drive.google.com/file/d/1aXlRdQ3-Report_2026/view?usp=sharing"
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "https://drive.google.com/file/d/1aXlRdQ3-Report_2026/view?usp=sharing",
+              "name": "Axelered Q3 Report.pdf",
+              "size": 18810,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "fetch": {
+                "url": "https://drive.usercontent.google.com/download?id=1aXlRdQ3-Report_2026&export=download&confirm=t",
+                "status": 200,
+                "link": "google-drive"
+              }
+            },
+            "result": {
+              "name": "Axelered Q3 Report.md",
+              "size": 3092,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup",
+              "encoding": "utf-8",
+              "content": "# Q3 Report\n\nAutomation coverage grew across every process we own.…"
+            },
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
+          }
+  - name: Convert a Google Doc
+    description: Google Docs, Sheets and Slides have no file of their own, so they are exported to `docx`, `xlsx` or `pptx` first. Headings, lists and tables come through in the Markdown.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "https://docs.google.com/document/d/1AxeLeReD-Playbook/edit?usp=sharing"
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "https://docs.google.com/document/d/1AxeLeReD-Playbook/edit?usp=sharing",
+              "name": "Automation Playbook.docx",
+              "size": 12240,
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "extension": "docx",
+              "label": "docx",
+              "group": "document",
+              "fetch": {
+                "url": "https://docs.google.com/document/d/1AxeLeReD-Playbook/export?format=docx",
+                "status": 200,
+                "link": "google-docs"
+              }
+            },
+            "result": {
+              "name": "Automation Playbook.md",
+              "size": 2410,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup",
+              "encoding": "utf-8",
+              "content": "# Automation Playbook\n\n## Discovery\n\n| Step | Owner |\n| --- | --- |\n…"
+            },
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
+          }
   - name: Chunk a web page for embeddings
     description: Return the Markdown and chunks of at most 256 tokens. Each chunk carries the headings it sits under and its offsets in `result.content`.
     request:
@@ -874,7 +964,7 @@ examples:
               "label": "markdown",
               "group": "markup"
             },
-            "options": { "readMode": "text" }
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
           }
   - name: Bring your own S3 credentials
     description: 'An inline connection reaches a bucket the server has no connector for, here a MinIO endpoint. The credentials apply to this request only and never appear in the response: `uri` is the path-style URL of the object. Without `accessKeyId` and `secretAccessKey` the request is anonymous and reads public buckets only.'
@@ -929,7 +1019,7 @@ examples:
               "label": "markdown",
               "group": "markup"
             },
-            "options": { "readMode": "text" }
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
           }
   - name: Use presigned URLs
     description: Your service signs a `GET` URL for the source and a `PUT` URL for the destination, so Papyrus never holds storage credentials. The result is uploaded with its MIME type as `Content-Type`. The response shows the URLs without their query, so signatures never reach responses or logs, and `source.fetch` is not set.
@@ -974,7 +1064,7 @@ examples:
               "label": "markdown",
               "group": "markup"
             },
-            "options": { "readMode": "text" }
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
           }
   - name: Name an unknown connector
     description: Connector URIs `s3://<connector>/<bucket>/<key>` must name a connector from the server configuration; any other name fails before anything is read.
@@ -1279,4 +1369,31 @@ examples:
             "status": 403,
             "code": "source_forbidden",
             "detail": "host '127.0.0.1' resolves to a non-public address"
+          }
+  - name: Reject a private share link
+    description: A share link that is not public returns a sign-in page instead of the file, which fails with `source_forbidden` rather than being processed as a web page. Share the file with anyone who has the link.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "https://drive.google.com/file/d/1PrIvAtE-Axelered/view"
+          }
+    response:
+      status: 403
+      statusText: Forbidden
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Forbidden",
+            "status": 403,
+            "code": "source_forbidden",
+            "detail": "google-drive link did not return a file, check that the file is shared publicly"
           }
