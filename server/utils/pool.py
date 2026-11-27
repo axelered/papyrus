@@ -6,6 +6,7 @@ from typing import Any, Self
 
 import pebble
 
+from server.utils import sandbox
 from server.utils.problem import ProblemError
 
 logger = logging.getLogger('papyrus.pool')
@@ -27,8 +28,10 @@ class PoolFailed(RuntimeError):
 class ProcessPool:
     """pebble pool started by `start()` or lazily by the first task
 
-    A timed out or cancelled task kills its worker, which pebble then replaces. `initializer` (top-level, no
-    arguments; use `functools.partial`) runs in every new worker before its first task.
+    A timed out or cancelled task kills its worker, which pebble then replaces. Every new worker first hardens itself
+    (`sandbox.harden`, required: without `network` it cannot open inet sockets), then runs `initializer` (top-level,
+    no arguments; use `functools.partial`; best effort warmup) before its first task (adr/architecture.md, Worker
+    Hardening).
     """
 
     def __init__(
@@ -38,17 +41,21 @@ class ProcessPool:
         timeout: float,
         max_tasks: int = 0,
         initializer: Callable[[], None] | None = None,
+        network: bool = False,
     ):
         self.name = name
         self.processes = processes
         self.timeout = timeout
         self.max_tasks = max_tasks
         self.initializer = initializer
+        self.network = network
         self._pool: pebble.ProcessPool | None = None
         # pebble kills the worker of any dispatched task it finds cancelled: extra tasks wait here, where cancel is free
         self._slots = asyncio.Semaphore(processes)
         self._ready: Any = None
         self._error: Any = None
+        # set by a worker that failed to harden: the pool is replaced on the next run, never used as it is
+        self._unhardened: Any = None
 
     @property
     def started(self) -> bool:
@@ -74,8 +81,11 @@ class ProcessPool:
             if self._pool is not None and not self._pool.active:
                 logger.warning('%s pool is broken, replacing it', self.name)
                 await self.aclose()
+            elif self._pool is not None and self._unhardened.is_set():
+                logger.error('%s worker is not sandboxed, replacing the pool', self.name)
+                await self.aclose()
             try:
-                future = self._ensure().schedule(fn, args=args, timeout=self.timeout)
+                future = self._ensure().schedule(_task, args=(fn, *args), timeout=self.timeout)
                 return await asyncio.wrap_future(future)
             except asyncio.CancelledError:
                 future.cancel()
@@ -87,6 +97,8 @@ class ProcessPool:
                 raise PoolFailed(f'{self.name} worker died') from e
             except ProblemError:
                 raise
+            except sandbox.SandboxError as e:
+                raise PoolFailed(f'{self.name} worker is not sandboxed') from e
             except Exception as e:
                 logger.warning('%s task failed', self.name, exc_info=e)
                 raise PoolFailed(f'{self.name} failed ({type(e).__name__})') from e
@@ -109,24 +121,33 @@ class ProcessPool:
             logger.info('starting %s pool with %s processes', self.name, self.processes)
             context = multiprocessing.get_context()
             self._ready, self._error = context.Semaphore(0), context.Array('c', ERROR_SIZE)
+            self._unhardened = context.Event()
             self._pool = pebble.ProcessPool(
                 max_workers=self.processes,
                 max_tasks=self.max_tasks,
                 initializer=_initialize,
-                initargs=(self.name, self.initializer, self._ready, self._error),
+                initargs=(self.name, self.network, self.initializer, self._ready, self._error, self._unhardened),
                 context=context,
             )
         return self._pool
 
 
-def _initialize(name: str, initializer: Callable[[], None] | None, ready: Any, error: Any) -> None:
-    """Never raises: a raising pebble initializer breaks the whole pool, so a recycled worker that fails here
-    stays up and its tasks retry their own lazy setup
+def _initialize(
+    name: str, network: bool, initializer: Callable[[], None] | None, ready: Any, error: Any, unhardened: Any
+) -> None:
+    """Never raises: a raising pebble initializer exits the worker, which breaks the whole pool or respawns in a loop
 
-    The first error is shared with the parent, which logs it formatted; the worker log goes to the last resort
-    stderr handler. todo: configure logging in pool workers (format, level) so worker logs match the parent.
+    Hardening is required: on failure the initializer is skipped, the parent replaces the pool and `_task` refuses
+    every task. The initializer is best effort: a recycled worker that fails it stays up and its tasks retry their own
+    lazy setup. The first error is shared with the parent, which logs it formatted; the worker log goes to the last
+    resort stderr handler. todo: configure logging in pool workers (format, level) so worker logs match the parent.
     """
     try:
+        try:
+            sandbox.harden(network)
+        except Exception:
+            unhardened.set()
+            raise
         if initializer is not None:
             initializer()
     except Exception as e:
@@ -136,6 +157,13 @@ def _initialize(name: str, initializer: Callable[[], None] | None, ready: Any, e
                 error.value = f'{type(e).__name__}: {e}'.encode()[: ERROR_SIZE - 1]
     finally:
         ready.release()
+
+
+def _task[T](fn: Callable[..., T], *args: Any) -> T:
+    """What `run()` schedules: no task ever runs in a worker that failed to harden"""
+    if not sandbox.hardened():
+        raise sandbox.SandboxError('worker is not sandboxed')
+    return fn(*args)
 
 
 def _noop() -> None:

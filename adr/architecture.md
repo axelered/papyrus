@@ -112,7 +112,7 @@ is built into `ProcessPool`, services never opt in.
 |--------------|-----------------------------------------------------|----------------------------------------------------|
 | initialize   | always, first: `sandbox.harden(network)`            | required: initializer skipped, error recorded, `start()` raises `PoolFailed`, `run()` raises `PoolFailed` and replaces the pool |
 | initializer  | the service warmup, with `workers.warmup`           | best effort: fatal in `start()`, logged in recycled workers, tasks fall back to their lazy `_ensure_*` setup |
-| task         | `_task(fn, *args)` scheduled by `run()`             | refuses to run `fn` (`PoolFailed`) when the worker is not hardened |
+| task         | `_task(fn, *args)` scheduled by `run()`             | refuses to run `fn` (`SandboxError`, raised as `PoolFailed`) when the worker is not hardened |
 
 - pebble cannot fail a worker cleanly: a raising initializer exits the worker, which either breaks the pool ("All
   workers expired") or respawns in a loop while other tasks run. The pebble initializer therefore never raises,
@@ -132,6 +132,7 @@ is built into `ProcessPool`, services never opt in.
     from `forkserver` and inherit none of the API's descriptors; a test asserts no inet socket in `/proc/self/fd`.
   - io_uring creates sockets (`IORING_OP_SOCKET`) past the `socket` rule; denied even where the runtime allows it.
   - libseccomp sets `NO_NEW_PRIVS` on load, which also blocks privilege gains through setuid binaries.
+  - `CTL_TSYNC`: the filter covers every thread of the worker, also threads a library started before it.
 - On non-Linux hosts (development) `harden()` is a no-op logged at debug. On Linux every failure (no
   `libseccomp.so.2`, no kernel support, `seccomp()` denied by the runtime) is an error, never a silent skip.
 - `network=True` skips the filter for a pool that needs the network; initialize and the `_task` check still run.
