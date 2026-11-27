@@ -32,6 +32,13 @@
 - [x] Layer tests: linked image control, filter only and registry only without the allowlist; chart survives the registry
 - [x] Remove the LibreOffice egress limitation from `SECURITY.md` and `docs/security.mdx`
 
+### Request Limits (spec: `adr/architecture.md` Body Limits)
+
+- [ ] FastAPI 0.165 `max_body_size` on the app (`max_file_size` + 1 MiB), `413` as `payload_too_large` problem+json
+- [ ] `read_with_limit()` for JSON bodies, `max_part_size` for `metadata`, `max_file_size` default 100 MiB
+- [ ] Tests: oversized multipart by `Content-Length` and chunked, oversized JSON stops early, oversized `metadata`
+- [ ] Remove the multipart limitation from `SECURITY.md`, `docs/security.mdx`, the chart and Future Issues
+
 ### Inspect (spec: `adr/inspect.md`)
 
 - [x] `POST /v1/inspect`: materialize and detect, return standardized source info and the type mismatch, no worker

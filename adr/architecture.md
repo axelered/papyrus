@@ -52,8 +52,8 @@ and returns the result as a file or JSON, or writes it to a configured destinati
 - After `materialize`, coordinators call `detect` to get a typed `Document` (content-based type, normalized extension)
   and route on it; see `adr/mime.md`.
 - Backends without filesystem access (remote sidecars, external APIs) receive streamed file content.
-- `limits.max_file_size` is enforced on upload copy (`413 payload_too_large`), http fetch and connector get
-  (`413 source_too_large`).
+- `limits.max_file_size` (default 100 MiB) is enforced on upload copy (`413 payload_too_large`), http fetch and
+  connector get (`413 source_too_large`).
 
 ## Services
 
@@ -173,11 +173,39 @@ caps, size-limited upload copy) lives in `utils/body.py`:
   `file://<part-name>`. A missing referenced part or malformed metadata gives `422 validation_error`.
 - Multipart accepts only `metadata` plus file parts (at most 8, unique names); any other form field is rejected so
   options misplaced outside `metadata` never get silently ignored.
-- JSON bodies are capped at 1 MiB (`413 payload_too_large`); anything other than JSON or multipart gives
-  `415 unsupported_media_type`.
+- Anything other than JSON or multipart gives `415 unsupported_media_type`.
 - Model errors use the wrapped validation shape; `loc` is relative to the request model (no `body` prefix).
 - Both forms are documented in OpenAPI via `openapi_extra` (`$ref` components, see `adr/api.md`).
 - todo: multiple file parts referenced from metadata by `file://<key>` (the URI scheme already supports it).
+
+### Body Limits
+
+Neither Starlette nor FastAPI bounds a body by default: `request.form()` spools every file part to the system temp dir
+and `request.body()` holds the whole body in memory before any route check. The limits stop the stream instead:
+
+| Limit              | Value                         | Enforced by                                          | Error                   |
+|--------------------|-------------------------------|------------------------------------------------------|-------------------------|
+| Request body       | `max_file_size` + 1 MiB       | FastAPI `max_body_size` on the app                   | `413 payload_too_large` |
+| JSON body          | 1 MiB (`MAX_JSON_BODY`)       | `read_with_limit()` in `utils/body.py`               | `413 payload_too_large` |
+| `metadata` field   | 1 MiB (`MAX_JSON_BODY`)       | Starlette `max_part_size`                            | `400 bad_request`       |
+| Each file part     | `max_file_size`               | `save_upload` copy into the workspace                | `413 payload_too_large` |
+| File parts         | 8                             | Starlette `max_files`                                | `400 bad_request`       |
+
+- The request body limit is the one bounding disk and memory: FastAPI (on Starlette `RequestBodyLimitMiddleware`)
+  rejects a too large `Content-Length` on the first read and counts streamed bytes, so chunked bodies and a lying
+  `Content-Length` stop at the limit too. The 1 MiB covers `metadata` and multipart framing. It is derived, not
+  configured; all file parts share it.
+- The framework raises `HTTPException(413)` inside the route, so the problem handlers render it (`413` maps to
+  `payload_too_large` in `_HTTP_CODES`).
+- `read_with_limit(request, limit) -> bytes` reads `request.stream()` and raises `PayloadTooLarge` as soon as the
+  total passes `limit`: a JSON body never holds more than 1 MiB plus one chunk, whatever the body limit allows.
+- Multipart text fields are built in memory by the parser, never spooled, so `metadata` needs no streamed read:
+  `request.form(max_part_size=MAX_JSON_BODY)` ties its cap to the JSON one. Its `400` differs from the JSON `413`,
+  a `413` would need our own multipart parser.
+- An upload is written twice on disk (Starlette spool, then the workspace copy): `tmp_dir` sizing counts
+  `2 × max_file_size` per request in flight. The single write would need our own multipart parser, not worth it yet.
+- A reverse proxy body limit is optional defense in depth.
+- todo: the body limit becomes `max_files × max_file_size + 1 MiB` (or a config key) with multiple file parts.
 
 ### URIs
 
@@ -258,7 +286,7 @@ todo: generic `POST /v1/pipeline` with a step DSL, built on the same services.
   image ships none).
 - `${VAR}` placeholders are expanded from the environment in parsed string values (never in raw YAML text, so env
   values cannot inject YAML) before validation; an undefined variable fails startup.
-- Unknown keys are rejected. Durations are seconds, sizes accept units (`100MB`, `2MiB`).
+- Unknown keys are rejected. Durations are seconds, sizes accept units (`100MiB`, `2MB`).
 - Validated once at boot (fail fast), immutable afterwards.
 - CORS (`utils/cors.py`): Starlette `CORSMiddleware`, outermost, built on the first request because the config
   loads in the lifespan. Off by default. Methods, allowed and exposed headers are fixed in code; credentials are
@@ -270,7 +298,7 @@ workers:
   max_queue: 64            # in-flight requests per container
 
 limits:
-  max_file_size: 100MB
+  max_file_size: 100MiB
   deadline: 300            # seconds
   tmp_dir: /tmp/papyrus    # default: system temp dir + /papyrus
 
@@ -316,7 +344,7 @@ RFC 9457 problem+json with a stable `code` extension. Codes are part of the publ
 
 | Status | Codes                                                                              |
 |--------|------------------------------------------------------------------------------------|
-| 400    | `bad_request` (malformed multipart)                                                |
+| 400    | `bad_request` (malformed multipart, too many parts, `metadata` over 1 MiB)         |
 | 401    | `unauthorized`                                                                     |
 | 403    | `source_forbidden`                                                                 |
 | 404    | `source_not_found`, `not_found` (unknown route)                                    |
