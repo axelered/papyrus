@@ -9,7 +9,8 @@ Internal conversion of legacy and OpenDocument formats with LibreOffice, so exis
 - No soffice startup per conversion: one LibreOffice instance stays loaded per worker process.
 - One Python interpreter (3.14 venv), no RPC, no ports, no daemon supervision code.
 - Structure survives conversion: legacy text formats become OOXML, not PDF, so markitdown keeps headings and tables.
-- Untrusted documents can neither run macros nor reach the network or the local filesystem through links.
+- Untrusted documents can neither run macros nor reach the network or the local filesystem through links, and a
+  document that exploits LibreOffice cannot open a network connection.
 - todo: public `POST /v1/convert` (Gotenberg-like, any supported format to `pdf` or OOXML) on top of this service.
 
 ## Decision
@@ -106,6 +107,29 @@ Set in the worker environment before `lok_init`:
 - The remote guard is proven: without `LOK_HOST_ALLOWLIST` a linked image is fetched during both `pdf` and `docx`
   export, with it nothing is requested.
 
+Written to the profile `registrymodifications.xcu` (`REGISTRY`), so link paths outside the allowlist check stay off
+(keys checked against LibreOffice 25.2.3 of the image):
+
+| Key                                                     | Default | Set     | Covers                                    |
+|---------------------------------------------------------|---------|---------|-------------------------------------------|
+| `Office.Common/Security/Scripting/DisableActiveContent` | `false` | `true`  | macros, DDE and OLE links (24.8+ switch) |
+| `Office.Common/Security/Scripting/BlockUntrustedRefererLinks` | `false` | `true` | links from untrusted documents       |
+| `Office.Calc/Content/Update/Link`                       | `2`     | never   | external sheet links, `WEBSERVICE()`      |
+| `Office.Writer/Content/Update/Link`                     | `1`     | never   | linked sections and images                |
+
+- todo: the compiled schema has no descriptions; "never" is expected to be `1` in Calc and `2` in Writer (each
+  default is "on request"), the fixtures decide.
+- A document may carry its own `LinkUpdateMode` in ODF `settings.xml`; `Batch=true` only cancels the "update
+  links?" prompt, so a fixture forces "always" to prove the global keys win.
+
+### Network Filter
+
+Defense in depth for what configuration cannot stop: an exploit runs its own code and opens sockets directly. Every
+pool worker installs a seccomp filter on itself before loading LibreOffice (`adr/architecture.md`, Worker
+hardening), so conversions run with no inet sockets under the default Docker and Kubernetes profiles, without
+privileges or user namespaces. Legitimate link code gets `EPERM` and the conversion still succeeds without the
+linked content.
+
 ## Errors
 
 | Case                                                  | Error                        |
@@ -130,6 +154,11 @@ Passed. `test/services/test_convert.py` covers it as `full` tests, run in the im
 3. Recycling (`max_tasks=1`) re-initializes LibreOffice in a fresh worker without hanging.
 4. A timed out conversion kills the worker, the next worker converts the same file and the stale profile is pruned.
 5. Remote linked images are not fetched; `file://` sections are not embedded.
+6. Link fixtures against the stub server request nothing and still convert: a Calc `WEBSERVICE()` cell, a Calc
+   external sheet link, a Writer linked section whose `settings.xml` forces `LinkUpdateMode` always, a DDE field.
+   A negative control with the registry keys and the network filter off proves each fixture does fetch.
+7. With the registry keys off and the network filter on, the `WEBSERVICE()` fixture still requests nothing: the two
+   layers hold independently.
 
 Run with the dekit `test` task locally; CI runs them on every change (`adr/development.md`).
 
@@ -144,4 +173,3 @@ Run with the dekit `test` task locally; CI runs them on every change (`adr/devel
 ## Out of Scope
 
 - OCR, printing, document comparison, password supply for encrypted input.
-- todo: deny network egress for the whole worker (network namespace or deployment policy) as defense in depth.

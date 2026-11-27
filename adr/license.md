@@ -29,6 +29,7 @@ Licenses as SPDX expressions, derived from the locked package metadata (`uv.lock
 | pydantic-settings  | 2.16.3   | MIT                        | Yes             |
 | pypdfium2          | 5.15.2   | Apache-2.0 OR BSD-3-Clause | Yes             |
 | python-multipart   | 0.0.34   | Apache-2.0                 | Yes             |
+| pyseccomp          | 0.1.2    | MIT                        | Yes             |
 | pyyaml             | 6.0.3    | MIT                        | Yes             |
 | s3fs               | 2026.9.0 | BSD-3-Clause               | Yes             |
 | tiktoken           | 0.14.0   | MIT                        | Yes             |
@@ -52,6 +53,7 @@ Licenses as SPDX expressions, derived from the locked package metadata (`uv.lock
 | Debian base system                          | `python:3.14-slim`     | Mixed, per package (`/usr/share/doc/*/copyright`) | Yes, per package |
 | LibreOffice writer, calc, impress (nogui)   | apt                    | MPL-2.0                                           | Yes, unmodified  |
 | fonts-liberation                            | apt                    | OFL-1.1                                           | Yes              |
+| libseccomp2 (loaded by `pyseccomp`)         | `python:3.14-slim`     | LGPL-2.1-only                                     | Yes, unmodified  |
 | tini                                        | apt                    | MIT                                               | Yes              |
 | chrome-headless-shell (Chromium)            | `playwright install`   | BSD-3-Clause, plus bundled third-party licenses   | Yes              |
 | Playwright driver (Node.js bundled)         | `playwright` wheel     | Apache-2.0, Node.js MIT                           | Yes              |

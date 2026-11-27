@@ -18,6 +18,7 @@ and returns the result as a file or JSON, or writes it to a configured destinati
 | HTTP                 | FastAPI, single uvicorn process per container (no `--workers`) |
 | Models / config      | Pydantic v2 models from YAML (pyyaml), pydantic-settings for env |
 | Process pools        | `pebble.ProcessPool` (per-task timeout kills the worker)       |
+| Worker hardening     | `pyseccomp` over the image `libseccomp.so.2`                   |
 | Remote sources       | httpx (SSRF-guarded)                                           |
 | Connectors           | fsspec (s3fs now; other protocols by adding the dependency)    |
 | Markdown extraction  | markitdown with `pdf,docx,pptx,xlsx,xls,outlook` extras        |
@@ -85,7 +86,8 @@ Rules:
   OCR SDKs load in the API process, only the one of the configured backend.
 - **Pool helper** (`utils/pool.py`): wraps `pool.schedule(fn, args, timeout)` with `asyncio.wrap_future`, gated by an `asyncio.Semaphore(processes)`, raises
   `PoolTimeout` and `PoolFailed` (worker crash), and cancels the future on `CancelledError`; `services/base.py`
-  `pool_errors()` maps them to `504 processing_timeout` and `500 processing_failed`.
+  `pool_errors()` maps them to `504 processing_timeout` and `500 processing_failed`. See Worker Hardening for the
+  worker lifecycle.
 - **Worker errors:** worker functions translate library exceptions into `ProblemError` subclasses (raised
   `from None`) so the parent never unpickles library exception types; anything else surfaces as `processing_failed`.
 - **Worker arguments and results** are the wire models from `server/types/` (pydantic models pickle), never a parallel
@@ -98,6 +100,46 @@ Rules:
   todo: make per-service sizes, timeouts and `max_tasks` configurable in YAML.
 - **Daemon services** own their instance supervision: health checks, restart on crash, restart of the leased instance
   after a timeout before it is returned to the queue.
+
+### Worker Hardening
+
+Pool workers parse hostile documents, so every worker restricts itself before it loads any library. The restriction
+is built into `ProcessPool`, services never opt in.
+
+`ProcessPool(name, processes, timeout, max_tasks=0, initializer=None, network=False)`. A worker has three phases:
+
+| Phase        | Runs                                                | On failure                                         |
+|--------------|-----------------------------------------------------|----------------------------------------------------|
+| initialize   | always, first: `sandbox.harden(network)`            | required: initializer skipped, error recorded, `start()` raises `PoolFailed`, `run()` raises `PoolFailed` and replaces the pool |
+| initializer  | the service warmup, with `workers.warmup`           | best effort: fatal in `start()`, logged in recycled workers, tasks fall back to their lazy `_ensure_*` setup |
+| task         | `_task(fn, *args)` scheduled by `run()`             | refuses to run `fn` (`PoolFailed`) when the worker is not hardened |
+
+- pebble cannot fail a worker cleanly: a raising initializer exits the worker, which either breaks the pool ("All
+  workers expired") or respawns in a loop while other tasks run. The pebble initializer therefore never raises,
+  failures travel through the shared error array, and `_task` closes the window before the parent notices.
+- `utils/sandbox.py` `harden(network)`: idempotent, `hardened()` reports the state. With `network=False` (default)
+  it loads a seccomp filter, default allow:
+
+  | Syscall          | Condition            | Action        |
+  |------------------|----------------------|---------------|
+  | `socket`         | `domain != AF_UNIX`  | `ERRNO(EPERM)` |
+  | `io_uring_setup` | always               | `ERRNO(EPERM)` |
+
+  - Allowlist on the domain, so any family other than `AF_UNIX` (inet, raw, packet, netlink) is denied; pebble and
+    multiprocessing need only pipes and `AF_UNIX`.
+  - `EPERM`, not kill: library code reaching for the network fails softly and the task still completes.
+  - `connect`, `sendto` are not filtered: no inet socket can exist. This holds because Python 3.14 workers start
+    from `forkserver` and inherit none of the API's descriptors; a test asserts no inet socket in `/proc/self/fd`.
+  - io_uring creates sockets (`IORING_OP_SOCKET`) past the `socket` rule; denied even where the runtime allows it.
+  - libseccomp sets `NO_NEW_PRIVS` on load, which also blocks privilege gains through setuid binaries.
+- On non-Linux hosts (development) `harden()` is a no-op logged at debug. On Linux every failure (no
+  `libseccomp.so.2`, no kernel support, `seccomp()` denied by the runtime) is an error, never a silent skip.
+- `network=True` skips the filter for a pool that needs the network; initialize and the `_task` check still run.
+  All current pools (markdown, render, convert) keep the default: OCR calls run in the API process and tokenizers
+  and grammars are prefetched at build (`scripts/prefetch.py`), so a missing asset fails instead of downloading.
+- No config switch to turn the filter off.
+- The Chromium daemon is not a pool and is out of scope (`adr/browser.md`, Sandbox).
+- todo: `limit_memory()` (`RLIMIT_AS` per pool) in the same initialize phase.
 
 ## Request Contract
 
@@ -327,7 +369,8 @@ server/
     text.py            text decoding, CommonMark fences
     net.py             host resolution and public address policy
     proxy.py           pinning forward proxy (CONNECT and http)
-    pool.py            pebble pool helper: start, run, aclose, own timeout and failure errors
+    pool.py            pebble pool helper: start, run, aclose, own timeout and failure errors, worker phases
+    sandbox.py         worker hardening: seccomp network filter
   api/
     admission.py       non-blocking in-flight counter (event loop only, no semaphore needed)
     request.py         op context (admission, workspace, deadline), body -> model, OpenAPI request body

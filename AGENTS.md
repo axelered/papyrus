@@ -21,6 +21,16 @@
 - [!] Per-service queue caps against head-of-line blocking
 - [!] Metrics
 - [!] Embedding-based semantic chunking strategy (chonkie `SemanticChunker`)
+- [!] Review the whole `ProcessPool` failure model (`server/utils/pool.py`), it may be brittle: pebble breaks the pool or respawns in a loop when an initializer raises, so failures are carried through a shared error array, lazy `_ensure_*` setup and broken-pool replacement in `run()`
+
+### Security (spec: `adr/architecture.md` Worker Hardening, `adr/convert.md` Security)
+
+- [ ] `utils/sandbox.py` `harden(network)` with `pyseccomp`: deny `socket` outside `AF_UNIX` and `io_uring_setup` with `EPERM`, no-op off Linux, error on Linux
+- [ ] `ProcessPool`: `network=False`, initialize phase before the initializer, `_task` guard, `start()` and `run()` fail on an initialize error
+- [ ] Sandbox tests: inet denied, `AF_UNIX` works, io_uring denied, no inherited inet descriptors, `_task` refuses after a forced failure, `network=True` allows sockets
+- [ ] LibreOffice registry: `DisableActiveContent`, `BlockUntrustedRefererLinks`, Calc and Writer `Content/Update/Link` never
+- [ ] Link fixtures (`WEBSERVICE()`, external sheet, Writer section forcing always, DDE) with a negative control and a filter-only run
+- [ ] Remove the LibreOffice egress limitation from `SECURITY.md` and `docs/security.mdx` once implemented
 
 ### Inspect (spec: `adr/inspect.md`)
 
@@ -184,7 +194,6 @@
 - SSRF guard is vulnerable to DNS rebinding until the validated IP is pinned on connect (`server/io/http.py`)
 - Chromium runs without its sandbox by default (Docker seccomp blocks user namespaces): a renderer exploit runs as the API user with access to secrets and workspaces
 - Pool workers have no memory limit: an image inside a hostile PDF can expand to gigabytes in pdfium, outside Pillow's bomb guard, and the OOM kill can take the API process
-- LibreOffice workers keep network access; deny egress for the worker (network namespace or deployment policy)
 - LibreOffice adds about 630 MB to the image and about 330 MB RAM per convert worker, 1 GB+ spikes on large files
 - `workers.processes: auto` uses `os.cpu_count()`, which ignores container CPU limits: a 2 CPU container on a 32 core host starts 32 processes per pool
 - The docs site drops Bruno error examples: `json` bodies map to `application/json`, errors are `application/problem+json`, and statuses covered only by the `4XX` and `5XX` ranges are skipped as not in the contract (axelered/docs `scripts/bruno.ts`)
