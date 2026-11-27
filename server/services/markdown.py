@@ -10,7 +10,7 @@ from server.types.common import FormatGroup, FormatLabel
 from server.types.markdown import Chunk, ChunkingOptions, Extracted
 from server.utils.pool import ProcessPool
 from server.utils.problem import ProblemError
-from server.utils.text import decode_text, fence
+from server.utils.text import decode_text, fence, join_pages
 
 if TYPE_CHECKING:
     # detection loads magika, which pool workers must not import
@@ -21,7 +21,8 @@ MAX_TASKS = 100
 
 CHUNKS = TypeAdapter(list[Chunk])
 
-# formats markitdown reads; legacy office formats are modernized before (ConvertService.modernize)
+# formats read as text: PDFs by LiteParse, the others by markitdown; legacy office formats are modernized before
+# (ConvertService.modernize)
 FORMATS = frozenset(
     {
         FormatLabel.PDF,
@@ -49,13 +50,15 @@ FORMATS = frozenset(
 logger = logging.getLogger('papyrus.markdown')
 
 _converter: Any = None
+_pdf_parser: Any = None
 
 
 def init_worker() -> None:
-    """Pool initializer: markitdown and the chunking libraries loaded before the first task"""
+    """Pool initializer: markitdown, LiteParse and the chunking libraries loaded before the first task"""
     from server.services import chunking
 
     _ensure_converter()
+    _ensure_pdf_parser()
     chunking.configure()
     import chonkie  # noqa: F401
     import pypdfium2  # noqa: F401  the OCR classifier
@@ -81,6 +84,22 @@ def convert_to_markdown(
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
     _write(result.markdown, target, chunking, chunks_target)
     return result.title
+
+
+def read_pdf(
+    source: str, target: str, chunking: ChunkingOptions | None = None, chunks_target: str | None = None
+) -> int:
+    """Pool worker: the PDF text layer read by LiteParse, one page marker per page; returns the page count"""
+    from liteparse import ParseError
+
+    try:
+        result = _ensure_pdf_parser().parse(source)
+    except ParseError:
+        raise UnsupportedFormat('file could not be read as PDF, it may be corrupted, encrypted or mislabeled') from None
+    except Exception as e:
+        raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
+    _write(join_pages((page.page_num, page.markdown) for page in result.pages), target, chunking, chunks_target)
+    return result.total_pages
 
 
 def fence_code(
@@ -116,6 +135,16 @@ def _ensure_converter() -> Any:
 
         _converter = MarkItDown(enable_plugins=False)
     return _converter
+
+
+def _ensure_pdf_parser() -> Any:
+    global _pdf_parser
+    if _pdf_parser is None:
+        from liteparse import LiteParse
+
+        # adr/liteparse.md, PDF Reader: text layer only, headers and footers kept as in OCR
+        _pdf_parser = LiteParse(ocr_enabled=False, output_format='markdown', keep_headers_footers=True, quiet=True)
+    return _pdf_parser
 
 
 def _write(markdown: str, target: str, chunking: ChunkingOptions | None, chunks_target: str | None) -> None:
@@ -160,6 +189,12 @@ class MarkdownService(Service):
         if value.derived and value.group == FormatGroup.CODE:
             await self._fence_code(document.path, target, value.label, chunking, chunks_target)
             return Extracted()
+        if value.label == FormatLabel.PDF:
+            with pool_errors():
+                count = await self._pool.run(
+                    read_pdf, str(document.path), str(target), chunking, _optional(chunks_target)
+                )
+            return Extracted(page_count=count)
         return Extracted(title=await self._convert(document.path, target, chunking, chunks_target))
 
     async def needs_ocr(self, document: 'Document') -> bool:

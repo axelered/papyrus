@@ -1,6 +1,6 @@
 # LiteParse
 
-LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reader of PDFs in `POST /v1/markdown`, and `options.pageRange` selects the pages to read in every mode where the reader has pages. markitdown keeps every other format (`adr/markdown.md`). OCR stays with `adr/ocr.md` and `adr/ocr-local.md`. Status: agreed, not implemented. Benchmark: `test/benchmarks/liteparse/` (its README maps the script); outputs stay in `.nogit/`.
+LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reader of PDFs in `POST /v1/markdown`, and `options.pageRange` selects the pages to read in every mode where the reader has pages. markitdown keeps every other format (`adr/markdown.md`). OCR stays with `adr/ocr.md` and `adr/ocr-local.md`. Status: PDF reader implemented, page range agreed. Benchmark: `test/benchmarks/liteparse/` (its README maps the script); outputs stay in `.nogit/`.
 
 ## Why
 
@@ -32,7 +32,7 @@ LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reade
 - Output: each page starts with `<!-- Page number: N -->` (`adr/ocr.md`, Page Markers), `N` the page's number in the document; pages are joined by a blank line. `chunks[].page` follows from the markers as in `ocr` mode.
 - `source.title` stays omitted for PDFs: markitdown sets none either.
 - Errors: LiteParse `ParseError` (corrupt, encrypted, mislabeled) is `415 unsupported_format`, as markitdown failures; anything else is `500 processing_failed`.
-- Dependencies: add `liteparse`; drop the `pdf` extra of markitdown (pdfminer, its only PDF backend). The wheel bundles its own pdfium next to `pypdfium2`. todo: check Linux wheels for amd64 and arm64 and the image build before merging; only the macOS wheel was seen.
+- Dependencies: add `liteparse`; drop the `pdf` extra of markitdown (pdfminer, its only PDF backend). The wheel bundles its own pdfium next to `pypdfium2`. 2.21.3 ships `manylinux_2_28` wheels for amd64 and arm64.
 - todo: add LiteParse and its bundled pdfium to `adr/license.md` once `feat/license` is merged.
 
 ## Page Range

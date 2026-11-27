@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from fsspec import AbstractFileSystem
 
-from test.fixtures.samples import HTML, PYTHON
+from test.fixtures.samples import HTML, PYTHON, pdf_streams, pdf_text
 
 pytestmark = pytest.mark.usefixtures('chunking_assets')
 
@@ -103,3 +103,18 @@ def test_openapi_exposes_enums(client: TestClient):
     tokenizer = json.dumps(schemas['Tokenizer'])
     assert schemas['ChunkingOptions']['properties']['tokenizer']['$ref'] == '#/components/schemas/Tokenizer'
     assert 'o200k_base' in tokenizer and 'cl100k_base' in tokenizer
+
+
+def test_pdf_text_chunks_carry_their_page(client: TestClient, auth_headers: dict[str, str]):
+    # each page fills a chunk: page markers are not section boundaries
+    first = pdf_text(*[b'Revenue grew in every region this quarter.'] * 10)
+    content = pdf_streams(first, pdf_text(*[b'Next quarter looks stable for every team.'] * 10))
+
+    response = _post(client, auth_headers, 'report.pdf', content, options={'chunking': {'maxTokens': 64}})
+
+    body = response.json()
+    assert response.status_code == 200, response.text
+    assert body['source']['pageCount'] == 2
+    pages = [chunk['page'] for chunk in body['chunks']]
+    assert pages == sorted(pages)
+    assert set(pages) == {1, 2}

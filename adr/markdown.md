@@ -1,6 +1,6 @@
 # Markdown Extraction
 
-`POST /v1/markdown` extracts markdown from a document with markitdown (`readMode: text`, the default; PDFs move to LiteParse, `adr/liteparse.md`) or by reading
+`POST /v1/markdown` extracts markdown from a document with markitdown, PDFs with LiteParse (`readMode: text`, the default; `adr/liteparse.md`) or by reading
 page images with a vision model (`readMode: ocr`, `adr/ocr.md`). This document covers `text`. Follows the request, output, error and
 service conventions of `adr/architecture.md`.
 
@@ -26,7 +26,8 @@ curl -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
 - One `MarkItDown(enable_plugins=False)` per worker process, created on first task.
 - Markdown is written with `\n` newlines regardless of platform.
 - Sizing heuristics: `processes = workers.processes`, timeout 120s, `max_tasks` 100.
-- Formats: markitdown built-ins plus the `pdf,docx,pptx,xlsx,xls,outlook` extras.
+- Formats: markitdown built-ins plus the `docx,pptx,xlsx,xls,outlook` extras. PDFs go to LiteParse (`read_pdf`, same
+  pool, one parser per worker): page markers, `source.pageCount`, OCR off (`adr/liteparse.md`, PDF Reader).
 - Allowlist (format labels from `adr/mime.md`): `pdf`, `docx`, `pptx`, `xlsx`, `xls`, `outlook`, `html`, `csv`,
   `tsv`, `markdown`, `txt`, `json`, `jsonl`, `xml`, `rss`, `atom`, `ipynb`, `epub`, `zip`, plus every derived text
   format (`MARKDOWN_FORMATS` and `accepts` in `api/markdown.py`).
@@ -61,4 +62,4 @@ curl -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
 ## Out of Scope
 
 - markitdown plugins, LLM image descriptions, audio transcription, Azure Document Intelligence.
-- Scanned PDFs give empty markdown in `text` mode; `readMode: ocr` reads them (`adr/ocr.md`).
+- Scanned PDFs give empty pages in `text` mode; `readMode: ocr` reads them (`adr/ocr.md`).

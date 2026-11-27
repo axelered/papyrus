@@ -8,7 +8,7 @@ from server.errors import UnsupportedFormat
 from server.services.detect import Document, lookup
 from server.services.markdown import MarkdownService
 from test.fixtures.documents import BINARY, CSV, HTML, DocumentFactory
-from test.fixtures.samples import PDF_IMAGE, pdf, pdf_streams
+from test.fixtures.samples import PDF_IMAGE, pdf, pdf_streams, pdf_text
 
 pytestmark = pytest.mark.anyio
 
@@ -37,6 +37,23 @@ async def test_converts_csv_to_table(service: MarkdownService, make_document: Do
 
     assert (await service.read(_document(make_document('data.csv', CSV), 'csv'), target)).title is None
     assert '| alpha | 1 |' in target.read_text(encoding='utf-8')
+
+
+async def test_reads_pdf_pages_with_markers(service: MarkdownService, make_document: DocumentFactory, tmp_path: Path):
+    target = tmp_path / 'out.md'
+    content = pdf_streams(pdf_text(b'First page'), pdf_text(b'Second page'))
+
+    result = await service.read(_document(make_document('two.pdf', content), 'pdf'), target)
+
+    assert result.page_count == 2
+    assert target.read_text(encoding='utf-8') == (
+        '<!-- Page number: 1 -->\n\nFirst page\n\n<!-- Page number: 2 -->\n\nSecond page'
+    )
+
+
+async def test_rejects_broken_pdf(service: MarkdownService, make_document: DocumentFactory, tmp_path: Path):
+    with pytest.raises(UnsupportedFormat):
+        await service.read(_document(make_document('broken.pdf', pdf()[:60] + bytes(2000)), 'pdf'), tmp_path / 'o.md')
 
 
 async def test_rejects_unsupported_binary(service: MarkdownService, make_document: DocumentFactory, tmp_path: Path):

@@ -28,6 +28,7 @@ from server.types.convert import ConvertFormat
 from server.types.markdown import ChunkingOptions, Extracted
 from server.types.render import Fit
 from server.utils.problem import ProblemError
+from server.utils.text import join_pages
 from server.utils.timing import stage
 
 TIMEOUT = 120
@@ -134,9 +135,7 @@ class OcrService(Service):
         with stage('pages'):
             pages = await _in_order(read, count, self.config.concurrency)
         unit = 'Slide' if document.format.group == FormatGroup.PRESENTATION else 'Page'
-        markdown = '\n\n'.join(
-            f'<!-- {unit} number: {number} -->\n\n{text}'.rstrip() for number, text in enumerate(pages, start=1)
-        )
+        markdown = join_pages(enumerate(pages, start=1), unit)
         target.write_text(markdown, encoding='utf-8', newline='')
         if chunking is not None and chunks_target is not None:
             with stage('chunk'):

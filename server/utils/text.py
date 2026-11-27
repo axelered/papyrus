@@ -1,4 +1,10 @@
 import re
+from collections.abc import Iterable
+
+
+def join_pages(pages: Iterable[tuple[int, str]], unit: str = 'Page') -> str:
+    """Pages as markdown, each after its `<!-- Page number: N -->` marker (adr/ocr.md, Page Markers)"""
+    return '\n\n'.join(f'<!-- {unit} number: {number} -->\n\n{text}'.rstrip() for number, text in pages)
 
 
 def fence(text: str, language: str) -> str:
