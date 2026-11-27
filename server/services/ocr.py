@@ -27,6 +27,7 @@ from server.types.common import FormatGroup, FormatLabel, ImageFormat
 from server.types.convert import ConvertFormat
 from server.types.markdown import ChunkingOptions, Extracted
 from server.types.render import Fit
+from server.utils.pages import PageRange
 from server.utils.problem import ProblemError
 from server.utils.text import join_pages
 from server.utils.timing import stage
@@ -116,26 +117,44 @@ class OcrService(Service):
         target: Path,
         chunking: ChunkingOptions | None = None,
         chunks_target: Path | None = None,
+        pages: PageRange | None = None,
     ) -> Extracted:
-        """Writes the pages read by the backend to `target` and chunks them (adr/ocr.md, Scheduling)"""
+        """Writes the pages read by the backend to `target` and chunks them (adr/ocr.md, Scheduling)
+
+        `pages` selects the pages to read: the first selected page is rendered first and tells the page count, the
+        selection is checked against it and `max_pages` counts the selected pages (adr/liteparse.md, OCR).
+        """
         source = await self._pdf(document, workspace)
+        start = pages.spans[0][0] if pages is not None else 1
         with stage('render'):
             try:
-                first, raster = await self._render_page(source, workspace, 1)
+                first, raster = await self._render_page(source, workspace, start)
             except PageOutOfRange:
-                raise UnsupportedFormat('the document has no pages') from None
+                if start == 1:
+                    raise UnsupportedFormat('the document has no pages') from None
+                raise PageOutOfRange(f'page {start} is out of range') from None
         count = 1 if document.format.label in SINGLE_PAGE else raster.page_count or 1
-        if count > self.config.max_pages:
+        try:
+            if pages is not None and pages.last > count:
+                raise PageOutOfRange(f'page {pages.last} is out of range, the document has {count} pages')
+            numbers = list(pages.numbers(count)) if pages is not None else list(range(1, count + 1))
+            if len(numbers) > self.config.max_pages:
+                raise TooManyPages(
+                    f'{len(numbers)} pages selected, at most {self.config.max_pages} can be read'
+                    if pages is not None
+                    else f'the document has {count} pages, at most {self.config.max_pages} can be read'
+                )
+        except (PageOutOfRange, TooManyPages):
             first.unlink(missing_ok=True)
-            raise TooManyPages(f'the document has {count} pages, at most {self.config.max_pages} can be read')
+            raise
 
         async def read(number: int) -> str:
-            return await self._read_page(source, workspace, number, first if number == 1 else None)
+            return await self._read_page(source, workspace, number, first if number == start else None)
 
         with stage('pages'):
-            pages = await _in_order(read, count, self.config.concurrency)
+            texts = await _in_order(read, numbers, self.config.concurrency)
         unit = 'Slide' if document.format.group == FormatGroup.PRESENTATION else 'Page'
-        markdown = join_pages(enumerate(pages, start=1), unit)
+        markdown = join_pages(zip(numbers, texts, strict=True), unit)
         target.write_text(markdown, encoding='utf-8', newline='')
         if chunking is not None and chunks_target is not None:
             with stage('chunk'):
@@ -211,18 +230,18 @@ class OcrService(Service):
         return self._backoff(state)
 
 
-async def _in_order(read: Callable[[int], Awaitable[str]], count: int, concurrency: int) -> list[str]:
+async def _in_order(read: Callable[[int], Awaitable[str]], numbers: list[int], concurrency: int) -> list[str]:
     """Pages in order; at most `concurrency` are queued, so a long document does not take every place in the FIFO"""
-    pages = [''] * count
-    pending = iter(range(1, count + 1))
+    pages = [''] * len(numbers)
+    pending = iter(enumerate(numbers))
 
     async def work() -> None:
-        for number in pending:
-            pages[number - 1] = await read(number)
+        for index, number in pending:
+            pages[index] = await read(number)
 
     try:
         async with asyncio.TaskGroup() as group:
-            for _ in range(min(concurrency, count)):
+            for _ in range(min(concurrency, len(numbers))):
                 group.create_task(work())
     except ExceptionGroup as e:
         # problem handlers only know single errors

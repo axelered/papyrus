@@ -60,6 +60,12 @@ class PageOutOfRange(ProblemError):
     status, code = 422, 'page_out_of_range'
 
 
+class PageRangeUnsupported(ProblemError):
+    """A page range was requested on a format or read mode without pages"""
+
+    status, code = 422, 'page_range_unsupported'
+
+
 class UnknownConnector(ProblemError):
     """Connector URI names a connector missing from the config"""
 

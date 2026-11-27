@@ -280,7 +280,7 @@ RFC 9457 problem+json with a stable `code` extension. Codes are part of the publ
 | 405    | `method_not_allowed`                                                               |
 | 413    | `payload_too_large` (request body, upload), `source_too_large` (http, connector), `image_too_large` (pixel bomb guard), `too_many_pages` (OCR) |
 | 415    | `unsupported_format` (document not accepted, corrupt or encrypted), `unsupported_media_type` (request body) |
-| 422    | `validation_error`, `unsupported_uri`, `unknown_connector`, `page_out_of_range`, `ocr_not_configured` |
+| 422    | `validation_error`, `unsupported_uri`, `unknown_connector`, `page_out_of_range`, `page_range_unsupported`, `ocr_not_configured` |
 | 500    | `processing_failed`, `internal_error` (unhandled, details only in logs)            |
 | 502    | `source_fetch_failed`, `destination_failed`, `ocr_failed`                          |
 | 503    | `queue_full` (with `Retry-After`), `not_ready` (`/ready`), `ocr_rate_limited` (with `Retry-After`) |

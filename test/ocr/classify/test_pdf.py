@@ -4,6 +4,7 @@ import pypdfium2 as pdfium
 import pytest
 
 from server.ocr.classify.pdf import classify_pdf, classify_pdf_page
+from server.utils.pages import PageRange
 from test.fixtures.samples import PDF_IMAGE, pdf_streams, pdf_text
 
 # 42 characters, 36 of them not whitespace: above MIN_CHARS, below SCAN_CHARS
@@ -66,3 +67,10 @@ def test_unreadable_pdf_raises(tmp_path: Path):
 
     with pytest.raises(pdfium.PdfiumError):
         classify_pdf(path)
+
+
+@pytest.mark.parametrize(('pages', 'expected'), [('1', 'text'), ('2', 'graphic'), ('1-2', 'graphic'), ('3-9', 'empty')])
+def test_classifies_the_selected_pages_only(tmp_path: Path, pages: str, expected: str):
+    path = _write(tmp_path, PROSE, PDF_IMAGE)
+
+    assert classify_pdf(path, PageRange.parse(pages)) == expected

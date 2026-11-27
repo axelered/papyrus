@@ -93,7 +93,7 @@
 - [x] Benchmark markitdown against LiteParse without OCR on born-digital PDFs (`test/benchmarks/liteparse/`)
 - [x] Spec: LiteParse for PDFs in `text` mode, markitdown for the rest, `options.pageRange`
 - [x] PDF reader: LiteParse in the markdown worker, page markers, drop the markitdown `pdf` extra, Linux wheels and image build
-- [ ] `options.pageRange` in `/v1/markdown`: parser, format and mode rules, selected pages in `auto` classification and OCR, `max_pages` on the selection (replaces the on-hold `options.pages` of OCR)
+- [x] `options.pageRange` in `/v1/markdown`: parser, format and mode rules, selected pages in `auto` classification and OCR, `max_pages` on the selection (replaces the on-hold `options.pages` of OCR)
 - [ ] SDKs, Bruno, docs, `adr/markdown.md` and `adr/ocr.md` for the PDF reader and `pageRange`
 - [!] Add LiteParse and its bundled pdfium to `adr/license.md` once `feat/license` is merged
 

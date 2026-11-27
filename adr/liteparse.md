@@ -1,6 +1,6 @@
 # LiteParse
 
-LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reader of PDFs in `POST /v1/markdown`, and `options.pageRange` selects the pages to read in every mode where the reader has pages. markitdown keeps every other format (`adr/markdown.md`). OCR stays with `adr/ocr.md` and `adr/ocr-local.md`. Status: PDF reader implemented, page range agreed. Benchmark: `test/benchmarks/liteparse/` (its README maps the script); outputs stay in `.nogit/`.
+LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reader of PDFs in `POST /v1/markdown`, and `options.pageRange` selects the pages to read in every mode where the reader has pages. markitdown keeps every other format (`adr/markdown.md`). OCR stays with `adr/ocr.md` and `adr/ocr-local.md`. Status: PDF reader and page range implemented. Benchmark: `test/benchmarks/liteparse/` (its README maps the script); outputs stay in `.nogit/`.
 
 ## Why
 
@@ -40,9 +40,10 @@ LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reade
 ### Contract
 
 - `options.pageRange`: optional string of comma separated items `N` or `N-M`, pages from 1 (`"1-5,8,10-12"`), the print dialog syntax and LiteParse's `target_pages`. No open end (`10-`) for now; adding it later is not breaking.
-- Parsed into sorted unique pages; an empty item, `0`, a reversed range or another character is `422` (request validation). The normalized string is echoed in the resolved `options`.
+- Parsed into sorted, merged spans (`PageRange`, `server/utils/pages.py`), never expanded: `1-1000000000` is valid and only the document's pages are listed. An empty item, `0`, a reversed range or another character is `422 validation_error`. The normalized string (`8, 1-3` is `1-3,8`) is echoed in the resolved `options`.
 - Pages are read and output in document order; page markers keep the document numbers (pages 3 to 5 are marked 3, 4, 5).
-- A page past the end is `422 page_out_of_range` (`PageOutOfRange`, as `/v1/render`), checked against the page count before any read. No silent clipping.
+- A page past the end is `422 page_out_of_range` (`PageOutOfRange`, as `/v1/render`). No silent clipping. `ocr` checks it after rendering the first selected page, before any model call; `text` checks it in the worker against LiteParse's `total_pages`, which ignores pages past the end, instead of opening the PDF twice.
+- Images have one page: only `1` is in range.
 - `source.pageCount` stays the page count of the whole document.
 - `ocr.max_pages` counts the selected pages: a long document is read in slices. This replaces the on-hold `options.pages` of `adr/ocr.md`.
 
@@ -54,13 +55,13 @@ Pages exist only where the reader has them:
 |---|---|---|---|
 | PDF | Yes (LiteParse) | Yes | Yes, in the mode it resolves to |
 | Images, presentations | `422` | Yes | Yes (`auto` reads them with OCR) |
-| DOCX, XLSX and other documents OCR converts to PDF | `422` | Yes, LibreOffice pagination | `422` |
-| Formats without pages (`html`, `csv`, `json`, …) | `422` | `422` | `422` |
+| DOCX and the documents modernized to it (`doc`, `odt`, `rtf`) | `422` | Yes, LibreOffice pagination | `422` |
+| Spreadsheets and formats without pages (`xlsx`, `html`, `csv`, `json`, …) | `422` | `422` | `422` |
 
-- The `422` names the reason in `detail`, for documents "pageRange on docx needs readMode: ocr". todo: reuse `unsupported_format` or add `page_range_unsupported`, decided with the error table.
+- The error is `422 page_range_unsupported` (`PageRangeUnsupported`): the file is readable, only the option does not apply, so not `415 unsupported_format`; it is found after detection, so not `validation_error`. `detail` names the fix when there is one: "pageRange on docx needs readMode ocr".
 - `auto` rejects DOCX instead of forcing OCR: its mode depends on the content, so the same request would succeed or fail by content, and forcing OCR silently moves the document to a possibly billed remote model. `readMode: ocr` is the explicit opt-in.
 - The check runs before any worker: after detection and `modernize`, on the format for `text` and `auto` and on the resolved mode for `ocr`.
-- An `ocr` request falling back to `text` (a format without pages) with `pageRange` set is `422`, not a fallback.
+- An `ocr` request falling back to `text` (a format without pages) with `pageRange` set is `422`, not a fallback; so is `auto` falling back to `text` on a long presentation (`413 too_many_pages` is kept).
 
 ### Auto Classification
 
@@ -69,11 +70,11 @@ Pages exist only where the reader has them:
 
 ### OCR
 
-- `OcrService` renders and reads only the selected pages; the `max_pages` check uses the selection, `page_out_of_range` the document page count.
+- `OcrService` renders the first selected page first (it tells the page count), then reads only the selected pages; the `max_pages` check uses the selection, `page_out_of_range` the document page count.
 
 ## Surface
 
-- Request model and OpenAPI: `pageRange` in the markdown options, `page_out_of_range` in the route errors.
+- Request model and OpenAPI: `pageRange` in the markdown options, `page_out_of_range` and `page_range_unsupported` in the route errors.
 - Python SDK (`page_range`) and TypeScript SDK (`pageRange`).
 - Bruno: `pageRange` examples on a PDF in `text` and `ocr` mode and the `422` on a DOCX, with an `axelered.com` PDF where a URL is needed.
 - Docs: markdown and OCR guides; `adr/markdown.md` (PDF reader), `adr/ocr.md` (`options.pages` replaced, page markers in `text` mode).

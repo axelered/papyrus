@@ -23,6 +23,7 @@ Remote service of `adr/architecture.md`; pages come from `adr/render.md`.
 - `text` is the behavior of `adr/markdown.md`, unchanged.
 - `ocr` means "OCR where the format has pages": every page is read from its image, also when the PDF has a text layer.
 - `auto`, picking `text` or `ocr` per document, and the default: `adr/ocr-auto.md`.
+- `pageRange` selects the pages to read; outside PDFs only `ocr` has pages (`adr/liteparse.md`, Page Range).
 
 ## Formats
 
@@ -63,7 +64,9 @@ Remote service of `adr/architecture.md`; pages come from `adr/render.md`.
 
 - Each page starts with a marker, also in single-page documents; pages are joined by a blank line.
 - Presentations: `<!-- Slide number: N -->`, as markitdown writes it, so `chunks[].slide` works in both modes.
-- Others: `<!-- Page number: N -->`, from 1; sets `chunks[].page`, the page the chunk starts on.
+- Others: `<!-- Page number: N -->`, from 1; sets `chunks[].page`, the page the chunk starts on. PDFs read in `text`
+  mode carry the same markers (`adr/liteparse.md`).
+- With `pageRange`, N is the page's number in the document (pages 3 to 5 are marked 3, 4, 5).
 - A page marker is not a section boundary (paragraphs continue across pages), a slide marker is. A table across two
   pages stays two tables.
 - Markers emitted by the model are stripped by the service, whatever the adapter.
@@ -131,6 +134,8 @@ server/services/ocr.py   OcrService(render, convert, markdown): configured, acce
 ```
 ocr not configured? 422                          coordinator, after detect
 render page 1 -> page count > max_pages? 413     before any model call
+                                                 with pageRange: the first selected page, past the end 422,
+                                                 max_pages counts the selected pages
 each page:  OCR slot { render slot { render }, model call } -> delete the JPEG
 join by page number, write the .md, chunk in the markdown pool
 ```
@@ -179,7 +184,8 @@ ocr:                                  # absent: OCR is disabled
 | Case                                                              | Code                                    |
 |-------------------------------------------------------------------|-----------------------------------------|
 | `readMode: ocr` without a configured backend, for every format    | `422 ocr_not_configured`                |
-| More pages than `ocr.max_pages`                                   | `413 too_many_pages` (`TooManyPages(SourceTooLarge)`), page count in `detail` |
+| More pages than `ocr.max_pages`, selected pages with `pageRange`  | `413 too_many_pages` (`TooManyPages(SourceTooLarge)`), page count in `detail` |
+| A selected page past the end                                      | `422 page_out_of_range`                 |
 | Source image trips the bomb guard                                 | `413 image_too_large`                   |
 | Corrupt or encrypted PDF, PDF without pages                       | `415 unsupported_format`                |
 | Backend fails after retries, rejects the request or answers garbage | `502 ocr_failed`                      |
@@ -237,6 +243,5 @@ private ranges, so an in-cluster backend needs a `networkPolicy.extraEgress` rul
 ## Out of Scope
 
 - todo: whole document in one call for Mistral, to save requests on long PDFs.
-- todo: `options.pages`, to split documents over `max_pages`.
 - todo: token and cost reporting, with metrics.
 - Layout blocks and bounding boxes, other backends (`dots`), local inference, per-request backend choice.

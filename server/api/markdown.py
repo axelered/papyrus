@@ -12,6 +12,8 @@ from server.errors import (
     OcrFailed,
     OcrNotConfigured,
     OcrRateLimited,
+    PageOutOfRange,
+    PageRangeUnsupported,
     TooManyPages,
     UnsupportedFormat,
 )
@@ -22,6 +24,7 @@ from server.utils.timing import stage
 
 if TYPE_CHECKING:
     from server.factory import Services
+    from server.services.detect import Document
 
 # auto reads these with OCR without classifying: images have no text layer, slides read as flat text lose their layout
 OCR_ONLY = frozenset({FormatGroup.IMAGE, FormatGroup.PRESENTATION})
@@ -42,6 +45,8 @@ router = APIRouter(prefix='/v1', tags=['markdown'], dependencies=[Depends(requir
         UnsupportedFormat,
         ImageTooLarge,
         TooManyPages,
+        PageOutOfRange,
+        PageRangeUnsupported,
         OcrNotConfigured,
         OcrFailed,
         OcrRateLimited,
@@ -60,6 +65,10 @@ async def markdown(request: Request) -> Response:
         with stage('modernize'):
             document = await services.convert.modernize(original, op.workspace)
 
+        pages = options.pages
+        # outside PDFs only OCR has pages, and auto must not let the content decide whether a request fails
+        paged = pages is not None and document.format.label != FormatLabel.PDF
+        ocr_reads = services.ocr.configured and services.ocr.accepts(document.format)
         mode = options.read_mode
         if mode == ReadMode.OCR:
             if not services.ocr.configured:
@@ -71,18 +80,24 @@ async def markdown(request: Request) -> Response:
                 mode = ReadMode.TEXT  # fallback: no backend, or a format without pages
             elif document.format.group in OCR_ONLY:
                 mode = ReadMode.OCR  # images, presentations
+            elif paged:
+                raise _page_range_unsupported(original, options.read_mode, ocr_reads)
             else:
                 with stage('classify'):
-                    mode = ReadMode.OCR if await services.markdown.needs_ocr(document) else ReadMode.TEXT
+                    mode = ReadMode.OCR if await services.markdown.needs_ocr(document, pages) else ReadMode.TEXT
+        if paged and mode != ReadMode.OCR:
+            raise _page_range_unsupported(original, options.read_mode, ocr_reads)
 
         target = op.workspace.new_file(f'{document.path.stem}.md')
         chunks_target = op.workspace.new_file(f'{document.path.stem}.chunks.json') if options.chunking else None
         if mode == ReadMode.OCR:
             try:
                 with stage('ocr'):
-                    result = await services.ocr.read(document, op.workspace, target, options.chunking, chunks_target)
+                    result = await services.ocr.read(
+                        document, op.workspace, target, options.chunking, chunks_target, pages
+                    )
             except TooManyPages as e:
-                if options.read_mode != ReadMode.AUTO:
+                if options.read_mode != ReadMode.AUTO or paged:
                     raise
                 mode = ReadMode.TEXT  # fallback: too long to read with OCR, auto reads it as text
                 logger.info('%s, read as text', e.detail)
@@ -94,7 +109,7 @@ async def markdown(request: Request) -> Response:
                     + (', set readMode to ocr to read images' if original.format.group == FormatGroup.IMAGE else '')
                 )
             with stage('markdown'):
-                result = await services.markdown.read(document, target, options.chunking, chunks_target)
+                result = await services.markdown.read(document, target, options.chunking, chunks_target, pages)
 
         response = MarkdownResponse(
             source=source_of(op.model.source, name, original, source, **asdict(result)),
@@ -103,3 +118,11 @@ async def markdown(request: Request) -> Response:
             chunks=CHUNKS.validate_json(chunks_target.read_bytes()) if chunks_target else None,
         )
         return await respond(request, op, response, target, Encoding.UTF8)
+
+
+def _page_range_unsupported(original: 'Document', mode: ReadMode, ocr_reads: bool) -> PageRangeUnsupported:
+    """adr/liteparse.md, Formats: pages exist for PDFs, and for the other formats only when read with OCR"""
+    label = original.format.label
+    if ocr_reads and mode != ReadMode.OCR:
+        return PageRangeUnsupported(f'pageRange on {label} needs readMode ocr')
+    return PageRangeUnsupported(f'pageRange needs a format with pages, {label} has none here')

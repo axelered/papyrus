@@ -22,6 +22,8 @@ from typing import Literal
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 
+from server.utils.pages import PageRange
+
 type PageClass = Literal['empty', 'graphic', 'garbage', 'scan', 'text']
 
 MIN_CHARS = 32  # below this a page has no usable text
@@ -36,12 +38,14 @@ INVISIBLE_RATIO = 0.5  # invisible text share that marks an OCR layer behind a s
 OCR_CLASSES: frozenset[PageClass] = frozenset({'graphic', 'garbage', 'scan'})
 
 
-def classify_pdf(path: str | PathLike[str]) -> PageClass:
+def classify_pdf(path: str | PathLike[str], pages: PageRange | None = None) -> PageClass:
+    """Class of the document, from the selected pages only when `pages` is set"""
     pdf = pdfium.PdfDocument(path)
     result: PageClass = 'empty'
     try:
-        for index in range(len(pdf)):
-            page = pdf[index]
+        numbers = pages.numbers(len(pdf)) if pages is not None else range(1, len(pdf) + 1)
+        for number in numbers:
+            page = pdf[number - 1]
             try:
                 page_class = classify_pdf_page(page)
             finally:

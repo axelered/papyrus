@@ -2,9 +2,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from server.types.common import OPTIONS, OUTPUT, RESOLVED, ApiModel, OpRequest, OpResponse, OptionsModel, OutputMode
+from server.utils.pages import PageRange
 
 
 class ReadMode(StrEnum):
@@ -97,6 +98,24 @@ class MarkdownOptions(OptionsModel):
     chunking: ChunkingOptions | None = Field(
         default=None, description='Structure-aware chunks; the file and destination output become the JSON document'
     )
+    page_range: str | None = Field(
+        default=None,
+        description=(
+            'Pages to read, from 1, as `N` or `N-M` items separated by commas (`1-5,8,10-12`); echoed normalized. '
+            'PDFs in every mode, images, presentations and Word documents with `ocr`; page markers keep the '
+            'document page numbers'
+        ),
+        examples=['1-5,8'],
+    )
+
+    @field_validator('page_range')
+    @classmethod
+    def _normalized_page_range(cls, value: str | None) -> str | None:
+        return None if value is None else str(PageRange.parse(value))
+
+    @property
+    def pages(self) -> PageRange | None:
+        return None if self.page_range is None else PageRange.parse(self.page_range)
 
 
 class MarkdownRequest(OpRequest):
@@ -111,7 +130,9 @@ class Chunk(ApiModel):
     language: CodeLanguage | None = Field(default=None, description='Code chunks only, omitted if not curated')
     headings: list[str] = Field(description='Headings the chunk sits under, outermost first')
     slide: int | None = Field(default=None, description='pptx, and every presentation read with `ocr`')
-    page: int | None = Field(default=None, description='Page the chunk starts on, read with `ocr`, not presentations')
+    page: int | None = Field(
+        default=None, description='Page the chunk starts on: PDFs, and every document read with `ocr` but presentations'
+    )
     start: int = Field(description='Offset of the chunk span in `result.content` (overlap not included)')
     end: int = Field(description='End offset of the chunk span in `result.content`, exclusive')
     tokens: int = Field(description='Tokens in `text`, counted with the requested tokenizer')

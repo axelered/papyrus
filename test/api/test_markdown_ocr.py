@@ -438,3 +438,109 @@ def test_office_documents_render_with_libreoffice(
 
     assert docx['source']['pageCount'] == 3 and docx['result']['content'].count('Page number') == 3
     assert pptx['source']['pageCount'] == 2 and pptx['result']['content'].count('Slide number') == 2
+
+
+# - - - Page range
+
+
+def _ranged(client: TestClient, headers: dict[str, str], name: str, content: bytes, mode: str | None, pages: str):
+    options = {'pageRange': pages} | ({'readMode': mode} if mode else {})
+    return client.post(
+        '/v1/markdown',
+        headers=headers,
+        data={'metadata': json.dumps({'options': options})},
+        files={'file': (name, content)},
+    )
+
+
+TEXT_PAGES = samples.pdf_streams(*[samples.pdf_text(b'Text of page %d' % n) for n in range(1, 5)])
+
+
+def test_text_reads_selected_pages_with_document_numbers(client: TestClient, auth_headers: dict[str, str]):
+    response = _ranged(client, auth_headers, 'a.pdf', TEXT_PAGES, 'text', '4, 2-2')
+
+    body = response.json()
+    assert response.status_code == 200, response.text
+    assert body['options'] == {'readMode': 'text', 'pageRange': '2,4'}
+    assert body['result']['content'] == (
+        '<!-- Page number: 2 -->\n\nText of page 2\n\n<!-- Page number: 4 -->\n\nText of page 4'
+    )
+    assert body['source']['pageCount'] == 4
+
+
+def test_ocr_reads_selected_pages_only(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
+    response = _ranged(client, auth_headers, 'scan.pdf', samples.pdf_pages(*SIZES), 'ocr', '2-3')
+
+    body = response.json()
+    assert response.status_code == 200, response.text
+    assert body['result']['content'] == (
+        f'<!-- Page number: 2 -->\n\n{PIXELS[1]}\n\n<!-- Page number: 3 -->\n\n{PIXELS[2]}'
+    )
+    assert adapter.calls == 2
+    assert body['source']['pageCount'] == 3
+
+
+def test_max_pages_counts_the_selection(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
+    content = samples.pdf_pages(*[SIZES[0]] * (MAX_PAGES + 2))
+
+    response = _ranged(client, auth_headers, 'long.pdf', content, 'ocr', f'2-{MAX_PAGES + 1}')
+
+    assert response.status_code == 200, response.text
+    assert adapter.calls == MAX_PAGES
+    assert _ranged(client, auth_headers, 'long.pdf', content, 'ocr', '1-6').json()['code'] == 'too_many_pages'
+
+
+@pytest.mark.parametrize(('mode', 'content'), [('text', TEXT_PAGES), ('ocr', samples.pdf_pages(*SIZES))])
+def test_page_past_the_end_is_rejected(
+    client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter, mode: str, content: bytes
+):
+    response = _ranged(client, auth_headers, 'a.pdf', content, mode, '2,9')
+
+    assert (response.status_code, response.json()['code']) == (422, 'page_out_of_range')
+    assert adapter.calls == 0
+
+
+@pytest.mark.parametrize('pages', ['', '0', '3-2', '1-', 'a', '1;2'])
+def test_invalid_page_range_is_a_validation_error(client: TestClient, auth_headers: dict[str, str], pages: str):
+    response = _ranged(client, auth_headers, 'a.pdf', TEXT_PAGES, 'text', pages)
+
+    assert (response.status_code, response.json()['code']) == (422, 'validation_error')
+
+
+@pytest.mark.parametrize(('mode', 'detail'), [('text', 'needs readMode ocr'), (None, 'needs readMode ocr')])
+def test_word_documents_need_ocr_for_pages(
+    client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter, mode: str | None, detail: str
+):
+    response = _ranged(client, auth_headers, 'a.docx', samples.docx(), mode, '1')
+
+    assert (response.status_code, response.json()['code']) == (422, 'page_range_unsupported')
+    assert detail in response.json()['detail']
+    assert adapter.calls == 0
+
+
+@pytest.mark.usefixtures('convert')
+def test_ocr_reads_word_document_pages(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
+    response = _ranged(client, auth_headers, 'a.docx', samples.docx(), 'ocr', '3')
+
+    assert response.status_code == 200, response.text
+    assert response.json()['result']['content'] == f'<!-- Page number: 3 -->\n\n{PIXELS[2]}'
+
+
+@pytest.mark.parametrize('mode', ['text', 'ocr', None])
+def test_formats_without_pages_reject_a_range(
+    client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter, mode: str | None
+):
+    response = _ranged(client, auth_headers, 'data.csv', CSV, mode, '1')
+
+    assert (response.status_code, response.json()['code']) == (422, 'page_range_unsupported')
+
+
+def test_auto_classifies_the_selected_pages(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
+    content = samples.pdf_streams(samples.pdf_text(*[b'A page with a usable text layer.'] * 3), samples.PDF_IMAGE)
+
+    text = _ranged(client, auth_headers, 'mixed.pdf', content, None, '1').json()
+    scan = _ranged(client, auth_headers, 'mixed.pdf', content, None, '2').json()
+
+    assert text['options'] == {'readMode': 'text', 'pageRange': '1'}
+    assert scan['options'] == {'readMode': 'ocr', 'pageRange': '2'}
+    assert adapter.calls == 1
