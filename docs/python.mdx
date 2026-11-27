@@ -88,7 +88,7 @@ client.convert(Path('report.docx'), format='pdf').result.save('report.pdf')
 
 ## Read scans and images
 
-By default, `read_mode` is `auto`: the server reads scans, images and presentations from their page images when your operator has [configured a vision model](./configuration#ocr), and everything else from its text. Set `read_mode='ocr'` to read every page from its image, or `'text'` to never use the model. [OCR](./ocr) covers how `auto` decides, the formats, the backends and the limits.
+By default, `read_mode` is `auto`: the server reads scans, images and presentations from their page images when your operator has [configured an OCR backend](./configuration#ocr), and everything else from its text. Set `read_mode='ocr'` to read every page from its image, or `'text'` to never use OCR. [OCR](./ocr) covers how `auto` decides, the formats, the backends and the limits.
 
 ```python
 doc = client.markdown(Path('scan.pdf'), read_mode='ocr', chunking=ChunkingOptions())

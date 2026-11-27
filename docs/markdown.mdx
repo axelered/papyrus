@@ -51,9 +51,9 @@ curl http://127.0.0.1:8000/v1/markdown \
 
 ## Read scans and images
 
-By default, `readMode` is `auto`: Papyrus checks each document, sends scans, images and presentations to a vision model, and reads everything else from the text stored in the file. `options.readMode` in the response is the mode that was used, `text` or `ocr`. Your operator connects the model once; without one, `auto` reads every document as text.
+By default, `readMode` is `auto`: Papyrus checks each document, sends scans, images and presentations to the OCR backend and reads everything else from the text stored in the file. `options.readMode` in the response is the mode that was used, `text` or `ocr`. Your operator configures the backend once; without one, `auto` reads every document as text.
 
-Set `readMode` to `text` to never send a page to the model, or to `ocr` to read every page from its image:
+Set `readMode` to `text` to never send a page to OCR, or to `ocr` to read every page from its image:
 
 ```shell
 curl http://127.0.0.1:8000/v1/markdown \

@@ -25,7 +25,7 @@ docs:
   content: |-
     Extracts Markdown from a document or web page, ready to pass to an LLM or index for retrieval. The format is detected from the content, and `options.chunking` adds structure-aware chunks sized for your embedding model, with the headings they sit under and their offsets in the Markdown.
 
-    The default `options.readMode` is `auto`: images, presentations, and PDF or Word documents whose text cannot be extracted, such as scans, are read page by page by the vision model configured on the server; everything else is extracted from the text stored in the file. Set `ocr` to read every page with the model, or `text` to never use it. `options.readMode` in the response is the mode used. Without a model on the server, `auto` extracts text only, so scans return little or nothing and images fail with `415 unsupported_format`, as do corrupt and encrypted files. Legacy formats such as `.doc` and `.ppt` are converted with LibreOffice first and take longer.
+    The default `options.readMode` is `auto`: images, presentations, and PDF or Word documents whose text cannot be extracted, such as scans, are read page by page by the OCR backend of the server; everything else is extracted from the text stored in the file. Set `ocr` to read every page with OCR, or `text` to never use it. `options.readMode` in the response is the mode used. Without an OCR backend on the server, `auto` extracts text only, so scans return little or nothing and images fail with `415 unsupported_format`, as do corrupt and encrypted files. Legacy formats such as `.doc` and `.ppt` are converted with LibreOffice first and take longer.
 
     PDFs and documents read with OCR start each page with a `<!-- Page number: N -->` marker. `options.pageRange` reads only some pages (`1-5,8`): PDFs in every mode, images, presentations and Word documents with `ocr`. Markers keep the page numbers of the document, and `ocr.max_pages` counts only the selected pages, so a long document can be read in slices.
 
@@ -165,7 +165,7 @@ examples:
             "options": { "readMode": "text", "pageRange": "2-3", "blocks": false, "images": "omit" }
           }
   - name: Read a scanned PDF
-    description: Read every page with the vision model of the server. Each page starts with a marker comment and `source.pageCount` is the number of pages.
+    description: Read every page with the OCR backend of the server. Each page starts with a marker comment and `source.pageCount` is the number of pages.
     request:
       url: "{{host}}/v1/markdown"
       method: POST
@@ -1167,7 +1167,7 @@ examples:
             ]
           }
   - name: Reject an image
-    description: Images have no stored text, so they fail with `unsupported_format` in `text` mode, and in the default `auto` mode on a server without an OCR model.
+    description: Images have no stored text, so they fail with `unsupported_format` in `text` mode, and in the default `auto` mode on a server without an OCR backend.
     request:
       url: "{{host}}/v1/markdown"
       method: POST
