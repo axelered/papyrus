@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
+import httpcore
 import httpx
 
 from server import version
@@ -11,7 +12,7 @@ from server.config import HttpConfig
 from server.errors import SourceFetchFailed, SourceForbidden, SourceNotFound, SourceTooLarge
 from server.io.uri import HTTP_SCHEMES
 from server.io.workspace import Workspace
-from server.utils.net import HostForbidden, HostPolicy, Resolver, resolve_host
+from server.utils.net import HostForbidden, HostPolicy, HostUnresolvable, Resolver, pin_transport, resolve_host
 from server.utils.problem import ProblemError
 
 logger = logging.getLogger('papyrus.http')
@@ -28,20 +29,29 @@ class Fetched:
 
 
 class HttpFetcher:
-    """Downloads http(s) sources, refusing non-public addresses on every hop unless allow_private is set"""
+    """Downloads http(s) sources, refusing non-public addresses on every connection unless allow_private is set
 
-    # todo: the address is resolved again by httpx on connect, so DNS rebinding can bypass the check; pin the IP
+    Every connection is resolved, validated and pinned in one step by `PinnedBackend`, so DNS rebinding cannot swap
+    the address. Tests replace the socket layer with `network`, or the whole transport with `transport`, which skips
+    the pinning. Environment proxies, CA bundles and `.netrc` are ignored (`trust_env=False`).
+    """
+
     def __init__(
         self,
         config: HttpConfig,
         max_file_size: int,
         transport: httpx.AsyncBaseTransport | None = None,
         resolver: Resolver = resolve_host,
+        network: httpcore.AsyncNetworkBackend | None = None,
     ):
         self._config = config
         self._max_file_size = max_file_size
-        self._client = httpx.AsyncClient(timeout=config.timeout, headers=_headers(config.locale), transport=transport)
         self._policy = HostPolicy(config.allowed_hosts, config.allow_private, resolver)
+        if transport is None:
+            transport = pin_transport(httpx.AsyncHTTPTransport(trust_env=False), self._policy, network)
+        self._client = httpx.AsyncClient(
+            timeout=config.timeout, headers=_headers(config.locale), transport=transport, trust_env=False
+        )
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -52,13 +62,17 @@ class HttpFetcher:
         current = httpx.URL(url)
         try:
             for _ in range(self._config.max_redirects + 1):
-                await self._check(current)
+                self._check(current)
                 async with self._client.stream('GET', current, follow_redirects=False) as response:
                     if response.is_redirect:
                         current = self._redirect_target(response)
                         continue
                     path = await self._save(response, workspace)
                     return Fetched(path, str(response.url), response.status_code)
+        except HostForbidden as e:  # raised on connect, for every new connection and so every redirect hop
+            raise SourceForbidden(str(e)) from None
+        except HostUnresolvable as e:
+            raise SourceFetchFailed(str(e)) from e
         except ProblemError:
             raise
         except httpx.HTTPError as e:
@@ -66,15 +80,14 @@ class HttpFetcher:
             raise SourceFetchFailed(f'fetch of {str(current)!r} failed ({type(e).__name__})') from e
         raise SourceFetchFailed(f'more than {self._config.max_redirects} redirects')
 
-    async def _check(self, url: httpx.URL) -> None:
+    def _check(self, url: httpx.URL) -> None:
+        """Scheme and host name per hop, before the request; addresses are checked on connect"""
         if url.scheme not in HTTP_SCHEMES or not url.host:
             raise SourceForbidden(f'{str(url)!r} is not an http(s) URL')
         try:
-            await self._policy.check(url.host, url.port or 443)
+            self._policy.check_name(url.host)
         except HostForbidden as e:
             raise SourceForbidden(str(e)) from None
-        except OSError as e:
-            raise SourceFetchFailed(f'cannot resolve host {url.host.lower()!r}') from e
 
     @staticmethod
     def _redirect_target(response: httpx.Response) -> httpx.URL:

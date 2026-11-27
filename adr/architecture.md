@@ -248,8 +248,10 @@ Anything else: `422 unsupported_uri`. Unknown connector: `422 unknown_connector`
     the IP (pool keyed by IP reuses a TLS connection across hostnames), routing through `PinningProxy` (extra copy
     of every download).
   - Per hop, `_check` before the request validates only the scheme and the `allowed_hosts` name; the DNS check
-    happens on connect. `HostForbidden` from the backend maps to `403 source_forbidden`, a failed lookup to
+    happens on connect. `HostForbidden` from the backend maps to `403 source_forbidden`, `HostUnresolvable` to
     `502 source_fetch_failed`.
+  - Tests run the real pinned transport over a fake socket layer (`HttpFetcher(network=...)`, httpcore
+    `AsyncMockStream`); a `transport` override skips the pinning and covers only HTTP behaviour.
 - `trust_env=False`: the fetcher ignores `HTTP(S)_PROXY`, `SSL_CERT_FILE` and `.netrc`. A proxy would make
   `connect_tcp` validate the proxy instead of the target, and `.netrc` credentials must never reach user URLs. The
   browser never used env proxies either. todo: an explicit `http.proxy` (target name checked, the proxy resolves).

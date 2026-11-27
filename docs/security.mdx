@@ -28,7 +28,7 @@ Every URL source, redirect and resource a screenshot page loads is checked befor
 - With `http.allowed_hosts`, any other host is refused, for every hop and every page resource.
 - Downloads stop at `limits.max_file_size`, even when the server does not announce a size.
 
-The browser connects only through this check, with the resolved address pinned, so a page cannot change its DNS answer between the check and the connection. Plain URL downloads check the address but do not pin it yet, so a host that switches its DNS answer right after the check could reach an internal address. Until pinning lands, set `http.allowed_hosts` for known sources, or block internal ranges with an egress policy on the container.
+Downloads and the browser connect only to the addresses this check accepted, so a host cannot switch its DNS answer to an internal address between the check and the connection. Downloads ignore the `HTTP_PROXY` and `HTTPS_PROXY` environment variables, since a proxy would resolve the host outside the check.
 
 ## Untrusted documents
 

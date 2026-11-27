@@ -26,7 +26,8 @@ What it does by default:
 - Every converter runs in a separate worker process. A document that crashes or hangs a worker fails its own request,
   and the worker is replaced.
 - URL sources, redirects and every resource a screenshot page loads are refused when they resolve to private,
-  loopback, link-local or other internal addresses.
+  loopback, link-local or other internal addresses. The checked address is the one connected to, so a DNS answer that
+  changes after the check can't reach an internal address.
 - Image files are checked against a pixel limit before decoding.
 - LibreOffice runs no macros and loads no resources a document links to.
 - Worker processes that convert, render and read documents can't open network connections, so a document that
@@ -46,9 +47,6 @@ These are open and tracked. Each has a mitigation in your deployment:
   namespaces it needs. A Chromium exploit then runs as the Papyrus user, with access to its environment variables and
   to other requests' temporary files. Run the container with a seccomp profile that allows unprivileged user
   namespaces and set `browser.sandbox: true`.
-- Plain URL downloads check the resolved address but don't pin it on connect, so DNS rebinding could reach an
-  internal address. The browser does pin it. Set `http.allowed_hosts` for known sources, or block internal ranges with
-  an egress policy.
 - Worker processes have no memory limit, and the pixel limit doesn't cover images inside a PDF. Set a memory limit on
   the container.
 

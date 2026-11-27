@@ -42,9 +42,9 @@
 ### DNS Pinning (spec: `adr/architecture.md` HTTP Fetch Policy, `adr/browser.md` Egress)
 
 - [x] `HostPolicy.resolve` returns every validated address; `PinningProxy` tries them in order
-- [ ] `PinnedBackend` and `pin_transport` in `utils/net.py`; the fetcher pins, checks only scheme and name per hop, `trust_env=False`
-- [ ] Tests: rebinding resolver resolves once and connects to the first answer, fallback address, private redirect refused, private attribute guard, env proxy ignored
-- [ ] Remove the rebinding limitation from `SECURITY.md`, `docs/security.mdx` and Future Issues
+- [x] `PinnedBackend` and `pin_transport` in `utils/net.py`; the fetcher pins, checks only scheme and name per hop, `trust_env=False`
+- [x] Tests: rebinding resolver resolves once and connects to the first answer, fallback address, private redirect refused, private attribute guard, env proxy ignored
+- [x] Remove the rebinding limitation from `SECURITY.md`, `docs/security.mdx` and Future Issues
 
 ### Inspect (spec: `adr/inspect.md`)
 
@@ -88,7 +88,7 @@
 - [x] `BrowserService` and `POST /v1/screenshot`
 - [x] HTML thumbnails as browser screenshots: routed document origin, scheme guard, security spike tests
 - [!] HTML in `/v1/render` through Chromium (HTML > PDF > image), uploaded HTML for `/v1/screenshot`
-- [!] Pin the validated IP in the httpx transport via `utils/net.py`
+- [x] Pin the validated IP in the httpx transport via `utils/net.py`
 
 ### OCR (spec: `adr/ocr.md`)
 
@@ -204,7 +204,6 @@
 
 ## Future Issues
 
-- SSRF guard is vulnerable to DNS rebinding until the validated IP is pinned on connect (`server/io/http.py`)
 - Chromium runs without its sandbox by default (Docker seccomp blocks user namespaces): a renderer exploit runs as the API user with access to secrets and workspaces
 - Pool workers have no memory limit: an image inside a hostile PDF can expand to gigabytes in pdfium, outside Pillow's bomb guard, and the OOM kill can take the API process
 - LibreOffice adds about 630 MB to the image and about 330 MB RAM per convert worker, 1 GB+ spikes on large files

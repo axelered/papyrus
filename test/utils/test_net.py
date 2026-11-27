@@ -1,6 +1,7 @@
+import httpx
 import pytest
 
-from server.utils.net import HostForbidden, HostPolicy, is_public
+from server.utils.net import HostForbidden, HostPolicy, PinnedBackend, is_public, pin_transport
 
 pytestmark = pytest.mark.anyio
 
@@ -82,3 +83,15 @@ async def test_unresolvable_host_raises_os_error():
 
 async def test_check_skips_resolution_when_private_allowed():
     await _policy({}, allow_private=True).check('missing.example.com', 443)
+
+
+def test_pin_transport_replaces_the_pool_network_backend():
+    """Guards the private httpx attribute `pin_transport` relies on: fails when httpx changes it"""
+    transport = pin_transport(httpx.AsyncHTTPTransport(), _policy({}))
+
+    assert isinstance(transport._pool._network_backend, PinnedBackend)
+
+
+async def test_pinned_backend_refuses_unix_sockets():
+    with pytest.raises(HostForbidden):
+        await PinnedBackend(_policy({})).connect_unix_socket('/run/docker.sock')

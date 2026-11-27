@@ -137,8 +137,8 @@ Precedence: `apiKey.existingSecret` → `apiKey.value` → generated.
 
 ## NetworkPolicy
 
-Opt-in defense in depth for the open issues in `AGENTS.md`: DNS rebinding in the SSRF guard, Chromium without its
-sandbox. Pool workers (LibreOffice included) block inet sockets themselves (`adr/architecture.md`, Worker Hardening).
+Opt-in defense in depth for the SSRF guard (in case of a bug in it) and for Chromium without its sandbox (an open
+issue in `AGENTS.md`). Pool workers (LibreOffice included) block inet sockets themselves (`adr/architecture.md`, Worker Hardening).
 
 - Ingress: allow TCP 8000 only.
 - Egress: DNS (UDP/TCP 53) to `kube-system` pods labelled `k8s-app: kube-dns`; everything else to `0.0.0.0/0` and

@@ -4,7 +4,7 @@ import pytest
 from server import version
 from server.errors import SourceFetchFailed, SourceForbidden, SourceNotFound, SourceTooLarge
 from server.io.workspace import Workspace
-from test.fixtures.http import FetcherFactory
+from test.fixtures.http import PUBLIC_IP, FakeNetwork, FetcherFactory, PinnedFactory
 
 pytestmark = pytest.mark.anyio
 
@@ -71,24 +71,90 @@ async def test_guesses_extension_from_content_type(make_fetcher: FetcherFactory,
 @pytest.mark.parametrize(
     'url', ['http://127.0.0.1/a', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/a', 'http://10.0.0.1:8080/']
 )
-async def test_blocks_private_ip_literals(make_fetcher: FetcherFactory, workspace: Workspace, url: str):
-    fetcher = make_fetcher(lambda request: pytest.fail('request must not be sent'))
+async def test_blocks_private_ip_literals(make_pinned: PinnedFactory, workspace: Workspace, url: str):
+    fetcher, network = make_pinned()
 
     with pytest.raises(SourceForbidden):
         await fetcher.fetch(url, workspace)
+    assert network.connects == []
 
 
-async def test_blocks_host_resolving_to_any_private_address(make_fetcher: FetcherFactory, workspace: Workspace):
-    fetcher = make_fetcher(lambda request: _ok(), dns={'internal.example.com': ['93.184.215.14', '10.0.0.5']})
+async def test_blocks_host_resolving_to_any_private_address(make_pinned: PinnedFactory, workspace: Workspace):
+    fetcher, network = make_pinned(dns={'internal.example.com': [PUBLIC_IP, '10.0.0.5']})
 
     with pytest.raises(SourceForbidden, match='non-public'):
         await fetcher.fetch('https://internal.example.com/a', workspace)
+    assert network.connects == []
 
 
-async def test_allow_private_skips_address_check(make_fetcher: FetcherFactory, workspace: Workspace):
-    fetcher = make_fetcher(lambda request: _ok(), dns={}, allow_private=True)
+async def test_allow_private_connects_to_private_addresses(make_pinned: PinnedFactory, workspace: Workspace):
+    fetcher, network = make_pinned(dns={}, allow_private=True)
 
     assert (await fetcher.fetch('http://127.0.0.1/a.txt', workspace)).path.read_bytes() == b'data'
+    assert network.connects == [('127.0.0.1', 80)]
+
+
+async def test_connects_to_the_validated_address_without_a_second_lookup(
+    make_pinned: PinnedFactory, workspace: Workspace
+):
+    answers = [[PUBLIC_IP], ['127.0.0.1']]  # a rebinding DNS: public for the check, loopback afterwards
+
+    async def rebinding(host: str, _: int) -> list[str]:
+        return answers.pop(0)
+
+    fetcher, network = make_pinned(resolver=rebinding)
+
+    assert (await fetcher.fetch('https://rebind.example/a', workspace)).path.read_bytes() == b'data'
+    assert network.connects == [(PUBLIC_IP, 443)]
+    assert answers == [['127.0.0.1']]
+
+
+async def test_falls_back_to_the_next_validated_address(make_pinned: PinnedFactory, workspace: Workspace):
+    fetcher, network = make_pinned(
+        dns={'dual.example': ['2606:4700::1111', PUBLIC_IP]}, network=FakeNetwork(refused=['2606:4700::1111'])
+    )
+
+    assert (await fetcher.fetch('https://dual.example/a', workspace)).path.read_bytes() == b'data'
+    assert network.connects == [('2606:4700::1111', 443), (PUBLIC_IP, 443)]
+
+
+async def test_fails_when_no_validated_address_accepts(make_pinned: PinnedFactory, workspace: Workspace):
+    fetcher, _ = make_pinned(network=FakeNetwork(refused=[PUBLIC_IP]))
+
+    with pytest.raises(SourceFetchFailed, match='ConnectError'):
+        await fetcher.fetch('https://example.com/a', workspace)
+
+
+async def test_redirect_to_a_private_address_is_refused_on_connect(make_pinned: PinnedFactory, workspace: Workspace):
+    redirect = b'HTTP/1.1 302 Found\r\nLocation: http://internal.example/x\r\nContent-Length: 0\r\n\r\n'
+    fetcher, network = make_pinned(
+        dns={'example.com': [PUBLIC_IP], 'internal.example': ['10.0.0.5']},
+        network=FakeNetwork({PUBLIC_IP: [redirect]}),
+    )
+
+    with pytest.raises(SourceForbidden, match='non-public'):
+        await fetcher.fetch('https://example.com/a', workspace)
+    assert network.connects == [(PUBLIC_IP, 443)]
+
+
+async def test_ignores_environment_proxies(
+    make_pinned: PinnedFactory, workspace: Workspace, monkeypatch: pytest.MonkeyPatch
+):
+    for name in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'):
+        monkeypatch.setenv(name, 'http://10.9.9.9:3128')
+    fetcher, network = make_pinned()
+
+    await fetcher.fetch('https://example.com/a', workspace)
+
+    assert network.connects == [(PUBLIC_IP, 443)]
+
+
+async def test_dns_failure_never_connects(make_pinned: PinnedFactory, workspace: Workspace):
+    fetcher, network = make_pinned(dns={})
+
+    with pytest.raises(SourceFetchFailed, match="cannot resolve host 'nowhere.example'"):
+        await fetcher.fetch('https://nowhere.example/a', workspace)
+    assert network.connects == []
 
 
 async def test_allowed_hosts_restricts_targets(make_fetcher: FetcherFactory, workspace: Workspace):
@@ -117,16 +183,6 @@ async def test_follows_relative_redirects(make_fetcher: FetcherFactory, workspac
     assert fetched.path.read_bytes() == b'moved'
     assert fetched.path.name == 'doc.txt'
     assert (fetched.url, fetched.status) == ('https://example.com/new/doc.txt', 200)
-
-
-async def test_revalidates_redirect_target(make_fetcher: FetcherFactory, workspace: Workspace):
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == 'example.com':
-            return httpx.Response(301, headers={'location': 'http://169.254.169.254/latest'})
-        return pytest.fail('redirect target must not be requested')
-
-    with pytest.raises(SourceForbidden):
-        await make_fetcher(handler).fetch('https://example.com/a', workspace)
 
 
 async def test_limits_redirects(make_fetcher: FetcherFactory, workspace: Workspace):
@@ -172,8 +228,3 @@ async def test_wraps_transport_errors(make_fetcher: FetcherFactory, workspace: W
 
     with pytest.raises(SourceFetchFailed, match='ConnectError'):
         await make_fetcher(handler).fetch('https://example.com/a', workspace)
-
-
-async def test_wraps_dns_failure(make_fetcher: FetcherFactory, workspace: Workspace):
-    with pytest.raises(SourceFetchFailed, match='resolve'):
-        await make_fetcher(lambda request: _ok(), dns={}).fetch('https://nowhere.example/a', workspace)
