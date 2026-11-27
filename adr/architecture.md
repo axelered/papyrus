@@ -185,26 +185,30 @@ and `request.body()` holds the whole body in memory before any route check. The 
 
 | Limit              | Value                         | Enforced by                                          | Error                   |
 |--------------------|-------------------------------|------------------------------------------------------|-------------------------|
-| Request body       | `max_file_size` + 1 MiB       | FastAPI `max_body_size` on the app                   | `413 payload_too_large` |
+| Request body       | `max_file_size` + 1 MiB       | `BodyLimitMiddleware` in `utils/body.py`             | `413 payload_too_large` |
 | JSON body          | 1 MiB (`MAX_JSON_BODY`)       | `read_with_limit()` in `utils/body.py`               | `413 payload_too_large` |
 | `metadata` field   | 1 MiB (`MAX_JSON_BODY`)       | Starlette `max_part_size`                            | `400 bad_request`       |
 | Each file part     | `max_file_size`               | `save_upload` copy into the workspace                | `413 payload_too_large` |
 | File parts         | 8                             | Starlette `max_files`                                | `400 bad_request`       |
 
-- The request body limit is the one bounding disk and memory: FastAPI (on Starlette `RequestBodyLimitMiddleware`)
-  rejects a too large `Content-Length` on the first read and counts streamed bytes, so chunked bodies and a lying
-  `Content-Length` stop at the limit too. The 1 MiB covers `metadata` and multipart framing. It is derived, not
-  configured; all file parts share it.
-- The framework raises `HTTPException(413)` inside the route, so the problem handlers render it (`413` maps to
-  `payload_too_large` in `_HTTP_CODES`).
+- The request body limit is the one bounding disk and memory. The 1 MiB covers `metadata` and multipart framing. It
+  is derived, not configured; all file parts share it.
+- `BodyLimitMiddleware` (innermost, reads the limit per request like the CORS and timing middlewares, since the config
+  loads in the lifespan) refuses a larger `Content-Length` with the problem response before routing, then delegates
+  to Starlette `RequestBodyLimitMiddleware`, which counts streamed bytes so chunked bodies and a lying
+  `Content-Length` stop at the limit too. Starlette raises `HTTPException(413)` inside the route, where the problem
+  handlers render it (`413` maps to `payload_too_large` in `_HTTP_CODES`).
+- FastAPI 0.165 `max_body_size` is not used: it is fixed when the app is built, before the config loads, and
+  Starlette answers a too large `Content-Length` in plain text, replacing any response the app sends.
 - `read_with_limit(request, limit) -> bytes` reads `request.stream()` and raises `PayloadTooLarge` as soon as the
   total passes `limit`: a JSON body never holds more than 1 MiB plus one chunk, whatever the body limit allows.
 - Multipart text fields are built in memory by the parser, never spooled, so `metadata` needs no streamed read:
   `request.form(max_part_size=MAX_JSON_BODY)` ties its cap to the JSON one. Its `400` differs from the JSON `413`,
   a `413` would need our own multipart parser.
-- An upload is written twice on disk (Starlette spool, then the workspace copy): `tmp_dir` sizing counts
-  `2 × max_file_size` per request in flight. The single write would need our own multipart parser, not worth it yet.
-- A reverse proxy body limit is optional defense in depth.
+- An upload is written twice on disk (Starlette spool in the system temp dir, then the workspace copy in `tmp_dir`,
+  both `/tmp` in the image): temp sizing counts `2 × max_file_size` per request in flight. The single write would need our own multipart parser, not worth it yet.
+- After a streamed `413` uvicorn reads and discards the rest of the body (measured: RSS flat over a 2 GiB chunked
+  upload), so only bandwidth is spent. A reverse proxy body limit is optional defense in depth that saves it.
 - todo: the body limit becomes `max_files × max_file_size + 1 MiB` (or a config key) with multiple file parts.
 
 ### URIs
@@ -391,7 +395,7 @@ server/
     screenshot.py      screenshot request, options, result, WaitUntil
   utils/               generic primitives
     problem.py         ProblemError, generic errors, Problem model and codes, problem+json rendering and handlers
-    body.py            JSON | multipart body reading, caps, size-limited upload copy
+    body.py            request body limit middleware, JSON | multipart body reading, caps, size-limited upload copy
     openapi.py         component registration, problem responses per route
     yaml.py            YAML loading with ${VAR} expansion
     logs.py            JSON log formatter, X-Request-ID middleware

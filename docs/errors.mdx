@@ -37,10 +37,10 @@ Retrying these returns the same error.
 
 | Status | Code | Cause |
 |---|---|---|
-| 400 | `bad_request` | The multipart body is malformed |
+| 400 | `bad_request` | The multipart body is malformed, has more than 8 files, or its `metadata` exceeds 1 MiB |
 | 404 | `not_found` | The path is not an endpoint |
 | 405 | `method_not_allowed` | The endpoint does not accept this HTTP method |
-| 413 | `payload_too_large` | The upload exceeds `limits.max_file_size` (100 MB by default) |
+| 413 | `payload_too_large` | The upload exceeds `limits.max_file_size` (100 MiB by default), or a JSON body exceeds 1 MiB |
 | 413 | `source_too_large` | The URL or storage object exceeds `limits.max_file_size` |
 | 413 | `too_many_pages` | With `readMode: ocr`, the document or its `pageRange` has more pages than `ocr.max_pages` (100 by default); `auto` reads it as text instead. Read it in slices with `pageRange`, or use `readMode: auto` or `text` |
 | 413 | `image_too_large` | The image has more pixels than the decompression guard allows |

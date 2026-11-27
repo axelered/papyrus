@@ -9,7 +9,7 @@ Papyrus processes documents and web pages you do not control. This page lists wh
 ## Checklist
 
 - [ ] Long random API keys from your secret manager, rotated by listing old and new keys together.
-- [ ] TLS and a request body size limit at your reverse proxy.
+- [ ] TLS at your reverse proxy.
 - [ ] `http.allow_private: false`, and `http.allowed_hosts` set when your sources come from known hosts.
 - [ ] Egress from the container limited to the hosts and buckets Papyrus needs, and the OCR backend if you use one.
 - [ ] With `ocr`, a backend your documents are allowed to reach.
@@ -63,4 +63,10 @@ With `sandbox: true` on a runtime that does not allow it, screenshots and HTML t
 
 ## Request size
 
-The server parses multipart uploads before it checks their size, so an oversized upload uses disk and time before it is refused. Enforce a body limit slightly above `limits.max_file_size` at your reverse proxy, for example `client_max_body_size 110m;` in nginx.
+Papyrus stops reading a request as soon as it exceeds one of these limits, whether or not the client announces a size:
+
+- A whole request body can be 1 MiB larger than `limits.max_file_size` (101 MiB by default), to leave room for `metadata` and the multipart framing. Larger bodies fail with `413 payload_too_large`.
+- A JSON body can be up to 1 MiB, also `413 payload_too_large`.
+- The multipart `metadata` part can be up to 1 MiB, and a multipart request can hold up to 8 files. Beyond that it fails with `400 bad_request`.
+
+An upload is written to disk twice while it is read, so size the temporary directory for twice `limits.max_file_size` per request in flight. A body limit at your reverse proxy, such as `client_max_body_size 101m;` in nginx, is optional: it refuses oversized uploads before they reach the container.

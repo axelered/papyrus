@@ -86,7 +86,7 @@ resources:
   requests: { cpu: '1', memory: 1Gi }
   limits: { cpu: '2', memory: 2Gi }
 
-tmpSizeLimit: 2Gi              # emptyDir at /tmp: size for max_queue × max_file_size worst case
+tmpSizeLimit: 2Gi              # emptyDir at /tmp: size for max_queue × 2 × max_file_size worst case
 
 ingress:
   enabled: false

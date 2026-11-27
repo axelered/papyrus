@@ -46,7 +46,7 @@ class WorkersConfig(_Section):
 
 
 class LimitsConfig(_Section):
-    max_file_size: ByteSize = ByteSize(100 * 1000 * 1000)
+    max_file_size: ByteSize = ByteSize(100 * 1024 * 1024)
     deadline: PositiveFloat = 300
     tmp_dir: Path = Field(default_factory=lambda: Path(tempfile.gettempdir()) / 'papyrus')
 

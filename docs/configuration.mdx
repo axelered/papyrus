@@ -13,7 +13,7 @@ workers:
   warmup: true
 
 limits:
-  max_file_size: 100MB
+  max_file_size: 100MiB
   deadline: 300
 
 http:
@@ -34,7 +34,7 @@ connectors: {}
 ```
 
 - Unknown keys stop the server at startup.
-- Durations are in seconds. Sizes take units such as `100MB` or `2MiB`.
+- Durations are in seconds. Sizes take units such as `100MiB` or `2MB`.
 - `${VAR}` in any value is replaced with the environment variable `VAR`. If it is not set, the server does not start.
 
 ## Workers
@@ -49,7 +49,7 @@ connectors: {}
 
 | Key | Default | Meaning |
 |---|---|---|
-| `max_file_size` | `100MB` | Largest document, uploaded or downloaded. Larger ones fail with `413` |
+| `max_file_size` | `100MiB` | Largest document, uploaded or downloaded. Larger ones fail with `413` |
 | `deadline` | `300` | Seconds a whole request may take before `504 deadline_exceeded` |
 | `tmp_dir` | system temp + `/papyrus` | Folder for files while a request runs; every request removes its own files |
 

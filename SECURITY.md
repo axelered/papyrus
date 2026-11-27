@@ -31,6 +31,8 @@ What it does by default:
 - LibreOffice runs no macros and loads no resources a document links to.
 - Worker processes that convert, render and read documents can't open network connections, so a document that
   exploits a converter can't reach the network.
+- Request bodies stop at `limits.max_file_size` plus 1 MiB, and JSON bodies at 1 MiB, even when the client announces
+  no size.
 - Every request works in its own temporary folder, removed when the response is sent.
 - Error responses never include stack traces, internal paths or OCR backend responses, and logs never include page
   content or keys.
@@ -49,7 +51,6 @@ These are open and tracked. Each has a mitigation in your deployment:
   an egress policy.
 - Worker processes have no memory limit, and the pixel limit doesn't cover images inside a PDF. Set a memory limit on
   the container.
-- Multipart uploads are parsed before their size is checked. Enforce a body size limit at your reverse proxy.
 
 Papyrus doesn't scan files for malware for now. If you need that, scan them before or after Papyrus.
 

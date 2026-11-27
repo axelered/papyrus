@@ -2,7 +2,7 @@
 #
 # The server reads this file from the path in the PAPYRUS_CONFIG env variable (default /etc/papyrus/config.yml).
 # Every key is optional and the values below are the defaults. Unknown keys stop the server from starting.
-# Durations are in seconds. Sizes can use units such as 100MB or 2MiB.
+# Durations are in seconds. Sizes can use units such as 100MiB or 2MB.
 # You can reference env variables in values as ${VAR}. If a referenced variable is not set, the server won't start.
 #
 # These settings are env variables, not keys in this file:
@@ -26,8 +26,9 @@ workers:
   warmup: true
 
 limits:
-  # Largest file accepted, whether uploaded or downloaded from a source.
-  max_file_size: 100MB
+  # Largest file accepted, whether uploaded or downloaded from a source. A request body may be 1MiB larger, for the
+  # metadata and the multipart framing.
+  max_file_size: 100MiB
   # Maximum time for a whole request, in seconds.
   deadline: 300
   # Folder for temporary files while a request runs. Defaults to a "papyrus" folder in the system temp directory.

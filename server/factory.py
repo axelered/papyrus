@@ -24,6 +24,7 @@ from server.services.detect import DetectService
 from server.services.markdown import MarkdownService
 from server.services.ocr import OcrService
 from server.services.render import RenderService
+from server.utils.body import MAX_JSON_BODY, BodyLimitMiddleware
 from server.utils.cors import CorsMiddleware
 from server.utils.logs import RequestIdMiddleware
 from server.utils.openapi import install_openapi
@@ -145,7 +146,7 @@ def log_startup(settings: Settings, config: Config, topology: Topology) -> None:
         'admission max_queue=%s deadline=%gs max_file_size=%s tmp_dir=%s',
         config.workers.max_queue,
         limits.deadline,
-        limits.max_file_size.human_readable(decimal=True),
+        limits.max_file_size.human_readable(),
         limits.tmp_dir,
     )
     logger.info(
@@ -209,7 +210,9 @@ def create_app(settings: Settings | None = None, config: Config | None = None) -
 
     app = FastAPI(title='Axelered Papyrus', version=version.__version__, lifespan=lifespan)
     install_openapi(app)
-    # added first so it runs inside RequestIdMiddleware and the timing log line carries the request id
+    # innermost; the extra MiB covers `metadata` and multipart framing (adr/architecture.md, Body Limits)
+    app.add_middleware(BodyLimitMiddleware, limit=lambda: int(app.state.config.limits.max_file_size) + MAX_JSON_BODY)
+    # runs inside RequestIdMiddleware so the timing log line carries the request id
     app.add_middleware(TimingMiddleware, enabled=lambda: app.state.settings.timing)
     app.add_middleware(RequestIdMiddleware)
     # outermost: preflights are answered before routing and auth, and every response carries the CORS headers

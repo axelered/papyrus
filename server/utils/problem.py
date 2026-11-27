@@ -45,7 +45,13 @@ class ValidationFailed(ProblemError):
     status, code = 422, 'validation_error'
 
 
-_HTTP_CODES = {400: BadRequest.code, 404: 'not_found', 405: 'method_not_allowed'}
+# framework errors: 413 is raised by the request body limit (FastAPI `max_body_size`)
+_HTTP_CODES = {
+    400: BadRequest.code,
+    404: 'not_found',
+    405: 'method_not_allowed',
+    413: PayloadTooLarge.code,
+}
 _HTTP_ERROR = 'http_error'
 
 

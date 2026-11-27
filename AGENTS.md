@@ -34,10 +34,10 @@
 
 ### Request Limits (spec: `adr/architecture.md` Body Limits)
 
-- [ ] FastAPI 0.165 `max_body_size` on the app (`max_file_size` + 1 MiB), `413` as `payload_too_large` problem+json
-- [ ] `read_with_limit()` for JSON bodies, `max_part_size` for `metadata`, `max_file_size` default 100 MiB
-- [ ] Tests: oversized multipart by `Content-Length` and chunked, oversized JSON stops early, oversized `metadata`
-- [ ] Remove the multipart limitation from `SECURITY.md`, `docs/security.mdx`, the chart and Future Issues
+- [x] `BodyLimitMiddleware` over Starlette's body limit (`max_file_size` + 1 MiB), `413` as `payload_too_large` problem+json
+- [x] `read_with_limit()` for JSON bodies, `max_part_size` for `metadata`, `max_file_size` default 100 MiB
+- [x] Tests: oversized multipart by `Content-Length` and chunked, oversized JSON stops early, oversized `metadata`
+- [x] Remove the multipart limitation from `SECURITY.md`, `docs/security.mdx`, the chart and Future Issues
 
 ### Inspect (spec: `adr/inspect.md`)
 
@@ -197,7 +197,6 @@
 
 ## Future Issues
 
-- Starlette parses multipart bodies before size checks; the request body limit must also be enforced at the reverse proxy
 - SSRF guard is vulnerable to DNS rebinding until the validated IP is pinned on connect (`server/io/http.py`)
 - Chromium runs without its sandbox by default (Docker seccomp blocks user namespaces): a renderer exploit runs as the API user with access to secrets and workspaces
 - Pool workers have no memory limit: an image inside a hostile PDF can expand to gigabytes in pdfium, outside Pillow's bomb guard, and the OOM kill can take the API process

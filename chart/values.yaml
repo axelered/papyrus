@@ -61,12 +61,13 @@ resources:
     memory: 2Gi
 
 # Size of /tmp, which holds request workspaces and LibreOffice profiles.
-# The worst case is config.workers.max_queue times config.limits.max_file_size.
+# The worst case is config.workers.max_queue times twice config.limits.max_file_size: an upload is spooled, then
+# copied into the workspace.
 tmpSizeLimit: 2Gi
 
 # Public access through an Ingress controller. Two limits depend on the controller, set them through annotations:
-# - request body size at least config.limits.max_file_size (100MB by default), e.g. for ingress-nginx
-#   nginx.ingress.kubernetes.io/proxy-body-size: 100m. Papyrus parses the whole upload before its own size check.
+# - request body size at least config.limits.max_file_size plus 1MiB (101MiB by default), e.g. for ingress-nginx
+#   nginx.ingress.kubernetes.io/proxy-body-size: 101m. Papyrus enforces the same limit itself.
 # - read timeout above config.limits.deadline (300 seconds by default), e.g. for ingress-nginx
 #   nginx.ingress.kubernetes.io/proxy-read-timeout: "330". Traefik has no read timeout by default.
 ingress:

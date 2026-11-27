@@ -12,6 +12,7 @@ from server.api.output import respond, result_of
 from server.api.request import op_context, openapi_body
 from server.config import Config, LimitsConfig
 from server.types.common import Encoding, FormatLabel, OpRequest, OpResponse, OptionsModel, OutputMode, Source
+from server.utils.body import MAX_JSON_BODY
 
 
 class EchoOptions(OptionsModel):
@@ -213,6 +214,54 @@ def test_rejects_oversized_json_body(echo: TestClient):
 
     assert response.status_code == 413
     assert response.json()['code'] == 'payload_too_large'
+
+
+def test_body_limit_rejects_declared_oversized_multipart(echo: TestClient, app: FastAPI, work_dir: Path):
+    app.state.config = Config(limits=LimitsConfig(tmp_dir=work_dir, max_file_size=4))
+
+    response = echo.post('/echo', files={'file': b'x' * (MAX_JSON_BODY + 8)})
+
+    assert response.status_code == 413
+    assert response.json()['code'] == 'payload_too_large'
+    assert response.json()['detail'] == f'request body exceeds {4 + MAX_JSON_BODY} bytes'
+    assert _leftovers(work_dir) == []
+
+
+def test_body_limit_counts_bodies_without_content_length(echo: TestClient, app: FastAPI, work_dir: Path):
+    app.state.config = Config(limits=LimitsConfig(tmp_dir=work_dir, max_file_size=4))
+    boundary = 'limit'
+    head = f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\n'.encode()
+
+    def chunked() -> Iterator[bytes]:
+        yield head
+        for _ in range(4):
+            yield b'x' * MAX_JSON_BODY
+        yield f'\r\n--{boundary}--\r\n'.encode()
+
+    response = echo.post(
+        '/echo', content=chunked(), headers={'content-type': f'multipart/form-data; boundary={boundary}'}
+    )
+
+    assert response.status_code == 413
+    assert response.json()['code'] == 'payload_too_large'
+    assert response.json()['detail'] == 'Content Too Large'
+    assert _leftovers(work_dir) == []
+
+
+def test_upload_within_body_limit_still_has_the_file_limit(echo: TestClient, app: FastAPI, work_dir: Path):
+    app.state.config = Config(limits=LimitsConfig(tmp_dir=work_dir, max_file_size=4))
+
+    response = echo.post('/echo', data=_metadata(), files={'file': b'12345'})
+
+    assert response.status_code == 413
+    assert response.json()['detail'] == 'upload exceeds 4 bytes'
+
+
+def test_rejects_oversized_metadata(echo: TestClient):
+    response = echo.post('/echo', data={'metadata': ' ' * (MAX_JSON_BODY + 1)}, files={'file': b'x'})
+
+    assert response.status_code == 400
+    assert response.json()['code'] == 'bad_request'
 
 
 def test_queue_full_rejects_without_processing(echo: TestClient, app: FastAPI, calls: list[str]):
