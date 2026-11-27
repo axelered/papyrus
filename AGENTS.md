@@ -75,7 +75,6 @@
 - [x] `RenderSpec.max_pixels`, `options.readMode` in `/v1/markdown`: formats, fallback, page limit, page markers
 - [x] `chunks[].page` from page markers
 - [x] Docs, README, chart `extraEgress` note
-- [!] `options.pages` to split documents over `ocr.max_pages`
 - [!] `options.onPageError: skip`
 - [!] Whole document in one call for Mistral
 - [!] Image descriptions, option to drop page headers and footers
@@ -92,8 +91,11 @@
 ### LiteParse (spec: `adr/liteparse.md`)
 
 - [x] Benchmark markitdown against LiteParse without OCR on born-digital PDFs (`test/benchmarks/liteparse/`)
-- [ ] Reference markdown for a few `test/data` PDFs, score tables and reading order, decide on replacing markitdown for PDFs in `text` mode
-- [ ] `options.pageRange` on `/v1/markdown`: PDF and slides in both modes, `422` for page-less formats; merge with the on-hold `options.pages` of OCR
+- [x] Spec: LiteParse for PDFs in `text` mode, markitdown for the rest, `options.pageRange`
+- [ ] PDF reader: LiteParse in the markdown worker, page markers, drop the markitdown `pdf` extra, Linux wheels and image build
+- [ ] `options.pageRange` in `/v1/markdown`: parser, format and mode rules, selected pages in `auto` classification and OCR, `max_pages` on the selection (replaces the on-hold `options.pages` of OCR)
+- [ ] SDKs, Bruno, docs, `adr/markdown.md` and `adr/ocr.md` for the PDF reader and `pageRange`
+- [!] Add LiteParse and its bundled pdfium to `adr/license.md` once `feat/license` is merged
 
 ### Request Identity (spec: `adr/architecture.md`, `adr/browser.md`)
 

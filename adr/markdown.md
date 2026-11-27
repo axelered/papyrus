@@ -1,6 +1,6 @@
 # Markdown Extraction
 
-`POST /v1/markdown` extracts markdown from a document with markitdown (`readMode: text`, the default) or by reading
+`POST /v1/markdown` extracts markdown from a document with markitdown (`readMode: text`, the default; PDFs move to LiteParse, `adr/liteparse.md`) or by reading
 page images with a vision model (`readMode: ocr`, `adr/ocr.md`). This document covers `text`. Follows the request, output, error and
 service conventions of `adr/architecture.md`.
 

@@ -1,16 +1,92 @@
 # LiteParse
 
-Evaluation of LiteParse (`liteparse`, Apache-2.0) as the `text` mode reader of `POST /v1/markdown` for PDFs, in place of markitdown (`adr/markdown.md`), and of the page range selection it would enable. OCR is out of scope: scans and images stay with `readMode: ocr` (`adr/ocr.md`, `adr/ocr-local.md`). Status: measured, not decided. Benchmark: `test/benchmarks/liteparse/` (its README maps the script); outputs stay in `.nogit/`.
+LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reader of PDFs in `POST /v1/markdown`, and `options.pageRange` selects the pages to read in every mode where the reader has pages. markitdown keeps every other format (`adr/markdown.md`). OCR stays with `adr/ocr.md` and `adr/ocr-local.md`. Status: agreed, not implemented. Benchmark: `test/benchmarks/liteparse/` (its README maps the script); outputs stay in `.nogit/`.
 
 ## Why
 
-- markitdown reads the PDF text layer with pdfminer: flat text, no headings, tables guessed from layout, no notion of pages.
-- `text` mode has no page markers, so `chunks[].page` exists only in `ocr` mode.
-- A page range (`pageRange`) cannot be served by markitdown at all.
+- markitdown reads PDFs with pdfminer: flat text, no headings, tables guessed from layout (61 on a one-page invoice), undecoded glyphs, no pages.
+- `text` mode has no page markers, so `chunks[].page` exists only in `ocr` mode, and a page range cannot be served.
+- LiteParse reads the PDF text layer with pdfium and returns per-page markdown with headings and tables, about 14× faster at half the memory (Evidence).
 
-## Measurements
+## Scope
 
-markitdown against LiteParse 2.21 without OCR (`ocr_enabled=False`, headers and footers kept as `adr/ocr.md` keeps them) on the 9 `test/data` PDFs, 84 pages (`run_text.py`). No reference markdown exists for them: words are scored against the pdfium text layer, structure is counted, not scored. Apple Silicon, warm process, one document at a time.
+- PDF only. LiteParse reads Office and OpenDocument files by converting them to PDF with a LibreOffice subprocess and guessing structure from layout; markitdown reads their XML (exact headings, tables, slides) and keeps them. LiteParse has no reader for `html`, `csv`, `json`, `xml`, `epub`, `zip`, `outlook`, `ipynb` and the other text formats.
+- Born-digital PDFs only: OCR is off. Scans go through `readMode: ocr` or `auto` as today; LiteParse never falls back to Tesseract.
+- No scoring against reference markdown before the switch: the measured gap is large and the switch is a routing change in the worker. The output diff on `test/data` and the updated test assertions are the review.
+
+## PDF Reader
+
+- `MarkdownService` worker: PDFs go to LiteParse, every other format to markitdown, code to `fence_code` as today. One `LiteParse` per worker process, created on first task, in process (Rust bindings), no LiteParse pool; the pool timeout (120 s) applies.
+- Options, code constants with no configuration:
+
+| Option | Value | Why |
+|---|---|---|
+| `output_format` | `markdown` | Per-page markdown in `pages[].markdown` |
+| `ocr_enabled` | `False` | Scans belong to `ocr` mode |
+| `keep_headers_footers` | `True` | `adr/ocr.md` keeps them (letterheads, VAT and invoice numbers); LiteParse strips them by default |
+| `extract_links` | default (`True`) | Links as `[text](url)`, as markitdown |
+| `target_pages` | the normalized `pageRange`, when set | Only the selected pages are parsed |
+| `quiet` | `True` | No progress output in the worker |
+
+- Images, screenshots and word boxes are off; boxes wait for the box API (`adr/ocr-local.md`, Open Questions).
+- Output: each page starts with `<!-- Page number: N -->` (`adr/ocr.md`, Page Markers), `N` the page's number in the document; pages are joined by a blank line. `chunks[].page` follows from the markers as in `ocr` mode.
+- `source.title` stays omitted for PDFs: markitdown sets none either.
+- Errors: LiteParse `ParseError` (corrupt, encrypted, mislabeled) is `415 unsupported_format`, as markitdown failures; anything else is `500 processing_failed`.
+- Dependencies: add `liteparse`; drop the `pdf` extra of markitdown (pdfminer, its only PDF backend). The wheel bundles its own pdfium next to `pypdfium2`. todo: check Linux wheels for amd64 and arm64 and the image build before merging; only the macOS wheel was seen.
+- todo: add LiteParse and its bundled pdfium to `adr/license.md` once `feat/license` is merged.
+
+## Page Range
+
+### Contract
+
+- `options.pageRange`: optional string of comma separated items `N` or `N-M`, pages from 1 (`"1-5,8,10-12"`), the print dialog syntax and LiteParse's `target_pages`. No open end (`10-`) for now; adding it later is not breaking.
+- Parsed into sorted unique pages; an empty item, `0`, a reversed range or another character is `422` (request validation). The normalized string is echoed in the resolved `options`.
+- Pages are read and output in document order; page markers keep the document numbers (pages 3 to 5 are marked 3, 4, 5).
+- A page past the end is `422 page_out_of_range` (`PageOutOfRange`, as `/v1/render`), checked against the page count before any read. No silent clipping.
+- `source.pageCount` stays the page count of the whole document.
+- `ocr.max_pages` counts the selected pages: a long document is read in slices. This replaces the on-hold `options.pages` of `adr/ocr.md`.
+
+### Formats
+
+Pages exist only where the reader has them:
+
+| Format | `text` | `ocr` | `auto` |
+|---|---|---|---|
+| PDF | Yes (LiteParse) | Yes | Yes, in the mode it resolves to |
+| Images, presentations | `422` | Yes | Yes (`auto` reads them with OCR) |
+| DOCX, XLSX and other documents OCR converts to PDF | `422` | Yes, LibreOffice pagination | `422` |
+| Formats without pages (`html`, `csv`, `json`, …) | `422` | `422` | `422` |
+
+- The `422` names the reason in `detail`, for documents "pageRange on docx needs readMode: ocr". todo: reuse `unsupported_format` or add `page_range_unsupported`, decided with the error table.
+- `auto` rejects DOCX instead of forcing OCR: its mode depends on the content, so the same request would succeed or fail by content, and forcing OCR silently moves the document to a possibly billed remote model. `readMode: ocr` is the explicit opt-in.
+- The check runs before any worker: after detection and `modernize`, on the format for `text` and `auto` and on the resolved mode for `ocr`.
+- An `ocr` request falling back to `text` (a format without pages) with `pageRange` set is `422`, not a fallback.
+
+### Auto Classification
+
+- `classify_pdf(path, pages=None)` loops over the selected pages only (`server/ocr/classify/pdf.py`): a scanned appendix does not decide how a born-digital chapter is read, and fewer pages are opened.
+- The selection passes through `needs_ocr`, `classify_document` and `MarkdownService.needs_ocr(document, pages)`. DOCX never gets a selection (`422` above).
+
+### OCR
+
+- `OcrService` renders and reads only the selected pages; the `max_pages` check uses the selection, `page_out_of_range` the document page count.
+
+## Surface
+
+- Request model and OpenAPI: `pageRange` in the markdown options, `page_out_of_range` in the route errors.
+- Python SDK (`page_range`) and TypeScript SDK (`pageRange`).
+- Bruno: `pageRange` examples on a PDF in `text` and `ocr` mode and the `422` on a DOCX, with an `axelered.com` PDF where a URL is needed.
+- Docs: markdown and OCR guides; `adr/markdown.md` (PDF reader), `adr/ocr.md` (`options.pages` replaced, page markers in `text` mode).
+
+## Tests
+
+- Unit: the `pageRange` parser (valid, normalized, invalid items), `classify_pdf` with a selection.
+- API (`full`): a PDF in `text` mode with markers and `chunks[].page`; `pageRange` in `text` and `ocr` mode with document page numbers in the markers; out of range `422`; DOCX in `text` and `auto` `422`; `max_pages` counting the selection; `auto` deciding on the selected pages only.
+- Existing PDF assertions of `test/api/test_markdown*.py` move to LiteParse output.
+
+## Evidence
+
+markitdown against LiteParse 2.21 without OCR (`ocr_enabled=False`, headers and footers kept) on the 9 `test/data` PDFs, 84 pages (`run_text.py`). No reference markdown exists for them: words are scored against the pdfium text layer, structure is counted, not scored. Apple Silicon, warm process, one document at a time.
 
 | Engine | Word P | Word R | Word F1 | Headings | Tables | Cells | Time per page | Peak memory |
 |---|---|---|---|---|---|---|---|---|
@@ -20,36 +96,9 @@ markitdown against LiteParse 2.21 without OCR (`ocr_enabled=False`, headers and 
 - LiteParse reads pdfium's text layer itself, so the word scores favour it: they show what markitdown loses, not the exact gap. markitdown's losses are real: undecoded glyphs (`$153(cid:15)960(cid:17)(cid:21)8` on the bank statement) and text dropped from some pages.
 - markitdown writes no headings; LiteParse writes 199.
 - markitdown over-detects tables: 61 on the one-page tax invoice (a scan with an OCR text layer), mostly empty grids built from layout fragments. LiteParse finds fewer and cleaner ones, though it also keeps some noise (a bank statement header with scrambled codes as rows).
-- LiteParse is about 14× faster at half the memory.
-- todo: reference markdown for a few `test/data` PDFs, to score tables and reading order before deciding.
 
-## LiteParse API
+## Out of Scope
 
-From the 2.21.3 package:
-
-- `LiteParse(ocr_enabled=False, output_format='markdown', keep_headers_footers=True, target_pages='1-5,10')`, then `parse(path)`.
-- In process (Rust bindings, bundled pdfium), no subprocess; an optional pool with `parse_timeout` exists.
-- Result: `pages[]` with `page_num`, `page_label` (the PDF's `/PageLabels`), per-page `markdown`; `total_pages` is the document count before page selection.
-- Defaults to watch: headers and footers are stripped (`keep_headers_footers=False`), OCR is on (`ocr_enabled=True`).
-- Non-PDF input (DOCX, XLSX, images) is converted to PDF by LiteParse when system tools are installed; Papyrus would use its own `ConvertService` instead.
-
-## Page Range
-
-`options.pageRange` on `POST /v1/markdown` (and the on-hold `options.pages` of `adr/ocr.md`, to merge into one option).
-
-| Format | Supported | How |
-|---|---|---|
-| PDF, `text` mode | Yes | LiteParse `target_pages`, out of range checked against `total_pages` |
-| PDF and images, `ocr` mode | Yes | Render only the selected pages |
-| PPTX, ODP | Yes | Slides are stable pages: convert to PDF, then read |
-| DOCX, ODT, DOC | With caveats | Convert to PDF, then read: pages follow LibreOffice's layout, not Word's, structure comes from layout instead of the document XML, and every request pays the conversion |
-| XLSX, CSV, HTML, text | No | No meaningful pages: `422` |
-
-- Proposal: PDF and slides in both modes first, `422` for the rest; DOCX through PDF when someone asks for it, documented as LibreOffice pagination. Rejecting first can be lifted later without a breaking change; a DOCX range that disagrees with Word cannot be taken back.
-- With LiteParse, `text` mode also gets page markers and `chunks[].page` for PDFs.
-
-## Open Questions
-
-- Replace markitdown for PDFs only: DOCX, PPTX and XLSX keep markitdown, which reads their XML structure directly.
-- License and SBOM: LiteParse ships a native library and pdfium; add them to `adr/license.md` with the decision.
-- Image size and memory of the wheel in the Linux image (the macOS wheel is 20 MB plus 7 MB pdfium).
+- LiteParse for non-PDF formats, its OCR backends and its table model.
+- Open ended ranges, page ranges on formats without pages, per page routing in `auto` (`adr/ocr-auto.md`).
+- Blocks and boxes in the API.
