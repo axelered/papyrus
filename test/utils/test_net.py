@@ -40,10 +40,10 @@ def test_is_public(address: str, public: bool):
     assert is_public(address) is public
 
 
-async def test_resolve_pins_first_address():
-    policy = _policy({'example.com': [PUBLIC, '2606:4700::1111']})
+async def test_resolve_pins_every_address_in_order():
+    policy = _policy({'example.com': [PUBLIC, '2606:4700::1111', PUBLIC]})
 
-    assert await policy.resolve('Example.COM', 443) == PUBLIC
+    assert await policy.resolve('Example.COM', 443) == [PUBLIC, '2606:4700::1111']
 
 
 async def test_resolve_rejects_any_private_address():
@@ -54,7 +54,7 @@ async def test_resolve_rejects_any_private_address():
 
 
 async def test_resolve_ip_literal_skips_resolver():
-    assert await _policy({}).resolve(PUBLIC, 80) == PUBLIC
+    assert await _policy({}).resolve(PUBLIC, 80) == [PUBLIC]
     with pytest.raises(HostForbidden):
         await _policy({}).resolve('127.0.0.1', 80)
 
@@ -62,13 +62,13 @@ async def test_resolve_ip_literal_skips_resolver():
 async def test_resolve_allow_private_still_resolves_for_pinning():
     policy = _policy({'internal': ['10.0.0.5']}, allow_private=True)
 
-    assert await policy.resolve('internal', 80) == '10.0.0.5'
+    assert await policy.resolve('internal', 80) == ['10.0.0.5']
 
 
 async def test_allowed_hosts_restricts_names():
     policy = _policy({'a.example.com': [PUBLIC]}, allowed_hosts=('a.example.com',))
 
-    assert await policy.resolve('a.example.com', 443) == PUBLIC
+    assert await policy.resolve('a.example.com', 443) == [PUBLIC]
     with pytest.raises(HostForbidden, match='not allowed'):
         await policy.resolve('b.example.com', 443)
 

@@ -51,8 +51,8 @@ class HostPolicy:
         if not self.allow_private:
             await self.resolve(host, port)
 
-    async def resolve(self, host: str, port: int) -> str:
-        """Returns the address to connect to; every resolved address must pass, so the pin is never a weaker pick
+    async def resolve(self, host: str, port: int) -> list[str]:
+        """Returns the addresses to connect to, in resolver order; every one must pass, so a pin is never a weaker pick
 
         Raises HostForbidden on policy denial and OSError when the host cannot be resolved.
         """
@@ -62,4 +62,4 @@ class HostPolicy:
             raise OSError(f'host {host!r} has no address')
         if not self.allow_private and not all(is_public(address) for address in addresses):
             raise HostForbidden(f'host {host!r} resolves to a non-public address')
-        return addresses[0]
+        return list(dict.fromkeys(addresses))

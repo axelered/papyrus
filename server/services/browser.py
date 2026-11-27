@@ -75,7 +75,7 @@ class _Navigation:
         return self.rejects.get((urlsplit(self.url).hostname or '').lower())
 
 
-async def _deny_all(host: str, _: int) -> str:
+async def _deny_all(host: str, _: int) -> list[str]:
     raise PermissionError(f'{host} is outside any request context')
 
 

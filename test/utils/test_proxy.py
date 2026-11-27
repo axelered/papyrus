@@ -58,19 +58,24 @@ async def web() -> AsyncIterator[Upstream]:
         yield upstream
 
 
+REFUSED = '192.0.2.1'  # TEST-NET-1, refused by the patched connect in the fallback test
+
+
 class Checks:
     """Pins every `*.test` name to loopback (names that never resolve, so only the pin can connect)"""
 
     def __init__(self):
         self.calls: list[tuple[str, int]] = []
 
-    async def __call__(self, host: str, port: int) -> str:
+    async def __call__(self, host: str, port: int) -> list[str]:
         self.calls.append((host, port))
         if host.startswith('denied'):
             raise PermissionError('denied by test')
         if host.startswith('missing'):
             raise OSError('cannot resolve')
-        return LOOPBACK
+        if host.startswith('fallback'):
+            return [REFUSED, LOOPBACK]
+        return [LOOPBACK]
 
 
 @pytest.fixture
@@ -151,6 +156,26 @@ async def test_check_failures_never_connect(proxy, echo: Upstream, host: str, st
         assert await _status(reader) == status
         writer.close()
     assert echo.connections == 0
+
+
+async def test_connect_falls_back_to_the_next_pinned_address(proxy, echo: Upstream, monkeypatch: pytest.MonkeyPatch):
+    running, _ = proxy
+    attempts: list[str] = []
+    open_connection = asyncio.open_connection
+
+    async def refusing(host: str, port: int, **kwargs):
+        if port == echo.port:  # upstream connects only, not the test client reaching the proxy
+            attempts.append(host)
+        if host == REFUSED:
+            raise ConnectionRefusedError('refused by test')
+        return await open_connection(host, port, **kwargs)
+
+    monkeypatch.setattr(asyncio, 'open_connection', refusing)
+    reader, writer = await _open(running, f'CONNECT fallback.test:{echo.port} HTTP/1.1\r\n\r\n'.encode())
+
+    assert await _status(reader) == b'HTTP/1.1 200 Connection Established'
+    assert attempts == [REFUSED, LOOPBACK]
+    writer.close()
 
 
 async def test_refused_upstream_is_bad_gateway(proxy, echo: Upstream):

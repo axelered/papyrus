@@ -4,9 +4,9 @@ import logging
 from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
-# resolves and validates a host, returning the address to connect to (the pin)
+# resolves and validates a host, returning the addresses to connect to (the pins), tried in order
 # raise PermissionError to deny (403), any other exception means the host is unreachable (502)
-Check = Callable[[str, int], Awaitable[str]]
+Check = Callable[[str, int], Awaitable[list[str]]]
 # notified with (host, port, status) whenever a request is answered 403 or 502 instead of being connected
 OnReject = Callable[[str, int, int], None]
 
@@ -113,7 +113,7 @@ class PinningProxy:
 
     async def _connect(self, host: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         try:
-            address = await self._check(host, port)
+            addresses = await self._check(host, port)
         except PermissionError as e:
             self._logger.info('proxy denied %s:%s (%s)', host, port, e)
             raise self._reject(host, port, 403, 'Forbidden') from None
@@ -122,15 +122,26 @@ class PinningProxy:
             raise self._reject(host, port, 502, 'Bad Gateway') from None
         try:
             async with asyncio.timeout(CONNECT_TIMEOUT):
-                return await asyncio.open_connection(address, port)
+                return await connect_first(addresses, port)
         except (OSError, TimeoutError) as e:
-            self._logger.info('proxy connect to %s (%s:%s) failed (%s)', address, host, port, e)
+            self._logger.info('proxy connect to %s (%s:%s) failed (%s)', addresses, host, port, e)
             raise self._reject(host, port, 502, 'Bad Gateway') from None
 
     def _reject(self, host: str, port: int, status: int, reason: str) -> _Reject:
         if self._on_reject is not None:
             self._on_reject(host, port, status)
         return _Reject(status, reason)
+
+
+async def connect_first(addresses: list[str], port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """The first address that accepts, in order; the last error when none does"""
+    error: OSError = OSError('no address to connect to')
+    for address in addresses:
+        try:
+            return await asyncio.open_connection(address, port)
+        except OSError as e:
+            error = e
+    raise error
 
 
 def _authority(value: str) -> tuple[str, int]:
