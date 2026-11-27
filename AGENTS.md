@@ -94,7 +94,7 @@
 - [x] Spec: LiteParse for PDFs in `text` mode, markitdown for the rest, `options.pageRange`
 - [x] PDF reader: LiteParse in the markdown worker, page markers, drop the markitdown `pdf` extra, Linux wheels and image build
 - [x] `options.pageRange` in `/v1/markdown`: parser, format and mode rules, selected pages in `auto` classification and OCR, `max_pages` on the selection (replaces the on-hold `options.pages` of OCR)
-- [ ] SDKs, Bruno, docs, `adr/markdown.md` and `adr/ocr.md` for the PDF reader and `pageRange`
+- [x] SDKs, Bruno, docs, `adr/markdown.md` and `adr/ocr.md` for the PDF reader and `pageRange`
 - [!] Add LiteParse and its bundled pdfium to `adr/license.md` once `feat/license` is merged
 
 ### Request Identity (spec: `adr/architecture.md`, `adr/browser.md`)

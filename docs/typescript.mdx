@@ -124,7 +124,7 @@ console.log(doc.options.readMode, doc.source.pageCount)
 for (const chunk of doc.chunks ?? []) console.log(chunk.page, chunk.headings)
 ```
 
-`options.readMode` is the mode the server used, `text` or `ocr`: formats without pages, and spreadsheets, are read as `text`. Raise the client `timeout` together with `limits.deadline` for long documents.
+`options.readMode` is the mode the server used, `text` or `ocr`: formats without pages, and spreadsheets, are read as `text`. Raise the client `timeout` together with `limits.deadline` for long documents, or read them in slices with `pageRange: '1-50'` ([Read selected pages](./markdown#read-selected-pages)).
 
 ## Read the result
 

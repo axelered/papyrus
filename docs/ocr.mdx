@@ -102,14 +102,15 @@ ocr:
 
 ## Long documents
 
-- `ocr.max_pages`, 100 by default, is the longest document read with OCR. Papyrus checks it before any model call. A longer document is read as text in `auto`, so a long scan comes back empty, and fails with `413 too_many_pages` in `ocr`. Split it to read it with OCR.
+- `ocr.max_pages`, 100 by default, is the longest document read with OCR. Papyrus checks it before any model call. A longer document is read as text in `auto`, so a long scan comes back empty, and fails with `413 too_many_pages` in `ocr`. Read it in slices with [`pageRange`](./markdown#read-selected-pages): only the selected pages count.
 - Each container reads up to `ocr.concurrency` pages at once, 8 by default, shared by all OCR requests. A document takes about `pages / concurrency` times the seconds your model needs per page: at 10 seconds per page, 100 pages take about 2 minutes.
 - `limits.deadline`, 300 seconds by default, covers the whole document. Raise it together with `max_pages`, and raise your client timeout with it. [Sizing](./sizing#ocr) has the capacity limits.
 
 ## Handle failures
 
 - `422 ocr_not_configured`: `readMode: ocr` on a server without a backend. Ask your operator, or use `auto` or `text`.
-- `413 too_many_pages`: with `readMode: ocr`, the document has more pages than `ocr.max_pages`; `detail` has the page count. Split it, or let `auto` read it as text.
+- `413 too_many_pages`: with `readMode: ocr`, the document, or the `pageRange` selection, has more pages than `ocr.max_pages`; `detail` has the count. Read it in slices with `pageRange`, or let `auto` read it as text.
+- `422 page_out_of_range` or `page_range_unsupported`: see [Read selected pages](./markdown#read-selected-pages).
 - `415 unsupported_format`: an image read as text, in `text` mode or in `auto` without a backend.
 - `413 image_too_large`: the image has more pixels than the decompression guard allows.
 - `502 ocr_failed`: the backend failed after retries, rejected the page or cut it off; `detail` names the page. Retry once; a page that fails again needs `readMode: text` or a different model.

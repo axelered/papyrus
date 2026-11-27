@@ -92,7 +92,7 @@ for chunk in doc.chunks or []:
     print(chunk.page, chunk.headings)
 ```
 
-`options.read_mode` is the mode the server used, `text` or `ocr`: formats without pages, and spreadsheets, are read as `text`. Raise the client `timeout` together with `limits.deadline` for long documents.
+`options.read_mode` is the mode the server used, `text` or `ocr`: formats without pages, and spreadsheets, are read as `text`. Raise the client `timeout` together with `limits.deadline` for long documents, or read them in slices with `page_range='1-50'` ([Read selected pages](./markdown#read-selected-pages)).
 
 ## Read the result
 

@@ -26,6 +26,8 @@ docs:
     Extracts Markdown from a document or web page, ready to pass to an LLM or index for retrieval. The format is detected from the content, and `options.chunking` adds structure-aware chunks sized for your embedding model, with the headings they sit under and their offsets in the Markdown.
 
     The default `options.readMode` is `auto`: images, presentations, and PDF or Word documents whose text cannot be extracted, such as scans, are read page by page by the vision model configured on the server; everything else is extracted from the text stored in the file. Set `ocr` to read every page with the model, or `text` to never use it. `options.readMode` in the response is the mode used. Without a model on the server, `auto` extracts text only, so scans return little or nothing and images fail with `415 unsupported_format`, as do corrupt and encrypted files. Legacy formats such as `.doc` and `.ppt` are converted with LibreOffice first and take longer.
+
+    PDFs and documents read with OCR start each page with a `<!-- Page number: N -->` marker. `options.pageRange` reads only some pages (`1-5,8`): PDFs in every mode, images, presentations and Word documents with `ocr`. Markers keep the page numbers of the document, and `ocr.max_pages` counts only the selected pages, so a long document can be read in slices.
   type: text/markdown
 
 examples:
@@ -71,7 +73,7 @@ examples:
             "options": { "readMode": "text" }
           }
   - name: Convert an uploaded PDF
-    description: Upload a file as multipart. Without a `metadata` part the source is the `file` part and every option takes its default.
+    description: Upload a file as multipart. Without a `metadata` part the source is the `file` part and every option takes its default. A PDF with a text layer is read as text, with a marker before each page.
     request:
       url: "{{host}}/v1/markdown"
       method: POST
@@ -81,7 +83,7 @@ examples:
           - name: file
             type: file
             value:
-              - sample.pdf
+              - job_application.pdf
             contentType: application/pdf
     response:
       status: 200
@@ -92,24 +94,71 @@ examples:
           {
             "source": {
               "uri": "file://file",
-              "name": "sample.pdf",
-              "size": 18810,
+              "name": "job_application.pdf",
+              "size": 15811,
               "mimeType": "application/pdf",
               "extension": "pdf",
               "label": "pdf",
-              "group": "document"
+              "group": "document",
+              "pageCount": 1
             },
             "result": {
-              "name": "sample.md",
-              "size": 3092,
+              "name": "job_application.md",
+              "size": 458,
               "mimeType": "text/markdown",
               "extension": "md",
               "label": "markdown",
               "group": "markup",
               "encoding": "utf-8",
-              "content": "Sample PDF\nThis is a simple PDF ﬁle. Fun fun fun.\n\n…"
+              "content": "<!-- Page number: 1 -->\n\n# Job Application\n\nFill in every section and sign at the bottom.\n\n## Applicant\n\n---\n\nFull name\n\n…\n\n## Position\n\nPosition applied for\n\n| Contract | Full time | Part time | Internship |\n|---|---|---|---|\n…"
             },
             "options": { "readMode": "text" }
+          }
+  - name: Read selected pages
+    description: Read only pages 2 and 3 of a 17-page bundle. `pageRange` is echoed normalized, the markers keep the page numbers of the document and `source.pageCount` is the whole document.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"readMode": "text", "pageRange": "3, 2"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bundle.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "bundle.pdf",
+              "size": 2039479,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 17
+            },
+            "result": {
+              "name": "bundle.md",
+              "size": 2219,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup",
+              "encoding": "utf-8",
+              "content": "<!-- Page number: 2 -->\n\n## SOM MEDICAL STORE\n\n#### TAXINVOICE\n\n…\n\n<!-- Page number: 3 -->\n\n…"
+            },
+            "options": { "readMode": "text", "pageRange": "2-3" }
           }
   - name: Read a scanned PDF
     description: Read every page with the vision model of the server. Each page starts with a marker comment and `source.pageCount` is the number of pages.
@@ -629,6 +678,72 @@ examples:
             "status": 413,
             "code": "too_many_pages",
             "detail": "the document has 4 pages, at most 3 can be read"
+          }
+  - name: Select a page past the end
+    description: Every selected page must exist; the document page count is in `detail`.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"readMode": "text", "pageRange": "40"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bundle.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "page_out_of_range",
+            "detail": "page 40 is out of range, the document has 17 pages"
+          }
+  - name: Select pages of a format without pages
+    description: CSV, HTML, spreadsheets and other formats without pages reject `pageRange` in every mode. Word documents accept it only with `readMode` `ocr`.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"pageRange": "1-2"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - data.csv
+            contentType: text/csv
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "page_range_unsupported",
+            "detail": "pageRange needs a format with pages, csv has none here"
           }
   - name: Reject snake_case keys
     description: Field names are camelCase only. Any other spelling is an unknown field and `errors[].loc` points at it.

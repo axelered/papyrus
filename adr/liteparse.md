@@ -76,7 +76,7 @@ Pages exist only where the reader has them:
 
 - Request model and OpenAPI: `pageRange` in the markdown options, `page_out_of_range` and `page_range_unsupported` in the route errors.
 - Python SDK (`page_range`) and TypeScript SDK (`pageRange`).
-- Bruno: `pageRange` examples on a PDF in `text` and `ocr` mode and the `422` on a DOCX, with an `axelered.com` PDF where a URL is needed.
+- Bruno: the uploaded PDF example with page markers, `pageRange` on a PDF in `text` mode, `page_out_of_range`, and `page_range_unsupported` on a CSV. Responses are real ones from a server without OCR, so the DOCX case is described, not shown.
 - Docs: markdown and OCR guides; `adr/markdown.md` (PDF reader), `adr/ocr.md` (`options.pages` replaced, page markers in `text` mode).
 
 ## Tests
