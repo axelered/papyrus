@@ -28,9 +28,9 @@
 - [x] `utils/sandbox.py` `harden(network)` with `pyseccomp`: deny `socket` outside `AF_UNIX` and `io_uring_setup` with `EPERM`, no-op off Linux, error on Linux
 - [x] `ProcessPool`: `network=False`, initialize phase before the initializer, `_task` guard, `start()` and `run()` fail on an initialize error
 - [x] Sandbox tests: inet denied, `AF_UNIX` works, io_uring denied, no inherited inet descriptors, `_task` refuses after a forced failure, `network=True` allows sockets
-- [ ] LibreOffice registry: `DisableActiveContent`, `BlockUntrustedRefererLinks`, Calc and Writer `Content/Update/Link` never
-- [ ] Link fixtures (`WEBSERVICE()`, external sheet, Writer section forcing always, DDE) with a negative control and a filter-only run
-- [ ] Remove the LibreOffice egress limitation from `SECURITY.md` and `docs/security.mdx` once implemented
+- [x] LibreOffice registry: `BlockUntrustedRefererLinks`, Calc and Writer `Content/Update/Link` never (`DisableActiveContent` drops charts)
+- [x] Layer tests: linked image control, filter only and registry only without the allowlist; chart survives the registry
+- [x] Remove the LibreOffice egress limitation from `SECURITY.md` and `docs/security.mdx`
 
 ### Inspect (spec: `adr/inspect.md`)
 

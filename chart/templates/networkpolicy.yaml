@@ -1,5 +1,5 @@
 {{- if .Values.networkPolicy.enabled }}
-# defense in depth for SSRF via DNS rebinding, LibreOffice egress and Chromium without its sandbox (adr/chart.md)
+# defense in depth for SSRF via DNS rebinding and Chromium without its sandbox (adr/chart.md)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

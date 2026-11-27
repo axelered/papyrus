@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 
 from server.errors import PageOutOfRange, UnsupportedFormat
-from server.services.convert import ConvertService
+from server.services.convert import REGISTRY, ConvertService
 from server.types.convert import ConvertFormat
-from server.utils.pool import PoolTimeout
+from server.utils.pool import PoolTimeout, ProcessPool
 from test.fixtures import samples
 from test.fixtures.documents import BINARY, DocumentFactory
+from test.services import workers
 
 pytestmark = [
     pytest.mark.anyio,
@@ -156,6 +157,52 @@ async def test_does_not_fetch_remote_images(
     await service.convert(source, tmp_path / 'out.docx', ConvertFormat.DOCX)
 
     assert seen == []
+
+
+@pytest.mark.parametrize(
+    ('network', 'registry', 'fetched'),
+    [(True, workers.BARE_REGISTRY, True), (False, workers.BARE_REGISTRY, False), (True, REGISTRY, False)],
+    ids=['control', 'filter', 'registry'],
+)
+async def test_each_layer_alone_keeps_linked_images_local(
+    make_document: DocumentFactory,
+    tmp_path: Path,
+    requests_seen: tuple[str, list[str]],
+    network: bool,
+    registry: str,
+    fetched: bool,
+):
+    """Defense in depth: without the host allowlist, the network filter and the registry keys each block the fetch"""
+    base, seen = requests_seen
+    source = make_document(
+        'linked.odt', samples.odt(samples.ODT_REPORT + samples.odt_linked_image(f'{base}/pixel.png'))
+    )
+    target = tmp_path / 'out.pdf'
+
+    async with ProcessPool('unguarded', processes=1, timeout=120, network=network) as pool:
+        await pool.run(
+            workers.convert_without_allowlist, str(source), str(target), str(tmp_path / 'profiles'), registry
+        )
+
+    assert target.read_bytes().startswith(b'%PDF-')
+    assert bool(seen) is fetched
+
+
+async def test_link_hardening_keeps_embedded_charts(
+    service: ConvertService, make_document: DocumentFactory, tmp_path: Path
+):
+    """`DisableActiveContent` would also drop charts: the bars are dozens of page objects, a dropped chart leaves 2"""
+    import pypdfium2 as pdfium
+
+    target = tmp_path / 'chart.pdf'
+
+    await service.convert(make_document('chart.pptx', samples.pptx_chart()), target, ConvertFormat.PDF)
+
+    document = pdfium.PdfDocument(target)
+    try:
+        assert len(list(document[0].get_objects())) > 20
+    finally:
+        document.close()
 
 
 async def test_does_not_embed_local_files(service: ConvertService, make_document: DocumentFactory, tmp_path: Path):

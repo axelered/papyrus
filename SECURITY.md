@@ -29,6 +29,8 @@ What it does by default:
   loopback, link-local or other internal addresses.
 - Image files are checked against a pixel limit before decoding.
 - LibreOffice runs no macros and loads no resources a document links to.
+- Worker processes that convert, render and read documents can't open network connections, so a document that
+  exploits a converter can't reach the network.
 - Every request works in its own temporary folder, removed when the response is sent.
 - Error responses never include stack traces, internal paths or OCR backend responses, and logs never include page
   content or keys.
@@ -47,8 +49,6 @@ These are open and tracked. Each has a mitigation in your deployment:
   an egress policy.
 - Worker processes have no memory limit, and the pixel limit doesn't cover images inside a PDF. Set a memory limit on
   the container.
-- LibreOffice workers have network access outside the fetch policy. Deny egress to internal ranges when you process
-  office files from untrusted sources.
 - Multipart uploads are parsed before their size is checked. Enforce a body size limit at your reverse proxy.
 
 Papyrus doesn't scan files for malware for now. If you need that, scan them before or after Papyrus.

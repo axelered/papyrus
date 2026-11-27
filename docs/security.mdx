@@ -37,7 +37,7 @@ The browser connects only through this check, with the resolved address pinned, 
 - Error responses never include stack traces or internal paths.
 - Every request works in its own temporary folder, removed when the response is sent.
 
-LibreOffice is configured to run no macros and to load no remote or local resources that a document links to. Its workers still have network access, and the fetch policy does not apply to them, so a document that exploits LibreOffice could use it. Deny egress for the container, or at least to internal ranges, when you process office files from untrusted sources.
+LibreOffice is configured to run no macros and to load no remote or local resources that a document links to. The worker processes that convert, render and read documents also block network connections at the system call level, so a document that exploits LibreOffice, PDFium or another parser cannot reach the network, even on a container with open egress.
 
 ## OCR
 

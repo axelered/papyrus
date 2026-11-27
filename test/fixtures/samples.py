@@ -261,6 +261,24 @@ def pptx_slides(count: int) -> bytes:
     return buffer.getvalue()
 
 
+def pptx_chart() -> bytes:
+    """One slide with a native column chart, an embedded chart object once LibreOffice loads it"""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    data = CategoryChartData()
+    data.categories = ['EU', 'US', 'APAC']
+    data.add_series('sales', (10, 30, 20))
+    slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(6), Inches(4), data)
+    buffer = io.BytesIO()
+    presentation.save(buffer)
+    return buffer.getvalue()
+
+
 # long enough for several A4 pages once LibreOffice paginates it
 LONG_HTML = (
     '<html><head><title>Long</title></head><body>'

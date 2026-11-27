@@ -25,15 +25,25 @@ MAX_TASKS = 50
 LOAD_OPTIONS = 'Batch=true'
 # read by lok_init: remote hosts must fully match the reserved `invalid` name, file:// external references are blocked
 ENVIRONMENT = {'LOK_HOST_ALLOWLIST': 'invalid', 'LOK_ALLOWED_EXTREF_PATHS': ''}
-# no lock files next to sources: a worker killed mid-load would leave one that makes the file unopenable
+
+
+def _prop(path: str, name: str, value: str) -> str:
+    return f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse"><value>{value}</value></prop></item>'
+
+
 REGISTRY = (
     '<?xml version="1.0" encoding="UTF-8"?>'
     '<oor:items xmlns:oor="http://openoffice.org/2001/registry">'
-    '<item oor:path="/org.openoffice.Office.Common/Misc">'
-    '<prop oor:name="UseDocumentOOoLockFile" oor:op="fuse"><value>false</value></prop></item>'
-    '<item oor:path="/org.openoffice.Office.Common/Misc">'
-    '<prop oor:name="UseDocumentSystemFileLocking" oor:op="fuse"><value>false</value></prop></item>'
-    '</oor:items>'
+    # no lock files next to sources: a worker killed mid-load would leave one that makes the file unopenable
+    + _prop('/org.openoffice.Office.Common/Misc', 'UseDocumentOOoLockFile', 'false')
+    + _prop('/org.openoffice.Office.Common/Misc', 'UseDocumentSystemFileLocking', 'false')
+    # links stay off where the host allowlist is not checked (adr/convert.md, Security); not DisableActiveContent,
+    # which also drops embedded charts from the output
+    + _prop('/org.openoffice.Office.Common/Security/Scripting', 'BlockUntrustedRefererLinks', 'true')
+    # never: Calc ScLkUpdMode LM_NEVER, Writer linkenum NEVER; both defaults are "on request"
+    + _prop('/org.openoffice.Office.Calc/Content/Update', 'Link', '1')
+    + _prop('/org.openoffice.Office.Writer/Content/Update', 'Link', '0')
+    + '</oor:items>'
 )
 
 # legacy formats to the OOXML format the readers know; OOXML keeps headings and tables for chunking

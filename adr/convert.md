@@ -110,17 +110,21 @@ Set in the worker environment before `lok_init`:
 Written to the profile `registrymodifications.xcu` (`REGISTRY`), so link paths outside the allowlist check stay off
 (keys checked against LibreOffice 25.2.3 of the image):
 
-| Key                                                     | Default | Set     | Covers                                    |
-|---------------------------------------------------------|---------|---------|-------------------------------------------|
-| `Office.Common/Security/Scripting/DisableActiveContent` | `false` | `true`  | macros, DDE and OLE links (24.8+ switch) |
-| `Office.Common/Security/Scripting/BlockUntrustedRefererLinks` | `false` | `true` | links from untrusted documents       |
-| `Office.Calc/Content/Update/Link`                       | `2`     | never   | external sheet links, `WEBSERVICE()`      |
-| `Office.Writer/Content/Update/Link`                     | `1`     | never   | linked sections and images                |
+| Key                                                          | Default | Set    | Covers                                |
+|--------------------------------------------------------------|---------|--------|---------------------------------------|
+| `Office.Common/Security/Scripting/BlockUntrustedRefererLinks` | `false` | `true` | remote resources a document links to  |
+| `Office.Calc/Content/Update/Link`                            | `2`     | `1`    | external sheet links, never updated   |
+| `Office.Writer/Content/Update/Link`                          | `1`     | `0`    | linked sections, never updated        |
 
-- todo: the compiled schema has no descriptions; "never" is expected to be `1` in Calc and `2` in Writer (each
-  default is "on request"), the fixtures decide.
-- A document may carry its own `LinkUpdateMode` in ODF `settings.xml`; `Batch=true` only cancels the "update
-  links?" prompt, so a fixture forces "always" to prove the global keys win.
+- `BlockUntrustedRefererLinks` alone stops the linked image fetch without `LOK_HOST_ALLOWLIST`: a second, independent
+  layer for remote resources.
+- "Never" follows the LibreOffice enums (Calc `ScLkUpdMode` `LM_NEVER = 1`, Writer `linkenum` `NEVER = 0`), each
+  default being "on request"; the compiled schema has no descriptions. The update keys have no positive control: in
+  LOK with `Batch=true`, Writer linked sections, DDE fields (no DDE on Linux), Calc `WEBSERVICE()` cells, external
+  references and linked sheets fetched nothing even with every layer off, a trusted location, global "always" and
+  `settings.xml` `LinkUpdateMode` always. They stay as cheap insurance against a release that changes this.
+- `DisableActiveContent` (24.8+) is not set: it also drops embedded objects, a pptx or xlsx chart rendered to PDF
+  loses its bars (39 page objects down to 2).
 
 ### Network Filter
 
@@ -154,11 +158,9 @@ Passed. `test/services/test_convert.py` covers it as `full` tests, run in the im
 3. Recycling (`max_tasks=1`) re-initializes LibreOffice in a fresh worker without hanging.
 4. A timed out conversion kills the worker, the next worker converts the same file and the stale profile is pruned.
 5. Remote linked images are not fetched; `file://` sections are not embedded.
-6. Link fixtures against the stub server request nothing and still convert: a Calc `WEBSERVICE()` cell, a Calc
-   external sheet link, a Writer linked section whose `settings.xml` forces `LinkUpdateMode` always, a DDE field.
-   A negative control with the registry keys and the network filter off proves each fixture does fetch.
-7. With the registry keys off and the network filter on, the `WEBSERVICE()` fixture still requests nothing: the two
-   layers hold independently.
+6. Without `LOK_HOST_ALLOWLIST`, a linked image is fetched with a bare profile and `network=True` (control), and not
+   fetched with only the network filter or only `REGISTRY`: each layer holds on its own, the conversion succeeds.
+7. A pptx chart keeps its bars in the PDF, guarding against `DisableActiveContent`.
 
 Run with the dekit `test` task locally; CI runs them on every change (`adr/development.md`).
 
