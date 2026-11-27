@@ -89,6 +89,12 @@
 - [x] SDKs, Bruno, docs and `config.example.yml` for `auto`
 - [!] Per page routing for mixed documents
 
+### LiteParse (spec: `adr/liteparse.md`)
+
+- [x] Benchmark markitdown against LiteParse without OCR on born-digital PDFs (`test/benchmarks/liteparse/`)
+- [ ] Reference markdown for a few `test/data` PDFs, score tables and reading order, decide on replacing markitdown for PDFs in `text` mode
+- [ ] `options.pageRange` on `/v1/markdown`: PDF and slides in both modes, `422` for page-less formats; merge with the on-hold `options.pages` of OCR
+
 ### Request Identity (spec: `adr/architecture.md`, `adr/browser.md`)
 
 - [x] `User-Agent: Papyrus/<version>` in `HttpFetcher`
