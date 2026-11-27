@@ -236,7 +236,23 @@ Anything else: `422 unsupported_uri`. Unknown connector: `422 unknown_connector`
 - Resolve the host and reject it if any address is not public (`ipaddress.is_global`, multicast excluded, IPv4-mapped
   IPv6 unwrapped): loopback, private, CGNAT, link-local/metadata, ULA, unless `http.allow_private`.
 - The resolve-and-validate check lives in `utils/net.py`, shared with the browser egress proxy (`adr/browser.md`).
-- todo: httpx re-resolves on connect, so DNS rebinding can bypass the check; pin the validated IP in the transport.
+- The address is pinned on connect, so DNS rebinding cannot swap it between check and connect: `utils/net.py`
+  `PinnedBackend` is an httpcore network backend whose `connect_tcp(host, port)` calls `HostPolicy.resolve` and
+  connects to the validated addresses, one lookup per connection serving both the check and the connect.
+  - httpcore starts TLS after `connect_tcp` with `server_hostname` = the URL host, so `Host`, SNI, certificate checks,
+    keep-alive pooling (keyed by hostname) and redirects are unchanged. A reused connection was validated when opened.
+  - Every validated address is tried in order within the connect timeout (`http.timeout`), the last error is raised
+    if all fail; `connect_unix_socket` is refused.
+  - `pin_transport(transport, policy)` sets the backend on `AsyncHTTPTransport._pool._network_backend`: httpx 0.28
+    has no public option, a test fails if the private attribute changes. Rejected alternatives: rewriting the URL to
+    the IP (pool keyed by IP reuses a TLS connection across hostnames), routing through `PinningProxy` (extra copy
+    of every download).
+  - Per hop, `_check` before the request validates only the scheme and the `allowed_hosts` name; the DNS check
+    happens on connect. `HostForbidden` from the backend maps to `403 source_forbidden`, a failed lookup to
+    `502 source_fetch_failed`.
+- `trust_env=False`: the fetcher ignores `HTTP(S)_PROXY`, `SSL_CERT_FILE` and `.netrc`. A proxy would make
+  `connect_tcp` validate the proxy instead of the target, and `.netrc` credentials must never reach user URLs. The
+  browser never used env proxies either. todo: an explicit `http.proxy` (target name checked, the proxy resolves).
 - The file name is the decoded URL basename; when it has no extension, one is guessed from `Content-Type`.
 - If `http.allowed_hosts` is non-empty, only those hosts are allowed.
 - Re-validate on every redirect, at most `http.max_redirects`. Enforce `http.timeout` and `limits.max_file_size`.

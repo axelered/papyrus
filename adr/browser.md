@@ -101,11 +101,11 @@ Every TCP connection of the browser goes through a pinning proxy; UDP paths are 
 - `server/utils/proxy.py`: generic `PinningProxy(check, on_reject)` asyncio forward proxy, `start() -> port`,
   `aclose()`. Handles `CONNECT host:port` tunnels (https, wss; TLS stays end to end, never decrypted) and absolute-URI
   `http://` forwarding (one request per client connection, sent with `Connection: close`). `check(host, port)` returns
-  the address to connect to (the pin) and raises `PermissionError` to deny (`403`); other failures and refused
-  upstreams answer `502`. `on_reject(host, port, status)` reports every `403`/`502`.
+  the addresses to connect to (the pins, tried in order within `CONNECT_TIMEOUT`) and raises `PermissionError` to
+  deny (`403`); other failures and refused upstreams answer `502`. `on_reject(host, port, status)` reports every `403`/`502`.
 - `server/utils/net.py`: `HostPolicy(allowed_hosts, allow_private, resolver)` with `check` (validate) and `resolve`
-  (validate and return the pin), moved out of `io/http.py` (which uses it, behaviour unchanged). Every resolved
-  address must be public unless `allow_private`; `HostForbidden` subclasses `PermissionError` so `utils/proxy.py`
+  (validate and return the pins, every resolved address in resolver order), moved out of `io/http.py` (which pins
+  with it too, `adr/architecture.md` HTTP Fetch Policy). Every resolved address must be public unless `allow_private`; `HostForbidden` subclasses `PermissionError` so `utils/proxy.py`
   needs no `server.*` import.
 - `services/browser.py` starts one proxy per request with `HostPolicy.resolve` as `check` and passes it as the
   context proxy, so rejections are attributed to that request without credentials. A rejected top-level navigation
@@ -120,7 +120,6 @@ Every TCP connection of the browser goes through a pinning proxy; UDP paths are 
 - Context options: `service_workers='block'`, `accept_downloads=False`. Navigation from a page to `file:` is blocked
   by Chromium itself (verified by the spike).
 - Defense in depth (documented, not enforced): deny egress to private ranges at the deployment level.
-- todo: pin the validated IP in the httpx transport via `utils/net.py` to close the rebinding gap of `io/http.py`.
 
 ## Route
 

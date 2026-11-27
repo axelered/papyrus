@@ -39,6 +39,13 @@
 - [x] Tests: oversized multipart by `Content-Length` and chunked, oversized JSON stops early, oversized `metadata`
 - [x] Remove the multipart limitation from `SECURITY.md`, `docs/security.mdx`, the chart and Future Issues
 
+### DNS Pinning (spec: `adr/architecture.md` HTTP Fetch Policy, `adr/browser.md` Egress)
+
+- [ ] `HostPolicy.resolve` returns every validated address; `PinningProxy` tries them in order
+- [ ] `PinnedBackend` and `pin_transport` in `utils/net.py`; the fetcher pins, checks only scheme and name per hop, `trust_env=False`
+- [ ] Tests: rebinding resolver resolves once and connects to the first answer, fallback address, private redirect refused, private attribute guard, env proxy ignored
+- [ ] Remove the rebinding limitation from `SECURITY.md`, `docs/security.mdx` and Future Issues
+
 ### Inspect (spec: `adr/inspect.md`)
 
 - [x] `POST /v1/inspect`: materialize and detect, return standardized source info and the type mismatch, no worker
