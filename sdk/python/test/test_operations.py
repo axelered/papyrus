@@ -50,6 +50,22 @@ def test_markdown_chunks(sdk: Papyrus):
     assert response.result.text[chunk.start : chunk.end] in chunk.text
 
 
+def test_markdown_page_range(sdk: Papyrus):
+    response = sdk.markdown(pdf(PAGE, PAGE, PAGE), filename='a.pdf', read_mode='text', page_range='3, 2')
+
+    assert response.options.page_range == '2-3'
+    assert response.result.text.startswith('<!-- Page number: 2 -->')
+    assert '<!-- Page number: 1 -->' not in response.result.text
+    assert response.source.page_count == 3
+
+
+def test_markdown_page_range_needs_pages(sdk: Papyrus):
+    with pytest.raises(APIError) as unsupported:
+        sdk.markdown(CSV, filename='a.csv', page_range='1')
+
+    assert (unsupported.value.status, unsupported.value.code) == (422, 'page_range_unsupported')
+
+
 def test_markdown_through_libreoffice(sdk: Papyrus):
     assert 'Hello from rtf' in sdk.markdown(RTF, filename='a.rtf').result.text
 

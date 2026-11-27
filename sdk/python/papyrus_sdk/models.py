@@ -198,6 +198,8 @@ class ChunkingOptions(ApiModel):
 class MarkdownOptions(ApiModel):
     read_mode: ReadMode = ReadMode.AUTO
     """ In a response the mode used, `text` or `ocr`; formats without pages fall back to `text` """
+    page_range: str | None = None
+    """ Pages read, from 1, normalized by the server (`8, 1-3` is `1-3,8`) """
     chunking: ChunkingOptions | None = None
 
 

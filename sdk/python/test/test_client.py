@@ -54,7 +54,7 @@ def test_only_set_options_are_sent():
     for call in (
         lambda c: c.inspect(URL),
         lambda c: c.markdown(URL, chunking=ChunkingOptions(max_tokens=99)),
-        lambda c: c.markdown(URL, read_mode='ocr'),
+        lambda c: c.markdown(URL, read_mode='ocr', page_range='1-2'),
         lambda c: c.screenshot(URL, full_page=False, destination='s3://prod/a.png'),
     ):
         with pytest.raises(APIError):
@@ -63,7 +63,7 @@ def test_only_set_options_are_sent():
     assert [json.loads(request.content) for request in server.requests] == [
         {'source': URL, 'options': {}},
         {'source': URL, 'options': {'chunking': {'maxTokens': 99}}, 'output': 'json'},
-        {'source': URL, 'options': {'readMode': 'ocr'}, 'output': 'json'},
+        {'source': URL, 'options': {'readMode': 'ocr', 'pageRange': '1-2'}, 'output': 'json'},
         {'source': URL, 'options': {'fullPage': False}, 'output': 'json', 'destination': 's3://prod/a.png'},
     ]
 

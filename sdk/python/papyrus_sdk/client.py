@@ -81,13 +81,17 @@ class Papyrus:
         file: wire.File | None = None,
         filename: str | None = None,
         read_mode: ReadModeName | None = None,
+        page_range: str | None = None,
         chunking: ChunkingOptions | None = None,
         destination: str | None = None,
         timeout: Timeout | None = None,
     ) -> MarkdownResponse:
-        """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`"""
+        """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`
+
+        `page_range` reads only those pages, from 1 (`"1-5,8"`): PDFs in every mode, other paged formats with `ocr`.
+        """
         target = wire.resolve_input(document, source, file, filename, disk=True)
-        options = {'read_mode': read_mode, 'chunking': chunking}
+        options = {'read_mode': read_mode, 'page_range': page_range, 'chunking': chunking}
         return self._send(wire.op_call('/v1/markdown', MarkdownResponse, target, options, destination), timeout)
 
     def render(
@@ -258,13 +262,17 @@ class AsyncPapyrus:
         file: bytes | None = None,
         filename: str | None = None,
         read_mode: ReadModeName | None = None,
+        page_range: str | None = None,
         chunking: ChunkingOptions | None = None,
         destination: str | None = None,
         timeout: Timeout | None = None,
     ) -> MarkdownResponse:
-        """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`"""
+        """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`
+
+        `page_range` reads only those pages, from 1 (`"1-5,8"`): PDFs in every mode, other paged formats with `ocr`.
+        """
         target = wire.resolve_input(document, source, file, filename, disk=False)
-        options = {'read_mode': read_mode, 'chunking': chunking}
+        options = {'read_mode': read_mode, 'page_range': page_range, 'chunking': chunking}
         return await self._send(wire.op_call('/v1/markdown', MarkdownResponse, target, options, destination), timeout)
 
     async def render(

@@ -124,6 +124,7 @@ export const chunkingOptions = z.object({
 
 export const markdownOptions = z.object({
   readMode,
+  pageRange: z.optional(z.string()),
   chunking: z.optional(chunkingOptions),
 })
 
@@ -157,7 +158,10 @@ export const inspectOptions = z.object({})
 
 /** Token budget of every chunk, tokens of overlap between prose chunks, and the tokenizer counting them */
 export type ChunkingOptions = z.infer<typeof chunkingOptions>
-/** `readMode` in a response is the mode used, `text` or `ocr`: `auto` resolves per document, formats without pages fall back to `text` */
+/**
+ * `readMode` in a response is the mode used, `text` or `ocr`: `auto` resolves per document, formats without pages fall back to `text`.
+ * `pageRange` reads only those pages, from 1 (`'1-5,8'`): PDFs in every mode, other paged formats with `ocr`; a response echoes it normalized
+ */
 export type MarkdownOptions = z.infer<typeof markdownOptions>
 export type ThumbnailOptions = z.infer<typeof thumbnailOptions>
 export type RenderOptions = z.infer<typeof renderOptions>
@@ -233,6 +237,7 @@ export const PROBLEM_CODES = [
   'ocr_not_configured',
   'ocr_rate_limited',
   'page_out_of_range',
+  'page_range_unsupported',
   'payload_too_large',
   'processing_failed',
   'processing_timeout',

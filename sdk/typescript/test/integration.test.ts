@@ -48,6 +48,15 @@ describe('operations', () => {
     assert.ok(doc.requestId)
   })
 
+  test('markdown of selected PDF pages', async () => {
+    const doc = await client.markdown(pdf(3), { filename: 'a.pdf', readMode: 'text', pageRange: '3, 2' })
+
+    assert.equal(doc.options.pageRange, '2-3')
+    assert.match(text(doc.result), /^<!-- Page number: 2 -->/)
+    assert.doesNotMatch(text(doc.result), /Page number: 1 /)
+    assert.equal(doc.source.pageCount, 3)
+  })
+
   test('chunks of a File', async () => {
     const file = new File(['# One\n\nfirst\n\n# Two\n\nsecond\n'], 'a.md')
 
@@ -120,6 +129,12 @@ describe('errors', () => {
     ],
     ['an unknown connector', () => client.markdown('s3://nope/a.pdf'), 422, 'unknown_connector'],
     ['an unsupported format', () => client.markdown(new Uint8Array([0, 1, 2, 3, 255])), 415, 'unsupported_format'],
+    [
+      'a page range without pages',
+      () => client.markdown(CSV, { filename: 'a.csv', pageRange: '1' }),
+      422,
+      'page_range_unsupported',
+    ],
     ['a private address', () => client.markdown('http://127.0.0.1:8000/'), 403, 'source_forbidden'],
     ['a private page', () => client.screenshot('http://127.0.0.1:8000/'), 403, 'source_forbidden'],
   ]

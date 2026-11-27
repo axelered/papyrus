@@ -78,7 +78,7 @@ describe('requests', () => {
 
     await apiError(client.inspect(URI))
     await apiError(client.markdown(URI, { chunking: { maxTokens: 99 }, timeout: 1000 }))
-    await apiError(client.markdown(URI, { readMode: 'ocr' }))
+    await apiError(client.markdown(URI, { readMode: 'ocr', pageRange: '1-2' }))
     await apiError(client.screenshot(URI, { fullPage: false, width: undefined, destination: 's3://prod/a.png' }))
 
     assert.deepEqual(
@@ -86,7 +86,7 @@ describe('requests', () => {
       [
         { source: URI, options: {} },
         { source: URI, options: { chunking: { maxTokens: 99 } }, output: 'json' },
-        { source: URI, options: { readMode: 'ocr' }, output: 'json' },
+        { source: URI, options: { readMode: 'ocr', pageRange: '1-2' }, output: 'json' },
         { source: URI, options: { fullPage: false }, output: 'json', destination: 's3://prod/a.png' },
       ],
     )

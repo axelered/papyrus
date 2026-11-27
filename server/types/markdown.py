@@ -105,7 +105,6 @@ class MarkdownOptions(OptionsModel):
             'PDFs in every mode, images, presentations and Word documents with `ocr`; page markers keep the '
             'document page numbers'
         ),
-        examples=['1-5,8'],
     )
 
     @field_validator('page_range')
