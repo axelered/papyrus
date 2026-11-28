@@ -97,28 +97,42 @@ class HttpFetcher:
         return response.url.join(location)
 
     async def _save(self, response: httpx.Response, workspace: Workspace) -> Path:
-        if response.status_code in _NOT_FOUND:
-            raise SourceNotFound(f'{str(response.url)!r} returned HTTP {response.status_code}')
-        if not response.is_success:
-            raise SourceFetchFailed(f'{str(response.url)!r} returned HTTP {response.status_code}')
-        length = response.headers.get('content-length')
-        if length and length.isdigit() and int(length) > self._max_file_size:
-            raise SourceTooLarge(f'source exceeds {self._max_file_size} bytes')
+        check_source_status(response, str(response.url))
+        return await save_body(response, workspace, self._max_file_size)
 
-        local = workspace.new_file(_filename(response))
-        received = 0
-        with local.open('wb') as file:
-            async for chunk in response.aiter_bytes(_CHUNK):
-                received += len(chunk)
-                if received > self._max_file_size:
-                    raise SourceTooLarge(f'source exceeds {self._max_file_size} bytes')
-                file.write(chunk)
-        return local
+
+def check_source_status(response: httpx.Response, display: str) -> None:
+    """Maps a source response status; `display` names the source, so a signed URL never reaches the message"""
+    if response.status_code in _NOT_FOUND:
+        raise SourceNotFound(f'{display!r} returned HTTP {response.status_code}')
+    if not response.is_success:
+        raise SourceFetchFailed(f'{display!r} returned HTTP {response.status_code}')
+
+
+async def save_body(response: httpx.Response, workspace: Workspace, max_file_size: int) -> Path:
+    """Streams a response body into the workspace, enforcing `max_file_size` on the header and while reading"""
+    length = response.headers.get('content-length')
+    if length and length.isdigit() and int(length) > max_file_size:
+        raise SourceTooLarge(f'source exceeds {max_file_size} bytes')
+
+    local = workspace.new_file(_filename(response))
+    received = 0
+    with local.open('wb') as file:
+        async for chunk in response.aiter_bytes(_CHUNK):
+            received += len(chunk)
+            if received > max_file_size:
+                raise SourceTooLarge(f'source exceeds {max_file_size} bytes')
+            file.write(chunk)
+    return local
+
+
+def user_agent() -> str:
+    return f'Papyrus/{version.__version__}'
 
 
 def _headers(locale: str | None) -> dict[str, str]:
     """RFC 9110 product token only, and the configured language (adr/architecture.md, Request Identity)"""
-    headers = {'User-Agent': f'Papyrus/{version.__version__}'}
+    headers = {'User-Agent': user_agent()}
     if locale:
         headers['Accept-Language'] = accept_language(locale)
     return headers

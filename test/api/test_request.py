@@ -177,6 +177,30 @@ def test_location_objects_as_source_and_destination(echo: TestClient, s3_fs: Abs
     assert s3_fs.cat('out/r.txt') == b'object'
 
 
+@OBJECTS
+def test_presigned_source_and_destination(echo: TestClient, s3_fs: AbstractFileSystem):
+    s3_fs.pipe('bucket/in.txt', b'signed')
+    source = s3_fs.url('bucket/in.txt', expires=60)
+    destination = s3_fs.url('out/r.txt', expires=60, client_method='put_object')
+
+    response = echo.post(
+        '/echo',
+        json={
+            'source': {'type': 's3presigned', 'url': source},
+            'destination': {'type': 's3presigned', 'url': destination},
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['source']['uri'] == source.split('?')[0]
+    assert 'fetch' not in body['source']
+    assert body['result']['uri'] == destination.split('?')[0]
+    assert 'Signature' not in response.text
+    assert s3_fs.cat('out/r.txt') == b'signed'
+    assert s3_fs.info('out/r.txt')['ContentType'] == 'text/plain'
+
+
 @pytest.mark.parametrize(
     'source',
     [

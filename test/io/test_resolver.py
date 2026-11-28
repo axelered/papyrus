@@ -5,7 +5,7 @@ import pytest
 
 from server.config import LocationsConfig, S3Connector
 from server.errors import LocationForbidden, UnknownConnector, UnsupportedUri
-from server.io.locations import HttpLocation, PartLocation, S3Location
+from server.io.locations import HttpLocation, PartLocation, S3Location, S3PresignedLocation
 from server.io.resolver import Direction, Resolver
 from server.types.storage import S3Locator, S3PresignedLocator
 from server.utils.problem import ValidationFailed
@@ -18,7 +18,8 @@ SOURCE, DESTINATION = Direction.SOURCE, Direction.DESTINATION
 def make_resolver(s3_connectors: dict[str, S3Connector], make_fetcher: FetcherFactory):
     def make(**locations: bool) -> Resolver:
         fetcher = make_fetcher(lambda request: httpx.Response(200, content=b'remote'))
-        return Resolver(s3_connectors, LocationsConfig(**locations), fetcher, max_file_size=10)
+        presigned = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200)))
+        return Resolver(s3_connectors, LocationsConfig(**locations), fetcher, presigned, max_file_size=10)
 
     return make
 
@@ -180,3 +181,14 @@ def test_inline_object_without_keys_is_anonymous(objects: Resolver):
 
 def test_inline_object_display_defaults_to_aws(objects: Resolver):
     assert objects.resolve(_locator(), {}, SOURCE).display == 'https://s3.amazonaws.com/bucket/dir/a b.pdf'
+
+
+@pytest.mark.parametrize('direction', [SOURCE, DESTINATION])
+def test_presigned_object_hides_the_signature(objects: Resolver, direction: Direction):
+    url = 'http://10.0.0.5:9000/bucket/a.pdf?X-Amz-Signature=secret#frag'
+
+    location = objects.resolve(S3PresignedLocator(type='s3presigned', url=url), {}, direction)
+
+    assert isinstance(location, S3PresignedLocation)
+    assert location.display == 'http://10.0.0.5:9000/bucket/a.pdf'
+    assert location._url == url

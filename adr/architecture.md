@@ -303,11 +303,14 @@ class Location(Protocol):
 - `S3Connector` validates by name only (`validate_by_alias=False`), so YAML takes snake_case keys whatever the
   loader passes.
 
-**`S3PresignedLocation`** (httpx, a plain client owned by the resolver, no host guard):
+**`S3PresignedLocation`** (httpx, a plain client created in the lifespan and passed to the resolver, no host guard):
 
 - Redirects are never followed; a 3xx is a failure. Timeout `http.timeout`. No retries: the caller retries the op.
-- `get`: streamed into the workspace with `max_file_size` enforced while reading; `404` -> `source_not_found`,
-  other non-2xx -> `source_fetch_failed`.
+  Like s3fs, the client honours the environment proxy and CA bundle (the guarded fetcher ignores them).
+- `get`: streamed into the workspace with `max_file_size` enforced while reading (`save_body`, shared with the
+  fetcher); `404`/`410` -> `source_not_found`, other non-2xx -> `source_fetch_failed`.
+- Messages and logs name the display form only: status errors, transport errors (raised without the httpx cause,
+  whose request carries the URL) and storage error bodies never reach a problem detail.
 - `put`: the file streamed with an explicit `Content-Length` (S3 rejects chunked bodies) and `Content-Type` = the
   result MIME, which callers must sign or leave unsigned. Non-2xx or transport error -> `502 destination_failed` with
   the status, never the storage error body. One request, so at most 5 GB; larger outputs need an `s3` location.

@@ -3,12 +3,21 @@ from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 
+import httpx
 from fsspec import AbstractFileSystem
 
 from server.config import LocationsConfig, S3Connector
 from server.errors import LocationForbidden, UnknownConnector, UnsupportedUri
 from server.io.http import HTTP_SCHEMES, HttpFetcher
-from server.io.locations import HttpLocation, Location, PartLocation, S3Location, s3_display, s3_filesystem
+from server.io.locations import (
+    HttpLocation,
+    Location,
+    PartLocation,
+    S3Location,
+    S3PresignedLocation,
+    s3_display,
+    s3_filesystem,
+)
 from server.types.storage import Locator, S3Locator, S3PresignedLocator
 from server.utils.problem import ValidationFailed
 
@@ -31,11 +40,13 @@ class Resolver:
         connectors: Mapping[str, S3Connector],
         locations: LocationsConfig,
         http: HttpFetcher,
+        presigned: httpx.AsyncClient,
         max_file_size: int,
     ):
         self._connectors = dict(connectors)
         self._locations = locations
         self._http = http
+        self._presigned = presigned
         self._max_file_size = max_file_size
         self._filesystems: dict[str, AbstractFileSystem] = {}
 
@@ -76,7 +87,7 @@ class Resolver:
         if not self._locations.objects:
             raise LocationForbidden(f'location objects are disabled on this server, {locator.type!r} is not allowed')
         if isinstance(locator, S3PresignedLocator):
-            raise UnsupportedUri('s3presigned locations are not supported yet')
+            return S3PresignedLocation(locator.url, self._presigned, self._max_file_size)
         path = f'{locator.bucket}/{locator.key}'
         if locator.connector is not None:
             display = f'{S3_SCHEME}://{locator.connector}/{path}'
