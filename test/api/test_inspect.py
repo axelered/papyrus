@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from fsspec import AbstractFileSystem
 
 from server.io.http import Fetched
-from server.io.transfer import Materialized
 from test.fixtures.documents import BINARY, CSV, HTML
 from test.fixtures.samples import PYTHON, SAMPLES
 
@@ -101,13 +100,13 @@ def test_connector_source(client: TestClient, auth_headers: dict[str, str], memo
 
 
 def test_http_source_reports_fetch(client: TestClient, auth_headers: dict[str, str]):
-    async def materialize(uri: str, workspace, parts) -> Materialized:
+    async def fetch(url: str, workspace) -> Fetched:
         # a URL without an extension is named after the response Content-Type
         path = workspace.new_file('source.html')
         path.write_bytes(HTML)
-        return Materialized(path, Fetched(path, 'https://axelered.com/home', 200))
+        return Fetched(path, 'https://axelered.com/home', 200)
 
-    client.app.state.transfer.materialize = materialize
+    client.app.state.http.fetch = fetch
 
     response = client.post('/v1/inspect', headers=auth_headers, json={'source': 'https://axelered.com/'})
 

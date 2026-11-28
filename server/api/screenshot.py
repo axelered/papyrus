@@ -33,4 +33,4 @@ async def screenshot(request: Request) -> Response:
             options=options,
             result=result_of(target, options.format, width=capture.width, height=capture.height),
         )
-        return await respond(request, op, response, target, Encoding.BASE64)
+        return await respond(op, response, target, Encoding.BASE64)

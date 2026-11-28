@@ -14,9 +14,8 @@ from server import version
 from server.api import health, inspect, markdown, render, screenshot
 from server.api.admission import Admission
 from server.config import Config, ConfigError, Settings
-from server.io.connectors import Connectors
 from server.io.http import HttpFetcher
-from server.io.transfer import Transfer
+from server.io.resolver import Resolver
 from server.services.base import Service
 from server.services.browser import BrowserService
 from server.services.convert import ConvertService
@@ -199,7 +198,8 @@ def create_app(settings: Settings | None = None, config: Config | None = None) -
             max_file_size = int(resolved_config.limits.max_file_size)
             http = HttpFetcher(resolved_config.http, max_file_size)
             stack.push_async_callback(http.aclose)
-            app.state.transfer = Transfer(Connectors(resolved_config.connectors), http, max_file_size)
+            app.state.http = http
+            app.state.resolver = Resolver(resolved_config.connectors, http, max_file_size)
             services = Services.create(resolved_config, topology)
             app.state.services = await stack.enter_async_context(services)
             if resolved_config.workers.warmup:

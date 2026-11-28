@@ -25,13 +25,13 @@ async def inspect(request: Request) -> JSONResponse:
     """Materialize and detect only, no worker; every format is inspectable (adr/inspect.md)"""
     async with op_context(request, InspectRequest) as op:
         with stage('materialize'):
-            source = await request.app.state.transfer.materialize(op.model.source, op.workspace, op.parts)
+            source = await op.source.get(op.workspace)
         # the declared extension is read before detection renames the file to its detected one
         name = source.path.name
         with stage('detect'):
             document = await request.app.state.services.detect.detect(source.path)
         response = InspectResponse(
-            source=source_of(op.model.source, name, document, source),
+            source=source_of(name, document, source),
             options=op.model.options,
             checks=InspectChecks(extension_match=extension_match(document.format, PurePath(name).suffix)),
         )

@@ -260,6 +260,8 @@ never use the container's own identity.
   round-trip; `bucket` and `key` required), then applies flags, direction and connector lookup.
 - `op_context` resolves `op.source` and `op.destination` in the parse stage, so a bad locator never wastes work. A
   write that fails (permissions, missing bucket) is only known after it. Locations are closed on op exit.
+- Navigated sources (`SourceRequest.navigated`, `/v1/screenshot`) are pages the browser opens, never materialized:
+  `Resolver.page(url)` accepts only http(s) URLs and the browser egress policy checks the host.
 
 **Location** (`io/locations.py`):
 
@@ -267,10 +269,11 @@ never use the container's own identity.
 class Location(Protocol):
     display: str                                        # logs, problem details, resolve-time errors
     async def get(self, workspace: Workspace) -> Materialized: ...   # Materialized(path, uri, fetched?)
-    async def put(self, path: Path) -> Delivered: ...                # Delivered(uri, size)
+    async def put(self, path: Path, mime_type: str) -> Delivered: ...  # Delivered(uri, size)
     async def aclose(self) -> None: ...
 ```
 
+- `put` takes the result MIME, sent as `Content-Type` by every writable location.
 - Each location reports its own facts: `Materialized.uri` and `Delivered.uri` become `FileInfo.uri`, and only
   `HttpLocation` sets `fetched` (`source.fetch`). `api/output.py` maps them to the API models and never reads the
   request locator.

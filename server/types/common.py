@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -106,6 +106,8 @@ class SourceRequest(ApiModel):
     """Request reading one source; ops without an artifact (inspect) take it as is and reject output fields"""
 
     model_config = ConfigDict(extra='forbid')
+    # the source is a page the browser navigates, never materialized: only http(s) URLs resolve
+    navigated: ClassVar[bool] = False
 
     source: str = Field(description='file://<part>, http(s):// URL or <protocol>://<connector>/<path>')
 

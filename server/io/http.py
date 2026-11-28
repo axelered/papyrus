@@ -10,13 +10,13 @@ import httpx
 from server import version
 from server.config import HttpConfig
 from server.errors import SourceFetchFailed, SourceForbidden, SourceNotFound, SourceTooLarge
-from server.io.uri import HTTP_SCHEMES
 from server.io.workspace import Workspace
 from server.utils.net import HostForbidden, HostPolicy, HostUnresolvable, Resolver, pin_transport, resolve_host
 from server.utils.problem import ProblemError
 
 logger = logging.getLogger('papyrus.http')
 
+HTTP_SCHEMES = frozenset({'http', 'https'})
 _CHUNK = 64 * 1024
 _NOT_FOUND = frozenset({404, 410})
 

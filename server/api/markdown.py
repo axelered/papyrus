@@ -60,7 +60,7 @@ async def markdown(request: Request) -> Response:
     async with op_context(request, MarkdownRequest) as op:
         options = op.model.options
         with stage('materialize'):
-            source = await request.app.state.transfer.materialize(op.model.source, op.workspace, op.parts)
+            source = await op.source.get(op.workspace)
         name = source.path.name
         with stage('detect'):
             original = await services.detect.detect(source.path)
@@ -138,13 +138,13 @@ async def markdown(request: Request) -> Response:
                 )
 
         response = MarkdownResponse(
-            source=source_of(op.model.source, name, original, source, **asdict(result)),
+            source=source_of(name, original, source, **asdict(result)),
             options=options.model_copy(update={'read_mode': mode}),
             result=result_of(target, FormatLabel.MARKDOWN),
             chunks=CHUNKS.validate_json(chunks_target.read_bytes()) if chunks_target else None,
             document=PagedDocument.model_validate_json(document_target.read_bytes()) if document_target else None,
         )
-        return await respond(request, op, response, target, Encoding.UTF8)
+        return await respond(op, response, target, Encoding.UTF8)
 
 
 def _page_range_unsupported(original: 'Document', mode: ReadMode, ocr_reads: bool) -> PageRangeUnsupported:

@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -11,7 +11,8 @@ from pydantic import BaseModel, ValidationError
 
 from server.config import Config
 from server.errors import DeadlineExceeded, UnsupportedUri
-from server.io.uri import PART_SCHEME
+from server.io.locations import Location
+from server.io.resolver import PART_SCHEME, Direction, Resolver
 from server.io.workspace import Workspace
 from server.types.common import OpRequest, SourceRequest
 from server.utils.body import JSON, MULTIPART, read_body
@@ -29,28 +30,43 @@ class Op[M: SourceRequest]:
     model: M
     parts: dict[str, Path]
     workspace: Workspace
+    source: Location
+    destination: Location | None = None
 
 
 @asynccontextmanager
 async def op_context[M: SourceRequest](request: Request, model: type[M]) -> AsyncIterator[Op[M]]:
-    """Admission slot, workspace and deadline around one operation; parses and validates the request body"""
+    """Admission slot, workspace and deadline around one operation; parses the body and resolves its locations
+
+    Locations are resolved before any processing, so a bad source or destination never wastes work.
+    """
     config: Config = request.app.state.config
+    resolver: Resolver = request.app.state.resolver
     with request.app.state.admission.slot(), Workspace(config.limits.tmp_dir) as workspace:
         deadline = asyncio.timeout(config.limits.deadline)
         try:
-            async with deadline:
+            async with deadline, AsyncExitStack() as stack:
                 with stage('parse'):
-                    op = await parse_op(request, model, workspace, int(config.limits.max_file_size))
-                if isinstance(op.model, OpRequest) and op.model.destination:
-                    request.app.state.transfer.check_destination(op.model.destination)
-                yield op
+                    parsed, parts = await parse_body(request, model, workspace, int(config.limits.max_file_size))
+                    if parsed.navigated:
+                        source = resolver.page(parsed.source)
+                    else:
+                        source = _enter(stack, resolver.resolve(parsed.source, parts, Direction.SOURCE))
+                    destination = None
+                    if isinstance(parsed, OpRequest) and parsed.destination:
+                        location = resolver.resolve(parsed.destination, parts, Direction.DESTINATION)
+                        destination = _enter(stack, location)
+                yield Op(parsed, parts, workspace, source, destination)
         except TimeoutError as e:
             if deadline.expired():
                 raise DeadlineExceeded(f'request exceeded {config.limits.deadline}s') from e
             raise
 
 
-async def parse_op[M: SourceRequest](request: Request, model: type[M], workspace: Workspace, max_size: int) -> Op[M]:
+async def parse_body[M: SourceRequest](
+    request: Request, model: type[M], workspace: Workspace, max_size: int
+) -> tuple[M, dict[str, Path]]:
+    """The validated model and the file parts saved in the workspace"""
     body = await read_body(
         request,
         new_file=workspace.new_file,
@@ -68,7 +84,12 @@ async def parse_op[M: SourceRequest](request: Request, model: type[M], workspace
         raise RequestValidationError(e.errors()) from e
     if body.content_type == JSON and parsed.source.startswith(f'{PART_SCHEME}://'):
         raise UnsupportedUri('file:// sources require multipart/form-data')
-    return Op(model=parsed, parts=body.files, workspace=workspace)
+    return parsed, body.files
+
+
+def _enter(stack: AsyncExitStack, location: Location) -> Location:
+    stack.push_async_callback(location.aclose)
+    return location
 
 
 def openapi_body(model: type[BaseModel]) -> dict[str, Any]:

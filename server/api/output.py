@@ -3,7 +3,6 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.types import Receive, Scope, Send
 
@@ -22,7 +21,7 @@ from server.errors import (
     UnknownConnector,
     UnsupportedUri,
 )
-from server.io.transfer import Materialized
+from server.io.locations import Materialized
 from server.io.workspace import Workspace
 from server.services.detect import Document, lookup
 from server.types.common import Encoding, Fetch, FormatLabel, ImageFormat, OpResponse, OutputMode, Result, Source
@@ -62,12 +61,12 @@ OP_ERRORS: tuple[type[ProblemError], ...] = (
 IMAGE_FILES = {format.mime_type: {'schema': {'type': 'string', 'format': 'binary'}} for format in ImageFormat}
 
 
-def source_of(uri: str, name: str, document: Document, materialized: Materialized, **facts: Any) -> Source:
+def source_of(name: str, document: Document, materialized: Materialized, **facts: Any) -> Source:
     """`name` is the materialized name, before detection renames the file to its detected extension"""
     value = document.format
     fetched = materialized.fetched
     return Source(
-        uri=uri,
+        uri=materialized.uri,
         name=name,
         size=document.path.stat().st_size,
         mime_type=value.mime_type,
@@ -129,13 +128,13 @@ class WorkspaceFileResponse(FileResponse):
             self._workspace.cleanup()
 
 
-async def respond(request: Request, op: Op, response: OpResponse, artifact: Path, encoding: Encoding) -> Response:
+async def respond(op: Op, response: OpResponse, artifact: Path, encoding: Encoding) -> Response:
     """Builds the reply for `response`, whose result describes `artifact` without content (adr/api.md, Output Modes)
 
     The op file is the artifact, or the full JSON document when the response has data sections.
     """
     has_data = _has_data(response)
-    inline = op.model.destination is None and op.model.output == OutputMode.JSON
+    inline = op.destination is None and op.model.output == OutputMode.JSON
     if has_data or inline:
         update = {'encoding': encoding, 'content': _content(artifact, encoding)}
         response.result = response.result.model_copy(update=update)
@@ -146,10 +145,10 @@ async def respond(request: Request, op: Op, response: OpResponse, artifact: Path
     else:
         path, file, media_type = artifact, response.result, _media_type(response.result.mime_type, encoding)
 
-    if op.model.destination:
+    if op.destination:
         with stage('deliver'):
-            await request.app.state.transfer.deliver(path, op.model.destination)
-        light = file.model_copy(update={'uri': op.model.destination, 'encoding': None, 'content': None})
+            delivered = await op.destination.put(path, file.mime_type)
+        light = file.model_copy(update={'uri': delivered.uri, 'encoding': None, 'content': None})
         response = type(response).model_validate({**_envelope(response), 'result': light})
         return _json(response)
     if not inline:

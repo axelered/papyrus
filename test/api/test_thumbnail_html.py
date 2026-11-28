@@ -8,7 +8,6 @@ from fsspec import AbstractFileSystem
 from PIL import Image
 
 from server.io.http import Fetched
-from server.io.transfer import Materialized
 from server.services.browser import Capture
 from server.types.screenshot import ScreenshotOptions
 from test.api.test_render_convert import FakePdfConvert
@@ -105,14 +104,13 @@ def test_connector_html_gets_the_synthetic_origin(
 
 def test_fetched_html_keeps_its_url_as_origin(client: TestClient, auth_headers: dict[str, str]):
     browser, _ = _install(client)
-    transfer = client.app.state.transfer
 
-    async def materialize(uri: str, workspace, parts) -> Materialized:
+    async def fetch(url: str, workspace) -> Fetched:
         path = workspace.new_file('index.html')
         path.write_bytes(HTML)
-        return Materialized(path, Fetched(path, uri, 200))
+        return Fetched(path, url, 200)
 
-    transfer.materialize = materialize
+    client.app.state.http.fetch = fetch
 
     response = client.post('/v1/thumbnail', json={'source': 'https://axelered.com/'}, headers=auth_headers)
 

@@ -45,6 +45,8 @@ class ScreenshotOptions(OptionsModel):
 
 
 class ScreenshotRequest(OpRequest):
+    navigated = True
+
     source: str = Field(description='http(s):// URL of the page, navigated by the browser')
     output: OutputMode = Field(default=OutputMode.FILE, description=OUTPUT)
     options: ScreenshotOptions = Field(default_factory=ScreenshotOptions, description=OPTIONS)

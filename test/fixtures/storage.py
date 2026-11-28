@@ -6,7 +6,6 @@ import pytest
 from fsspec import AbstractFileSystem
 
 from server.config import ConnectorConfig
-from server.io.connectors import Connectors
 from server.io.workspace import Workspace
 
 MEMORY_CONNECTORS = {'mem': ConnectorConfig(protocol='memory')}
@@ -21,11 +20,6 @@ def memory_fs() -> Iterator[AbstractFileSystem]:
     filesystem.pseudo_dirs.append('')
     yield filesystem
     filesystem.store.clear()
-
-
-@pytest.fixture
-def connectors(memory_fs: AbstractFileSystem) -> Connectors:
-    return Connectors(MEMORY_CONNECTORS)
 
 
 @pytest.fixture

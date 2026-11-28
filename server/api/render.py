@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request, Response
 
@@ -9,7 +9,7 @@ from server.api.output import IMAGE_FILES, op_responses, respond, result_of, sou
 from server.api.request import Op, op_context, openapi_body
 from server.auth import require_api_key
 from server.errors import ImageTooLarge, PageOutOfRange, UnsupportedFormat
-from server.io.uri import HTTP_SCHEMES
+from server.io.locations import HttpLocation
 from server.services.browser import BrowserService
 from server.services.convert import ConvertService
 from server.services.detect import Document
@@ -106,7 +106,7 @@ async def _render[M: ThumbnailRequest | RenderRequest](
     services = request.app.state.services
     async with op_context(request, model) as op:
         with stage('materialize'):
-            source = await request.app.state.transfer.materialize(op.model.source, op.workspace, op.parts)
+            source = await op.source.get(op.workspace)
         name = source.path.name
         with stage('detect'):
             document = await services.detect.detect(source.path)
@@ -125,13 +125,11 @@ async def _render[M: ThumbnailRequest | RenderRequest](
                 raster = await services.render.page(document.path, target, spec)
         width, height = raster.source_size or (None, None)
         reply = response(
-            source=source_of(
-                op.model.source, name, document, source, page_count=raster.page_count, width=width, height=height
-            ),
+            source=source_of(name, document, source, page_count=raster.page_count, width=width, height=height),
             options=op.model.options,
             result=result_of(target, spec.format, width=raster.width, height=raster.height),
         )
-        return await respond(request, op, reply, target, Encoding.BASE64)
+        return await respond(op, reply, target, Encoding.BASE64)
 
 
 def thumbnail_viewport(spec: RenderSpec) -> ScreenshotOptions:
@@ -159,8 +157,8 @@ async def _screenshot_html(
     """The page as it looks on screen; the PNG then takes the image path of the render worker"""
     if spec.page > 1:
         raise PageOutOfRange(f'page {spec.page} is out of range, the document has 1')
-    source = op.model.source
-    origin = source if urlsplit(source).scheme in HTTP_SCHEMES else f'{DOCUMENT_ORIGIN}/{quote(document.path.name)}'
+    # a fetched page keeps its URL so relative links resolve, anything else gets the synthetic document origin
+    origin = op.source.url if isinstance(op.source, HttpLocation) else f'{DOCUMENT_ORIGIN}/{quote(document.path.name)}'
     shot = op.workspace.new_file(f'{document.path.stem}.png')
     with stage('screenshot'):
         await browser.screenshot(origin, shot, thumbnail_viewport(spec), document=document.path)

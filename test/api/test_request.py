@@ -43,7 +43,7 @@ def echo(app: FastAPI, calls: list[str]) -> Iterator[TestClient]:
     async def echo_route(request: Request):
         async with op_context(request, EchoRequest) as op:
             calls.append(op.model.source)
-            materialized = await request.app.state.transfer.materialize(op.model.source, op.workspace, op.parts)
+            materialized = await op.source.get(op.workspace)
             source = materialized.path
             await asyncio.sleep(op.model.options.delay)
             if op.model.options.fail:
@@ -52,11 +52,11 @@ def echo(app: FastAPI, calls: list[str]) -> Iterator[TestClient]:
             content = source.read_bytes()
             target.write_bytes(content.upper() if op.model.options.upper_case else content)
             response = EchoResponse(
-                source=Source(uri=op.model.source, name=source.name),
+                source=Source(uri=materialized.uri, name=source.name),
                 options=op.model.options,
                 result=result_of(target, FormatLabel.TXT),
             )
-            return await respond(request, op, response, target, Encoding.UTF8)
+            return await respond(op, response, target, Encoding.UTF8)
 
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client
