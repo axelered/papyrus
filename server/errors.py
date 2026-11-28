@@ -18,6 +18,12 @@ class SourceForbidden(ProblemError):
     status, code = 403, 'source_forbidden'
 
 
+class LocationForbidden(ProblemError):
+    """Locator disabled by the `locations` config, or used in a direction its location does not support"""
+
+    status, code = 403, 'location_forbidden'
+
+
 class SourceNotFound(ProblemError):
     """Remote source or connector object does not exist"""
 

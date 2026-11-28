@@ -75,26 +75,24 @@ def test_file_output_returns_markdown_document(client: TestClient, auth_headers:
     assert _leftovers(work_dir) == []
 
 
-def test_connector_source_to_destination(
-    client: TestClient, auth_headers: dict[str, str], memory_fs: AbstractFileSystem
-):
-    memory_fs.pipe('docs/report.html', HTML)
+def test_connector_source_to_destination(client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem):
+    s3_fs.pipe('docs/report.html', HTML)
 
     response = client.post(
         '/v1/markdown',
         headers=auth_headers,
-        json={'source': 'memory://mem/docs/report.html', 'destination': 'memory://mem/out/report.md'},
+        json={'source': 's3://store/docs/report.html', 'destination': 's3://store/out/report.md'},
     )
 
     body = response.json()
     assert response.status_code == 200
-    assert body['source']['uri'] == 'memory://mem/docs/report.html'
+    assert body['source']['uri'] == 's3://store/docs/report.html'
     assert body['source']['mimeType'] == 'text/html'
-    assert body['result']['uri'] == 'memory://mem/out/report.md'
+    assert body['result']['uri'] == 's3://store/out/report.md'
     assert body['result']['mimeType'] == 'text/markdown'
     assert 'content' not in body['result'] and 'encoding' not in body['result']
-    assert memory_fs.cat('out/report.md').decode().strip() == '# Report\n\nRevenue grew.'
-    assert body['result']['size'] == len(memory_fs.cat('out/report.md'))
+    assert s3_fs.cat('out/report.md').decode().strip() == '# Report\n\nRevenue grew.'
+    assert body['result']['size'] == len(s3_fs.cat('out/report.md'))
 
 
 def test_unsupported_document_is_rejected_before_worker(

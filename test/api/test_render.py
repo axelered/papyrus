@@ -72,23 +72,23 @@ def test_render_image_ignores_dpi(client: TestClient, auth_headers: dict[str, st
 
 
 def test_destination_returns_light_envelope(
-    client: TestClient, auth_headers: dict[str, str], memory_fs: AbstractFileSystem
+    client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem
 ):
-    memory_fs.pipe('docs/report.pdf', pdf_pages(A4))
+    s3_fs.pipe('docs/report.pdf', pdf_pages(A4))
 
     response = client.post(
         '/v1/thumbnail',
-        json={'source': 'memory://mem/docs/report.pdf', 'destination': 'memory://mem/thumbs/report.webp'},
+        json={'source': 's3://store/docs/report.pdf', 'destination': 's3://store/thumbs/report.webp'},
         headers=auth_headers,
     )
 
     body = response.json()
     result = body['result']
-    assert (result['uri'], result['mimeType']) == ('memory://mem/thumbs/report.webp', 'image/webp')
+    assert (result['uri'], result['mimeType']) == ('s3://store/thumbs/report.webp', 'image/webp')
     assert (result['width'], result['height']) == (181, 256)
     assert 'content' not in result
     assert body['source']['label'] == 'pdf'
-    assert _size(memory_fs.cat('thumbs/report.webp')) == (181, 256)
+    assert _size(s3_fs.cat('thumbs/report.webp')) == (181, 256)
 
 
 @pytest.mark.parametrize(

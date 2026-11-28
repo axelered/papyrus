@@ -30,6 +30,10 @@ browser:
 cors:
   allow_origins: []
 
+locations:
+  connector_uris: true
+  objects: false
+
 connectors: {}
 ```
 
@@ -116,23 +120,44 @@ Browsers block web pages on other origins from calling Papyrus unless their orig
 
 Allowed origins can send `GET` and `POST` requests with the `Authorization`, `Content-Type` and `X-Request-ID` headers, and read the `X-Request-ID`, `Server-Timing` and `Content-Disposition` response headers. Cookies are never accepted. Every request still needs an API key, which a browser client holds in its own code.
 
+## Locations
+
+Which kinds of [storage locations](./storage) requests can use. Uploads and http(s) URLs are always available; the [fetch settings](#fetching-urls) decide which URLs.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `connector_uris` | `true` | Accept `s3://<connector>/<bucket>/<key>` strings. Set `false` so a string can only be an upload or an http(s) URL |
+| `objects` | `false` | Accept JSON locations: `s3` objects and `s3presigned` URLs. They skip the http(s) checks, so enable it only when every caller is an internal service |
+
+A disabled location is answered with `403 location_forbidden` before any processing.
+
 ## Storage connectors
 
-A connector names a storage location that requests address as `<protocol>://<name>/<path>`. The image includes the `s3` protocol, for AWS S3 and S3-compatible storage such as MinIO or Cloudflare R2:
+A connector names S3 storage, AWS S3 or an S3-compatible service such as MinIO or Cloudflare R2, that requests address as `s3://<name>/<bucket>/<key>`:
 
 ```yaml
 connectors:
   prod:
-    protocol: s3
-    options:
-      endpoint_url: https://s3.eu-central-1.amazonaws.com
-      key: ${PROD_S3_KEY}
-      secret: ${PROD_S3_SECRET}
+    type: s3
+    endpoint: https://s3.eu-central-1.amazonaws.com
+    region: eu-central-1
+    access_key_id: ${PROD_S3_KEY}
+    secret_access_key: ${PROD_S3_SECRET}
 ```
 
-Requests then read and write `s3://prod/<key>`. `options` are passed as is to the [s3fs](https://s3fs.readthedocs.io) filesystem, so any s3fs option works, such as `client_kwargs: {region_name: eu-central-1}`. Keep credentials in environment variables and reference them with `${VAR}`; the startup log lists connector names, never their options.
+| Key | Default | Meaning |
+|---|---|---|
+| `type` | | `s3` |
+| `endpoint` | AWS S3 | Endpoint URL of the storage |
+| `region` | | Region, such as `eu-central-1` |
+| `access_key_id`, `secret_access_key` | | Credentials, always set together. Without them the container's own credentials are used: an IAM role, IRSA or the `AWS_*` variables |
+| `session_token` | | Session token of temporary (STS) credentials |
 
-An unknown protocol stops the server at startup with the reason.
+A connector reaches every bucket its credentials allow, so scope them with the storage policies. Keep credentials in environment variables and reference them with `${VAR}`; the startup log lists connector names, never their settings.
+
+<Callout type="warn">
+Connectors used to take `protocol` and fsspec `options`. Rewrite them with the keys above when you upgrade: `protocol: s3` becomes `type: s3`, `endpoint_url` becomes `endpoint`, `key` and `secret` become `access_key_id` and `secret_access_key`. The old keys stop the server at startup.
+</Callout>
 
 ## Environment variables
 

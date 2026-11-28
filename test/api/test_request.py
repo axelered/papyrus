@@ -105,10 +105,10 @@ def test_snake_case_keys_are_rejected(echo: TestClient):
     assert response.json()['errors'][0]['loc'] == ['options', 'upper_case']
 
 
-def test_json_body_with_connector_source(echo: TestClient, memory_fs: AbstractFileSystem, work_dir: Path):
-    memory_fs.pipe('bucket/in.html', b'<b>x</b>')
+def test_json_body_with_connector_source(echo: TestClient, s3_fs: AbstractFileSystem, work_dir: Path):
+    s3_fs.pipe('bucket/in.html', b'<b>x</b>')
 
-    response = echo.post('/echo', json={'source': 'memory://mem/bucket/in.html', 'output': 'json'})
+    response = echo.post('/echo', json={'source': 's3://store/bucket/in.html', 'output': 'json'})
 
     assert response.json()['result'] == {
         'name': 'in.txt',
@@ -123,14 +123,14 @@ def test_json_body_with_connector_source(echo: TestClient, memory_fs: AbstractFi
     assert _leftovers(work_dir) == []
 
 
-def test_destination_writes_result_and_returns_light_envelope(echo: TestClient, memory_fs: AbstractFileSystem):
-    response = echo.post('/echo', data=_metadata(destination='memory://mem/out/r.txt'), files={'file': b'stored'})
+def test_destination_writes_result_and_returns_light_envelope(echo: TestClient, s3_fs: AbstractFileSystem):
+    response = echo.post('/echo', data=_metadata(destination='s3://store/out/r.txt'), files={'file': b'stored'})
 
     assert response.json() == {
         'source': {'uri': 'file://file', 'name': 'upload'},
         'options': {'delay': 0, 'fail': False, 'upperCase': False},
         'result': {
-            'uri': 'memory://mem/out/r.txt',
+            'uri': 's3://store/out/r.txt',
             'name': 'upload.txt',
             'size': 6,
             'mimeType': 'text/plain',
@@ -139,18 +139,23 @@ def test_destination_writes_result_and_returns_light_envelope(echo: TestClient, 
             'group': 'text',
         },
     }
-    assert memory_fs.cat('out/r.txt') == b'stored'
+    assert s3_fs.cat('out/r.txt') == b'stored'
 
 
 @pytest.mark.parametrize(
-    ('destination', 'code'),
-    [('https://example.com/r.txt', 'unsupported_uri'), ('memory://unknown/r.txt', 'unknown_connector')],
+    ('destination', 'status', 'code'),
+    [
+        ('https://example.com/r.txt', 403, 'location_forbidden'),
+        ('s3://unknown/out/r.txt', 422, 'unknown_connector'),
+        ('s3://store/out', 422, 'unsupported_uri'),
+    ],
 )
-def test_invalid_destination_fails_before_processing(echo: TestClient, calls: list[str], destination: str, code: str):
+def test_invalid_destination_fails_before_processing(
+    echo: TestClient, calls: list[str], destination: str, status: int, code: str
+):
     response = echo.post('/echo', data=_metadata(destination=destination), files={'file': b'x'})
 
-    assert response.status_code == 422
-    assert response.json()['code'] == code
+    assert (response.status_code, response.json()['code']) == (status, code)
     assert calls == []
 
 
@@ -172,7 +177,7 @@ def test_rejects_malformed_requests(echo: TestClient, kwargs: dict, detail: str)
 
 
 def test_model_validation_errors_are_listed(echo: TestClient):
-    response = echo.post('/echo', json={'source': 'memory://mem/a', 'output': 'xml', 'extra': 1})
+    response = echo.post('/echo', json={'source': 's3://store/a', 'output': 'xml', 'extra': 1})
 
     body = response.json()
     assert response.status_code == 422

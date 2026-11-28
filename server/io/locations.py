@@ -2,12 +2,15 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from fsspec import AbstractFileSystem
+from s3fs import S3FileSystem
 
 from server.errors import DestinationFailed, SourceFetchFailed, SourceNotFound, SourceTooLarge
 from server.io.http import Fetched, HttpFetcher
 from server.io.workspace import Workspace
+from server.types.storage import S3Connection
 from server.utils.problem import ProblemError
 
 logger = logging.getLogger('papyrus.locations')
@@ -76,8 +79,21 @@ class HttpLocation(Location):
         return Materialized(fetched.path, self.display, fetched)
 
 
+def s3_filesystem(connection: S3Connection) -> AbstractFileSystem:
+    """s3fs over a connection; without keys botocore uses the ambient credentials (IAM role, env)"""
+    options: dict[str, Any] = {}
+    if connection.endpoint:
+        options['endpoint_url'] = connection.endpoint
+    if connection.region:
+        options['client_kwargs'] = {'region_name': connection.region}
+    if connection.has_keys:
+        options.update(key=connection.access_key_id, secret=connection.secret_access_key)
+        options['token'] = connection.session_token
+    return S3FileSystem(**options)
+
+
 class S3Location(Location):
-    """An object on an fsspec filesystem; fsspec calls run in a thread (sync API)"""
+    """An object `<bucket>/<key>` on an s3fs filesystem; fsspec calls run in a thread (sync API)"""
 
     readable = True
     writable = True

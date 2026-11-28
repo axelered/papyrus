@@ -92,12 +92,12 @@ def test_cover_thumbnail_crops_the_screenshot(client: TestClient, auth_headers: 
 
 
 def test_connector_html_gets_the_synthetic_origin(
-    client: TestClient, auth_headers: dict[str, str], memory_fs: AbstractFileSystem
+    client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem
 ):
     browser, _ = _install(client)
-    memory_fs.pipe('site/My Page.html', HTML)
+    s3_fs.pipe('site/My Page.html', HTML)
 
-    client.post('/v1/thumbnail', json={'source': 'memory://mem/site/My Page.html'}, headers=auth_headers)
+    client.post('/v1/thumbnail', json={'source': 's3://store/site/My Page.html'}, headers=auth_headers)
 
     assert browser.calls[0][0] == 'http://document.invalid/My%20Page.html'
 

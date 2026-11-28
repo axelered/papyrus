@@ -18,8 +18,9 @@ workers: { processes: 3, max_queue: 8 }
 limits: { max_file_size: 2MiB, deadline: 10 }
 http: { allowed_hosts: [Example.COM] }
 cors: { allow_origins: ['https://docs.axelered.com', 'http://localhost:3000'] }
+locations: { connector_uris: false, objects: true }
 connectors:
-  prod: { protocol: s3, options: { endpoint_url: http://minio:9000 } }
+  prod: { type: s3, endpoint: 'http://minio:9000', access_key_id: key, secret_access_key: secret }
 """
 
     config = _parse(content)
@@ -30,7 +31,15 @@ connectors:
     assert config.limits.deadline == 10
     assert config.http.allowed_hosts == ('example.com',)
     assert config.cors.allow_origins == ('https://docs.axelered.com', 'http://localhost:3000')
-    assert config.connectors['prod'].options == {'endpoint_url': 'http://minio:9000'}
+    assert config.connectors['prod'].endpoint == 'http://minio:9000'
+    assert (config.connectors['prod'].access_key_id, config.connectors['prod'].secret_access_key) == ('key', 'secret')
+    assert (config.locations.connector_uris, config.locations.objects) == (False, True)
+
+
+def test_locations_default_to_backward_compatible():
+    locations = Config().locations
+
+    assert (locations.connector_uris, locations.objects) == (True, False)
 
 
 def test_auto_processes_resolves_to_cpu_count():
@@ -49,8 +58,15 @@ def test_accepts_bcp47_locales(locale: str | None):
     [
         'unknown: 1',
         'workers: { processes: 0 }',
-        'connectors: { Bad.Name: { protocol: s3 } }',
-        'connectors: { prod: { options: {} } }',
+        'connectors: { Bad.Name: { type: s3 } }',
+        'connectors: { prod: { endpoint: http://minio:9000 } }',
+        'connectors: { prod: { type: gcs } }',
+        'connectors: { prod: { type: s3, protocol: s3 } }',
+        'connectors: { prod: { type: s3, accessKeyId: key, secretAccessKey: secret } }',
+        'connectors: { prod: { type: s3, access_key_id: key } }',
+        'connectors: { prod: { type: s3, session_token: token } }',
+        'connectors: { prod: { type: s3, endpoint: minio:9000 } }',
+        'locations: { objects: maybe }',
         "cors: { allow_origins: ['*', 'https://axelered.com'] }",
         'cors: { allow_origins: [https://axelered.com/] }',
         'cors: { allow_origins: [axelered.com] }',

@@ -93,13 +93,28 @@ cors:
   # ["*"] lets any web page call the API: the API key still applies, but it has to be present in the browser.
   allow_origins: []
 
-# Storage that requests can read from and write to, addressed as <protocol>://<name>/<path>.
-# None are configured by default. Example of an S3 bucket used as s3://prod/<path>:
+# Which storage locations requests can use as source and destination. file:// uploads and http(s):// URLs
+# are always available (http(s) follows the http section above).
+locations:
+  # Allow s3://<connector>/<bucket>/<key> strings. Kept on for backward compatibility. Set false so a
+  # string can only be file:// or http(s)://: storage is then reachable only through JSON locations, and an
+  # app that forwards user input as a string can never reach your buckets.
+  connector_uris: true
+  # Allow JSON locations: {"type": "s3", ...} objects, by connector or with their own connection details, and
+  # {"type": "s3presigned", "url": ...}. They are trusted and skip the http(s) checks, so enable this only
+  # when every caller is an internal service that builds them itself and never forwards user input.
+  objects: false
+
+# Named S3 storage that requests address as s3://<name>/<bucket>/<key>. None are configured by default.
+# A connector reaches every bucket its credentials allow; scope them with the storage's own policies.
 connectors: {}
 #  prod:
-#    protocol: s3
-#    # Passed as is to the fsspec filesystem, in this case s3fs.
-#    options:
-#      endpoint_url: https://s3.eu-central-1.amazonaws.com
-#      key: ${PROD_S3_KEY}
-#      secret: ${PROD_S3_SECRET}
+#    type: s3
+#    # AWS S3 when omitted. Any S3-compatible endpoint works, e.g. MinIO or Cloudflare R2.
+#    endpoint: https://s3.eu-central-1.amazonaws.com
+#    region: eu-central-1
+#    # Without keys, the container's own credentials are used (IAM role, IRSA, AWS_* variables).
+#    access_key_id: ${PROD_S3_KEY}
+#    secret_access_key: ${PROD_S3_SECRET}
+#    # Only for temporary (STS) credentials.
+#    # session_token: ${PROD_S3_TOKEN}

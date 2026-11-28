@@ -51,7 +51,7 @@ def test_entrypoint_configures_logging_and_defers_settings():
 
 def test_startup_logs_topology_without_secrets(write_config, caplog: pytest.LogCaptureFixture):
     path = write_config(
-        'workers: { processes: 4, max_queue: 3, warmup: false }\nconnectors: { prod: { protocol: memory } }\n'
+        'workers: { processes: 4, max_queue: 3, warmup: false }\nconnectors: { prod: { type: s3 } }\n'
         'ocr: { type: qwen, model: qwen-vl, url: "http://vllm:8000/v1", api_key: secret-key }'
     )
     app = create_app(settings=Settings(api_key='secret-key', config=path))
@@ -63,7 +63,7 @@ def test_startup_logs_topology_without_secrets(write_config, caplog: pytest.LogC
     assert 'markdown=4 convert=2 render=4 processes, browser=2 pages' in caplog.text
     assert 'warmup=off' in caplog.text
     assert 'warmup off, services start on first use' in caplog.text
-    assert 'connectors=prod:memory' in caplog.text
+    assert 'connectors=prod:s3 connector_uris=on objects=off' in caplog.text
     assert 'ocr type=qwen model=qwen-vl concurrency=8 max_pages=100' in caplog.text
     assert 'auth=on (1 keys)' in caplog.text
     assert 'secret-key' not in caplog.text and 'vllm' not in caplog.text

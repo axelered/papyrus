@@ -10,6 +10,7 @@ from server.api.request import Op
 from server.errors import (
     DeadlineExceeded,
     DestinationFailed,
+    LocationForbidden,
     ProcessingFailed,
     ProcessingTimeout,
     QueueFull,
@@ -43,6 +44,7 @@ OP_ERRORS: tuple[type[ProblemError], ...] = (
     BadRequest,
     Unauthorized,
     SourceForbidden,
+    LocationForbidden,
     SourceNotFound,
     PayloadTooLarge,
     SourceTooLarge,

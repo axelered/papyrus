@@ -5,9 +5,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from server.config import Config, LimitsConfig, Settings, WorkersConfig
+from server.config import Config, LimitsConfig, S3Connector, Settings, WorkersConfig
 from server.factory import create_app
-from test.fixtures.storage import MEMORY_CONNECTORS
 
 API_KEY = 'test-key'
 
@@ -23,11 +22,11 @@ def work_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def config(work_dir: Path) -> Config:
+def config(work_dir: Path, s3_connectors: dict[str, S3Connector]) -> Config:
     return Config(
         workers=WorkersConfig(processes=1, warmup=False),
         limits=LimitsConfig(tmp_dir=work_dir),
-        connectors=MEMORY_CONNECTORS,
+        connectors=s3_connectors,
     )
 
 

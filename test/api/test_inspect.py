@@ -87,14 +87,14 @@ def test_unknown_content_is_inspected(client: TestClient, auth_headers: dict[str
     assert response.json()['source']['mimeType'] == 'application/octet-stream'
 
 
-def test_connector_source(client: TestClient, auth_headers: dict[str, str], memory_fs: AbstractFileSystem):
-    memory_fs.pipe('docs/report.pdf', HTML)
+def test_connector_source(client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem):
+    s3_fs.pipe('docs/report.pdf', HTML)
 
-    response = client.post('/v1/inspect', headers=auth_headers, json={'source': 'memory://mem/docs/report.pdf'})
+    response = client.post('/v1/inspect', headers=auth_headers, json={'source': 's3://store/docs/report.pdf'})
 
     assert response.status_code == 200
     body = response.json()
-    assert body['source']['uri'] == 'memory://mem/docs/report.pdf'
+    assert body['source']['uri'] == 's3://store/docs/report.pdf'
     assert (body['source']['name'], body['source']['label']) == ('report.pdf', 'html')
     assert body['checks'] == {'extensionMatch': False}
 
@@ -116,7 +116,7 @@ def test_http_source_reports_fetch(client: TestClient, auth_headers: dict[str, s
     assert body['checks'] == {'extensionMatch': True}
 
 
-@pytest.mark.parametrize('field', [{'output': 'file'}, {'destination': 'memory://mem/out/a.json'}])
+@pytest.mark.parametrize('field', [{'output': 'file'}, {'destination': 's3://store/out/a.json'}])
 def test_output_fields_are_rejected(client: TestClient, auth_headers: dict[str, str], field: dict[str, str]):
     response = _upload(client, auth_headers, 'report.html', HTML, **field)
 

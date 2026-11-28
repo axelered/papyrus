@@ -330,15 +330,13 @@ def test_file_output_is_markdown(client: TestClient, auth_headers: dict[str, str
 
 
 def test_destination_receives_markdown(
-    client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter, memory_fs: AbstractFileSystem
+    client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter, s3_fs: AbstractFileSystem
 ):
-    response = _post(
-        client, auth_headers, 'scan.pdf', samples.pdf_pages(*SIZES), destination='memory://mem/out/scan.md'
-    )
+    response = _post(client, auth_headers, 'scan.pdf', samples.pdf_pages(*SIZES), destination='s3://store/out/scan.md')
 
     assert 'content' not in response.json()['result']
     assert response.json()['source']['pageCount'] == 3
-    assert memory_fs.cat('out/scan.md').decode() == _pages(*PIXELS)
+    assert s3_fs.cat('out/scan.md').decode() == _pages(*PIXELS)
 
 
 @pytest.mark.usefixtures('chunking_assets')

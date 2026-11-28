@@ -3,16 +3,16 @@ from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 
-import fsspec
 from fsspec import AbstractFileSystem
 
-from server.config import ConfigError, ConnectorConfig
-from server.errors import UnknownConnector, UnsupportedUri
+from server.config import LocationsConfig, S3Connector
+from server.errors import LocationForbidden, UnknownConnector, UnsupportedUri
 from server.io.http import HTTP_SCHEMES, HttpFetcher
-from server.io.locations import HttpLocation, Location, PartLocation, S3Location
+from server.io.locations import HttpLocation, Location, PartLocation, S3Location, s3_filesystem
 from server.utils.problem import ValidationFailed
 
 PART_SCHEME = 'file'
+S3_SCHEME = 's3'
 
 _SCHEME = re.compile(r'^[a-z][a-z0-9+.-]*$')
 
@@ -25,21 +25,23 @@ class Direction(StrEnum):
 class Resolver:
     """Turns request locators into locations (adr/architecture.md, Locations)"""
 
-    def __init__(self, connectors: Mapping[str, ConnectorConfig], http: HttpFetcher, max_file_size: int):
+    def __init__(
+        self,
+        connectors: Mapping[str, S3Connector],
+        locations: LocationsConfig,
+        http: HttpFetcher,
+        max_file_size: int,
+    ):
         self._connectors = dict(connectors)
+        self._locations = locations
         self._http = http
         self._max_file_size = max_file_size
         self._filesystems: dict[str, AbstractFileSystem] = {}
-        for name, config in self._connectors.items():
-            try:
-                fsspec.get_filesystem_class(config.protocol)
-            except (ImportError, ValueError) as e:
-                raise ConfigError(f'connector {name!r}: protocol {config.protocol!r} is not available: {e}') from e
 
     def resolve(self, locator: str, parts: Mapping[str, Path], direction: Direction) -> Location:
         location = self._parse(locator, parts)
         if not (location.readable if direction == Direction.SOURCE else location.writable):
-            raise UnsupportedUri(f'{location.display!r} cannot be a {direction}, use a connector URI')
+            raise LocationForbidden(f'{location.display!r} cannot be a {direction}')
         return location
 
     def page(self, url: str) -> HttpLocation:
@@ -65,16 +67,22 @@ class Resolver:
             if authority not in parts:
                 raise ValidationFailed(f'{raw!r} references a missing file part')
             return PartLocation(raw, parts[authority])
-        if not path.strip('/'):
-            raise UnsupportedUri(f'connector URI {raw!r} has no path')
-        return S3Location(raw, self._filesystem(scheme, authority), path, self._max_file_size)
+        if scheme == S3_SCHEME:
+            return self._connector_uri(raw, authority, path)
+        raise UnsupportedUri(f'unsupported URI {raw!r}, expected file://, http(s):// or s3://')
 
-    def _filesystem(self, scheme: str, name: str) -> AbstractFileSystem:
+    def _connector_uri(self, raw: str, connector: str, path: str) -> S3Location:
+        if not self._locations.connector_uris:
+            raise LocationForbidden(f'connector URIs are disabled on this server, {raw!r} is not allowed')
+        bucket, _, key = path.partition('/')
+        if not bucket or not key.strip('/'):
+            raise UnsupportedUri(f'connector URI {raw!r} must be s3://<connector>/<bucket>/<key>')
+        return S3Location(raw, self._filesystem(connector), f'{bucket}/{key}', self._max_file_size)
+
+    def _filesystem(self, name: str) -> AbstractFileSystem:
         config = self._connectors.get(name)
         if config is None:
             raise UnknownConnector(f'connector {name!r} is not configured')
-        if config.protocol != scheme:
-            raise UnsupportedUri(f'connector {name!r} uses {config.protocol}://, not {scheme}://')
         if name not in self._filesystems:
-            self._filesystems[name] = fsspec.filesystem(config.protocol, **config.options)
+            self._filesystems[name] = s3_filesystem(config)
         return self._filesystems[name]

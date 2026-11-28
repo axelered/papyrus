@@ -68,16 +68,16 @@ def test_format_sets_media_type_and_extension(client: TestClient, auth_headers: 
 
 
 def test_destination_returns_light_envelope(
-    client: TestClient, auth_headers: dict[str, str], memory_fs: AbstractFileSystem
+    client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem
 ):
     _install(client, FakeBrowser())
 
-    response = _post(client, auth_headers, source='https://example.com/', destination='memory://mem/shots/a.png')
+    response = _post(client, auth_headers, source='https://example.com/', destination='s3://store/shots/a.png')
 
     result = response.json()['result']
-    assert (result['uri'], result['mimeType'], result['size']) == ('memory://mem/shots/a.png', 'image/png', len(PNG))
+    assert (result['uri'], result['mimeType'], result['size']) == ('s3://store/shots/a.png', 'image/png', len(PNG))
     assert 'content' not in result
-    assert memory_fs.cat('shots/a.png') == PNG
+    assert s3_fs.cat('shots/a.png') == PNG
 
 
 @pytest.mark.parametrize('options', [{'width': 100}, {'width': 2049, 'scale': 2}, {'format': 'gif'}, {'zoom': 2}])
@@ -104,7 +104,7 @@ def test_service_errors_are_problems(client: TestClient, auth_headers: dict[str,
     ('source', 'status', 'code'),
     [
         ('ftp://example.com/a', 422, 'unsupported_uri'),
-        ('memory://mem/a.html', 422, 'unsupported_uri'),
+        ('s3://store/a.html', 422, 'unsupported_uri'),
         ('http://127.0.0.1/', 403, 'source_forbidden'),
         ('http://169.254.169.254/latest/meta-data', 403, 'source_forbidden'),
     ],

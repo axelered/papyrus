@@ -152,12 +152,10 @@ def test_file_output_is_the_json_document(client: TestClient, auth_headers: dict
     assert body['document']['children'] and body['result']['content'].startswith('# Title')
 
 
-def test_destination_receives_the_document(
-    client: TestClient, auth_headers: dict[str, str], memory_fs: AbstractFileSystem
-):
-    response = _post(client, auth_headers, 'notes.md', samples.MARKDOWN, destination='memory://mem/out/notes.json')
+def test_destination_receives_the_document(client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem):
+    response = _post(client, auth_headers, 'notes.md', samples.MARKDOWN, destination='s3://store/out/notes.json')
 
     body = response.json()
     assert set(body) == {'source', 'options', 'result'}
-    stored = json.loads(memory_fs.cat('out/notes.json'))
+    stored = json.loads(s3_fs.cat('out/notes.json'))
     assert stored['document']['children'][0]['children'][0]['content'] == 'Title'

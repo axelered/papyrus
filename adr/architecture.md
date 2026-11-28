@@ -296,6 +296,10 @@ class Location(Protocol):
   `put_object` under 100 MiB, multipart above (s3fs, 50 MiB parts).
 - fsspec calls use the sync API in `asyncio.to_thread`. todo: switch to the native async API of s3fs if thread usage
   becomes a bottleneck.
+- Tests run s3fs against moto's `ThreadedMotoServer` (dev dependencies `moto[s3]`, `flask`, `flask-cors`, not the
+  `server` extra, which pulls every AWS service): the in-process `mock_aws` does not patch aiobotocore.
+- `S3Connector` validates by name only (`validate_by_alias=False`), so YAML takes snake_case keys whatever the
+  loader passes.
 
 **`S3PresignedLocation`** (httpx, a plain client owned by the resolver, no host guard):
 

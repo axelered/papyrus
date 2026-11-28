@@ -164,13 +164,15 @@ def log_startup(settings: Settings, config: Config, topology: Topology) -> None:
     else:
         logger.info('ocr off')
     hosts = ','.join(http.allowed_hosts) or 'any'
-    connectors = ','.join(f'{name}:{c.protocol}' for name, c in config.connectors.items()) or 'none'
+    connectors = ','.join(f'{name}:{c.type}' for name, c in config.connectors.items()) or 'none'
     logger.info(
-        'sources http=%s allow_private=%s allowed_hosts=%s connectors=%s',
+        'sources http=%s allow_private=%s allowed_hosts=%s connectors=%s connector_uris=%s objects=%s',
         _on(http.enabled),
         _on(http.allow_private),
         hosts,
         connectors,
+        _on(config.locations.connector_uris),
+        _on(config.locations.objects),
     )
     auth = 'off' if settings.auth_disabled else f'on ({len(settings.api_keys)} keys)'
     logger.info('auth=%s timing=%s', auth, _on(settings.timing))
@@ -199,7 +201,7 @@ def create_app(settings: Settings | None = None, config: Config | None = None) -
             http = HttpFetcher(resolved_config.http, max_file_size)
             stack.push_async_callback(http.aclose)
             app.state.http = http
-            app.state.resolver = Resolver(resolved_config.connectors, http, max_file_size)
+            app.state.resolver = Resolver(resolved_config.connectors, resolved_config.locations, http, max_file_size)
             services = Services.create(resolved_config, topology)
             app.state.services = await stack.enter_async_context(services)
             if resolved_config.workers.warmup:

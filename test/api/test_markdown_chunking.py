@@ -48,24 +48,24 @@ def test_code_source_chunks_carry_language(client: TestClient, auth_headers: dic
 
 
 def test_destination_receives_the_json_document(
-    client: TestClient, auth_headers: dict[str, str], memory_fs: AbstractFileSystem
+    client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem
 ):
     response = _post(
         client,
         auth_headers,
         'report.html',
         REPORT,
-        destination='memory://mem/out/report.json',
+        destination='s3://store/out/report.json',
         options={'chunking': {'tokenizer': 'word', 'maxTokens': 64}},
     )
 
     body = response.json()
     assert set(body) == {'source', 'options', 'result'}
-    assert body['result']['uri'] == 'memory://mem/out/report.json'
+    assert body['result']['uri'] == 's3://store/out/report.json'
     assert (body['result']['name'], body['result']['mimeType']) == ('report.json', 'application/json')
     assert 'content' not in body['result']
-    stored = json.loads(memory_fs.cat('out/report.json'))
-    assert body['result']['size'] == len(memory_fs.cat('out/report.json'))
+    stored = json.loads(s3_fs.cat('out/report.json'))
+    assert body['result']['size'] == len(s3_fs.cat('out/report.json'))
     assert stored['chunks'] and stored['source']['label'] == 'html'
     assert stored['result']['name'] == 'report.md' and stored['result']['content'].startswith('# Report')
 

@@ -16,6 +16,7 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from server.types.storage import S3Connection
 from server.utils.logs import LogFormat
 
 DEFAULT_CONFIG_PATH = Path('/etc/papyrus/config.yml')
@@ -110,9 +111,20 @@ class CorsConfig(_Section):
         return value
 
 
-class ConnectorConfig(_Section):
-    protocol: str = Field(min_length=1)
-    options: dict[str, Any] = Field(default_factory=dict)
+class S3Connector(S3Connection):
+    """A named S3 connection; without keys the container's ambient credentials are used (IAM role, env)"""
+
+    # operator facing YAML is snake_case only; the API reads the same fields in camelCase
+    model_config = ConfigDict(frozen=True, validate_by_alias=False, validate_by_name=True)
+
+    type: Literal['s3']
+
+
+class LocationsConfig(_Section):
+    # s3://<connector>/<bucket>/<key> strings, kept for backward compatibility
+    connector_uris: bool = True
+    # JSON locators (s3 by connector or inline, s3presigned): trusted, for internal callers only
+    objects: bool = False
 
 
 class Config(_Section):
@@ -123,11 +135,13 @@ class Config(_Section):
     # None disables OCR: no document leaves the container
     ocr: OcrConfig | None = None
     cors: CorsConfig = Field(default_factory=CorsConfig)
-    connectors: dict[str, ConnectorConfig] = Field(default_factory=dict)
+    locations: LocationsConfig = Field(default_factory=LocationsConfig)
+    # todo: a discriminated union on `type` when a second storage type arrives
+    connectors: dict[str, S3Connector] = Field(default_factory=dict)
 
     @field_validator('connectors')
     @classmethod
-    def _check_connector_names(cls, value: dict[str, ConnectorConfig]) -> dict[str, ConnectorConfig]:
+    def _check_connector_names(cls, value: dict[str, S3Connector]) -> dict[str, S3Connector]:
         invalid = [name for name in value if not re.match(_CONNECTOR_NAME, name)]
         if invalid:
             raise ValueError(f'invalid connector names {invalid}, expected {_CONNECTOR_NAME}')
