@@ -1,8 +1,10 @@
-from typing import Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Discriminator, Field, Tag, model_validator
 
-from server.types.common import ApiModel
+from server.types.base import ApiModel
+
+_CONNECTION_FIELDS = ('endpoint', 'region', 'access_key_id', 'secret_access_key', 'session_token')
 
 
 class S3Connection(ApiModel):
@@ -32,3 +34,48 @@ class S3Connection(ApiModel):
     @property
     def has_keys(self) -> bool:
         return self.access_key_id is not None
+
+
+class S3Locator(S3Connection):
+    """An S3 object through a configured connector, or an inline connection (anonymous without keys)"""
+
+    type: Literal['s3'] = Field(description='`s3`')
+    connector: str | None = Field(
+        default=None, min_length=1, description='Configured connector; excludes every connection field'
+    )
+    bucket: str = Field(pattern=r'^[^/]+$', description='Bucket name')
+    key: str = Field(min_length=1, description='Object key')
+
+    @model_validator(mode='after')
+    def _one_credential_source(self) -> Self:
+        if self.connector is not None and any(getattr(self, name) is not None for name in _CONNECTION_FIELDS):
+            raise ValueError('connector excludes endpoint, region and credentials')
+        return self
+
+
+class S3PresignedLocator(ApiModel):
+    """A presigned S3 URL: GET for a source, PUT for a destination"""
+
+    model_config = ConfigDict(extra='forbid')
+
+    type: Literal['s3presigned'] = Field(description='`s3presigned`')
+    url: str = Field(pattern=r'^https?://\S+$', description='Presigned URL, signed for GET or PUT')
+
+
+def _locator_tag(value: Any) -> str | None:
+    """Strings are URIs, objects dispatch on `type`, so errors name one branch: `source.s3.bucket`"""
+    if isinstance(value, str):
+        return 'uri'
+    if isinstance(value, dict):
+        return value.get('type')
+    return getattr(value, 'type', None)
+
+
+Locator = Annotated[
+    Annotated[str, Tag('uri')] | Annotated[S3Locator, Tag('s3')] | Annotated[S3PresignedLocator, Tag('s3presigned')],
+    Discriminator(
+        _locator_tag,
+        custom_error_type='locator',
+        custom_error_message='expected a URI string or a location object of type s3 or s3presigned',
+    ),
+]

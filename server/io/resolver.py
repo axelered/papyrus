@@ -8,7 +8,8 @@ from fsspec import AbstractFileSystem
 from server.config import LocationsConfig, S3Connector
 from server.errors import LocationForbidden, UnknownConnector, UnsupportedUri
 from server.io.http import HTTP_SCHEMES, HttpFetcher
-from server.io.locations import HttpLocation, Location, PartLocation, S3Location, s3_filesystem
+from server.io.locations import HttpLocation, Location, PartLocation, S3Location, s3_display, s3_filesystem
+from server.types.storage import Locator, S3Locator, S3PresignedLocator
 from server.utils.problem import ValidationFailed
 
 PART_SCHEME = 'file'
@@ -38,8 +39,8 @@ class Resolver:
         self._max_file_size = max_file_size
         self._filesystems: dict[str, AbstractFileSystem] = {}
 
-    def resolve(self, locator: str, parts: Mapping[str, Path], direction: Direction) -> Location:
-        location = self._parse(locator, parts)
+    def resolve(self, locator: Locator, parts: Mapping[str, Path], direction: Direction) -> Location:
+        location = self._parse(locator, parts) if isinstance(locator, str) else self._object(locator)
         if not (location.readable if direction == Direction.SOURCE else location.writable):
             raise LocationForbidden(f'{location.display!r} cannot be a {direction}')
         return location
@@ -70,6 +71,19 @@ class Resolver:
         if scheme == S3_SCHEME:
             return self._connector_uri(raw, authority, path)
         raise UnsupportedUri(f'unsupported URI {raw!r}, expected file://, http(s):// or s3://')
+
+    def _object(self, locator: S3Locator | S3PresignedLocator) -> Location:
+        if not self._locations.objects:
+            raise LocationForbidden(f'location objects are disabled on this server, {locator.type!r} is not allowed')
+        if isinstance(locator, S3PresignedLocator):
+            raise UnsupportedUri('s3presigned locations are not supported yet')
+        path = f'{locator.bucket}/{locator.key}'
+        if locator.connector is not None:
+            display = f'{S3_SCHEME}://{locator.connector}/{path}'
+            return S3Location(display, self._filesystem(locator.connector), path, self._max_file_size)
+        filesystem = s3_filesystem(locator, inline=True)
+        display = s3_display(locator, locator.bucket, locator.key)
+        return S3Location(display, filesystem, path, self._max_file_size, owned=True)
 
     def _connector_uri(self, raw: str, connector: str, path: str) -> S3Location:
         if not self._locations.connector_uris:

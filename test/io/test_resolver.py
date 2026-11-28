@@ -7,6 +7,7 @@ from server.config import LocationsConfig, S3Connector
 from server.errors import LocationForbidden, UnknownConnector, UnsupportedUri
 from server.io.locations import HttpLocation, PartLocation, S3Location
 from server.io.resolver import Direction, Resolver
+from server.types.storage import S3Locator, S3PresignedLocator
 from server.utils.problem import ValidationFailed
 from test.fixtures.http import FetcherFactory
 
@@ -117,3 +118,65 @@ def test_page_accepts_http(resolver: Resolver, url: str):
 def test_page_rejects_other_schemes(resolver: Resolver, url: str):
     with pytest.raises(UnsupportedUri):
         resolver.page(url)
+
+
+@pytest.fixture
+def objects(make_resolver) -> Resolver:
+    return make_resolver(objects=True)
+
+
+def _locator(**fields: str) -> S3Locator:
+    return S3Locator(type='s3', bucket='bucket', key='dir/a b.pdf', **fields)
+
+
+@pytest.mark.parametrize('direction', [SOURCE, DESTINATION])
+@pytest.mark.parametrize(
+    'locator', [_locator(connector='store'), S3PresignedLocator(type='s3presigned', url='https://s3.test/a?X=1')]
+)
+def test_objects_are_disabled_by_default(resolver: Resolver, locator, direction: Direction):
+    with pytest.raises(LocationForbidden, match='location objects are disabled'):
+        resolver.resolve(locator, {}, direction)
+
+
+def test_connector_object_shares_the_connector_filesystem(objects: Resolver):
+    location = objects.resolve(_locator(connector='store'), {}, DESTINATION)
+    uri = objects.resolve('s3://store/bucket/other', {}, SOURCE)
+
+    assert isinstance(location, S3Location)
+    assert location.display == 's3://store/bucket/dir/a b.pdf'
+    assert location._path == 'bucket/dir/a b.pdf'
+    assert location._filesystem is uri._filesystem
+    assert not location._owned
+
+
+def test_connector_object_works_without_connector_uris(make_resolver):
+    resolver = make_resolver(objects=True, connector_uris=False)
+
+    assert resolver.resolve(_locator(connector='store'), {}, SOURCE).readable
+
+
+def test_connector_object_rejects_unknown_connector(objects: Resolver):
+    with pytest.raises(UnknownConnector):
+        objects.resolve(_locator(connector='other'), {}, SOURCE)
+
+
+def test_inline_object_owns_an_uncached_filesystem(objects: Resolver):
+    fields = {'endpoint': 'http://minio:9000/', 'access_key_id': 'id', 'secret_access_key': 'secret'}
+    first = objects.resolve(_locator(**fields), {}, SOURCE)
+    second = objects.resolve(_locator(**fields), {}, SOURCE)
+
+    assert first.display == 'http://minio:9000/bucket/dir/a b.pdf'
+    assert first._owned
+    assert first._filesystem is not second._filesystem
+    assert (first._filesystem.key, first._filesystem.anon) == ('id', False)
+
+
+def test_inline_object_without_keys_is_anonymous(objects: Resolver):
+    location = objects.resolve(_locator(region='eu-west-1'), {}, DESTINATION)
+
+    assert location.display == 'https://s3.eu-west-1.amazonaws.com/bucket/dir/a b.pdf'
+    assert location._filesystem.anon
+
+
+def test_inline_object_display_defaults_to_aws(objects: Resolver):
+    assert objects.resolve(_locator(), {}, SOURCE).display == 'https://s3.amazonaws.com/bucket/dir/a b.pdf'

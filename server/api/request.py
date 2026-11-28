@@ -82,7 +82,7 @@ async def parse_body[M: SourceRequest](
         parsed = model.model_validate(data, by_alias=True, by_name=False)
     except ValidationError as e:
         raise RequestValidationError(e.errors()) from e
-    if body.content_type == JSON and parsed.source.startswith(f'{PART_SCHEME}://'):
+    if body.content_type == JSON and isinstance(parsed.source, str) and parsed.source.startswith(f'{PART_SCHEME}://'):
         raise UnsupportedUri('file:// sources require multipart/form-data')
     return parsed, body.files
 

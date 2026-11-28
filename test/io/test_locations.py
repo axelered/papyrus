@@ -4,10 +4,12 @@ import httpx
 import pytest
 from fsspec import AbstractFileSystem
 
-from server.errors import DestinationFailed, SourceNotFound, SourceTooLarge
-from server.io.locations import HttpLocation, PartLocation, S3Location
+from server.errors import DestinationFailed, SourceFetchFailed, SourceNotFound, SourceTooLarge
+from server.io.locations import HttpLocation, PartLocation, S3Location, s3_filesystem
 from server.io.workspace import Workspace
+from server.types.storage import S3Connection
 from test.fixtures.http import FetcherFactory
+from test.fixtures.storage import REGION
 
 pytestmark = pytest.mark.anyio
 
@@ -83,3 +85,47 @@ async def test_s3_put_to_missing_bucket_fails(s3_fs: AbstractFileSystem, tmp_pat
 async def test_s3_put_failure_is_wrapped(s3_fs: AbstractFileSystem, tmp_path: Path):
     with pytest.raises(DestinationFailed):
         await _s3(s3_fs, 'out/doc.md').put(tmp_path / 'absent.md', 'text/markdown')
+
+
+def _inline(s3_endpoint: str, path: str, **keys: str) -> S3Location:
+    filesystem = s3_filesystem(S3Connection(endpoint=s3_endpoint, region=REGION, **keys), inline=True)
+    return S3Location(f'{s3_endpoint}/{path}', filesystem, path, max_file_size=10, owned=True)
+
+
+async def test_inline_anonymous_get(s3_fs: AbstractFileSystem, s3_endpoint: str, workspace: Workspace):
+    s3_fs.pipe_file('bucket/public.txt', b'public', ACL='public-read')
+    location = _inline(s3_endpoint, 'bucket/public.txt')
+
+    try:
+        materialized = await location.get(workspace)
+    finally:
+        await location.aclose()
+
+    assert materialized.path.read_bytes() == b'public'
+
+
+async def test_inline_anonymous_cannot_read_private_objects(
+    s3_fs: AbstractFileSystem, s3_endpoint: str, workspace: Workspace
+):
+    s3_fs.pipe('bucket/private.txt', b'private')
+    location = _inline(s3_endpoint, 'bucket/private.txt')
+
+    with pytest.raises(SourceFetchFailed):
+        await location.get(workspace)
+    await location.aclose()
+
+
+async def test_inline_put_and_close(s3_fs: AbstractFileSystem, s3_endpoint: str, tmp_path: Path):
+    local = tmp_path / 'out.md'
+    local.write_text('# hi')
+    location = _inline(s3_endpoint, 'out/doc.md', access_key_id='test', secret_access_key='test')
+
+    delivered = await location.put(local, 'text/markdown')
+    await location.aclose()
+
+    assert delivered.uri == f'{s3_endpoint}/out/doc.md'
+    assert s3_fs.cat('out/doc.md') == b'# hi'
+
+
+async def test_close_of_an_unused_inline_location_is_a_noop(s3_endpoint: str):
+    await _inline(s3_endpoint, 'out/doc.md').aclose()

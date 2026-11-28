@@ -290,8 +290,10 @@ class Location(Protocol):
 
 - Mapping: `endpoint` -> `endpoint_url`, `region` -> `client_kwargs.region_name`, keys -> `key`, `secret`, `token`;
   no keys -> ambient (connector) or `anon=True` (inline).
-- Connector filesystems are created lazily and cached per connector. Inline ones use `skip_instance_cache=True`
-  (the fsspec instance cache would keep them and reuse one caller's client for another) and close with the op.
+- Connector filesystems are created lazily and cached per connector; a connector object shares its connector's.
+  Inline ones use `skip_instance_cache=True` (the fsspec instance cache would keep them and reuse one caller's client
+  for another) and close with the op: s3fs closes sync clients only on garbage collection, so `aclose` exits the
+  client its finalizer would.
 - `get`: `info` (exists, is a file, size) then `get_file`, size checked again on disk. `put`: `put_file`, a single
   `put_object` under 100 MiB, multipart above (s3fs, 50 MiB parts).
 - fsspec calls use the sync API in `asyncio.to_thread`. todo: switch to the native async API of s3fs if thread usage
@@ -492,7 +494,8 @@ server/
   auth.py              bearer dependency
   errors.py            application error catalog (ProblemError subclasses)
   types/               wire contract: request, result and option models, public enums
-    common.py          ApiModel, OpRequest, OpResponse, FileInfo, Source, Result, Encoding, OutputMode,
+    base.py            ApiModel (shared by common.py and storage.py)
+    common.py          OpRequest, OpResponse, FileInfo, Source, Result, Encoding, OutputMode,
                        FormatGroup, FormatLabel, ImageFormat, health responses
     markdown.py        markdown request, options, result, ReadMode, Chunk, Tokenizer, ChunkKind, CodeLanguage
     convert.py         ConvertFormat

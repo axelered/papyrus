@@ -1,8 +1,10 @@
 from enum import StrEnum
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
-from pydantic.alias_generators import to_camel
+from pydantic import ConfigDict, Field
+
+from server.types.base import ApiModel
+from server.types.storage import Locator
 
 
 class OutputMode(StrEnum):
@@ -82,17 +84,6 @@ class FormatLabel(StrEnum):
     UNKNOWN = 'unknown'
 
 
-class ApiModel(BaseModel):
-    """Wire model: camelCase JSON keys, Python names in code
-
-    Python names stay valid for constructors; the API boundary validates with `by_name=False` (adr/api.md).
-    """
-
-    model_config = ConfigDict(
-        alias_generator=to_camel, validate_by_alias=True, validate_by_name=True, serialize_by_alias=True
-    )
-
-
 OUTPUT = (
     '`json` returns the envelope with the artifact inline, `file` returns the artifact as the response body; '
     'with a destination the response is always the light JSON envelope'
@@ -100,6 +91,12 @@ OUTPUT = (
 OPTIONS = 'Operation options, omitted fields take their defaults'
 RESOLVED = 'The request options with defaults applied'
 FORMAT = 'Output image format'
+SOURCE = (
+    '`file://<part>`, an http(s) URL, `s3://<connector>/<bucket>/<key>`, or an `s3` or `s3presigned` location object'
+)
+DESTINATION = (
+    'Where to write the result: `s3://<connector>/<bucket>/<key>`, or an `s3` or `s3presigned` location object'
+)
 
 
 class SourceRequest(ApiModel):
@@ -109,13 +106,13 @@ class SourceRequest(ApiModel):
     # the source is a page the browser navigates, never materialized: only http(s) URLs resolve
     navigated: ClassVar[bool] = False
 
-    source: str = Field(description='file://<part>, http(s):// URL or <protocol>://<connector>/<path>')
+    source: Locator = Field(description=SOURCE)
 
 
 class OpRequest(SourceRequest):
     """Common request contract; operations subclass it, override `output` defaults and add typed `options`"""
 
-    destination: str | None = Field(default=None, description='Connector URI to write the result to')
+    destination: Locator | None = Field(default=None, description=DESTINATION)
     output: OutputMode = Field(default=OutputMode.JSON, description=OUTPUT)
 
 

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from fsspec import AbstractFileSystem
+from fsspec.asyn import sync
 from s3fs import S3FileSystem
 
 from server.errors import DestinationFailed, SourceFetchFailed, SourceNotFound, SourceTooLarge
@@ -79,8 +80,12 @@ class HttpLocation(Location):
         return Materialized(fetched.path, self.display, fetched)
 
 
-def s3_filesystem(connection: S3Connection) -> AbstractFileSystem:
-    """s3fs over a connection; without keys botocore uses the ambient credentials (IAM role, env)"""
+def s3_filesystem(connection: S3Connection, *, inline: bool = False) -> AbstractFileSystem:
+    """s3fs over a connection; without keys a connector uses the ambient credentials (IAM role, env), an inline
+    connection is anonymous, so a request never borrows the container's identity
+
+    Inline filesystems skip the fsspec instance cache, which would share one caller's client with another.
+    """
     options: dict[str, Any] = {}
     if connection.endpoint:
         options['endpoint_url'] = connection.endpoint
@@ -89,7 +94,26 @@ def s3_filesystem(connection: S3Connection) -> AbstractFileSystem:
     if connection.has_keys:
         options.update(key=connection.access_key_id, secret=connection.secret_access_key)
         options['token'] = connection.session_token
+    elif inline:
+        options['anon'] = True
+    if inline:
+        options['skip_instance_cache'] = True
     return S3FileSystem(**options)
+
+
+def s3_display(connection: S3Connection, bucket: str, key: str) -> str:
+    """Path-style URL of an inline object, never carrying credentials"""
+    if connection.endpoint:
+        return f'{connection.endpoint.rstrip("/")}/{bucket}/{key}'
+    host = f's3.{connection.region}.amazonaws.com' if connection.region else 's3.amazonaws.com'
+    return f'https://{host}/{bucket}/{key}'
+
+
+def _close_filesystem(filesystem: AbstractFileSystem) -> None:
+    # s3fs only closes sync clients on garbage collection; `_s3creator` is what its own finalizer closes
+    creator = getattr(filesystem, '_s3creator', None)
+    if creator is not None:
+        sync(filesystem.loop, creator.__aexit__, None, None, None)
 
 
 class S3Location(Location):
@@ -98,11 +122,21 @@ class S3Location(Location):
     readable = True
     writable = True
 
-    def __init__(self, display: str, filesystem: AbstractFileSystem, path: str, max_file_size: int):
+    def __init__(
+        self, display: str, filesystem: AbstractFileSystem, path: str, max_file_size: int, *, owned: bool = False
+    ):
         super().__init__(display)
         self._filesystem = filesystem
         self._path = path
         self._max_file_size = max_file_size
+        self._owned = owned  # an inline filesystem, closed with the op; connector ones are shared and cached
+
+    async def aclose(self) -> None:
+        if self._owned:
+            try:
+                await asyncio.to_thread(_close_filesystem, self._filesystem)
+            except Exception as e:
+                logger.warning('closing the s3 client of %s failed', self.display, exc_info=e)
 
     async def get(self, workspace: Workspace) -> Materialized:
         local = workspace.new_file(self._path.rsplit('/', 1)[-1])

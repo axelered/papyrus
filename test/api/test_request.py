@@ -10,7 +10,7 @@ from fsspec import AbstractFileSystem
 
 from server.api.output import respond, result_of
 from server.api.request import op_context, openapi_body
-from server.config import Config, LimitsConfig
+from server.config import Config, LimitsConfig, LocationsConfig
 from server.types.common import Encoding, FormatLabel, OpRequest, OpResponse, OptionsModel, OutputMode, Source
 from server.utils.body import MAX_JSON_BODY
 
@@ -28,6 +28,19 @@ class EchoRequest(OpRequest):
 
 class EchoResponse(OpResponse):
     options: EchoOptions
+
+
+@pytest.fixture
+def locations() -> LocationsConfig:
+    return LocationsConfig()
+
+
+@pytest.fixture
+def config(config: Config, locations: LocationsConfig) -> Config:
+    return config.model_copy(update={'locations': locations})
+
+
+OBJECTS = pytest.mark.parametrize('locations', [LocationsConfig(objects=True)])
 
 
 @pytest.fixture
@@ -140,6 +153,62 @@ def test_destination_writes_result_and_returns_light_envelope(echo: TestClient, 
         },
     }
     assert s3_fs.cat('out/r.txt') == b'stored'
+
+
+@OBJECTS
+def test_location_objects_as_source_and_destination(echo: TestClient, s3_fs: AbstractFileSystem, s3_endpoint: str):
+    s3_fs.pipe('bucket/in.txt', b'object')
+    inline = {'type': 's3', 'endpoint': s3_endpoint, 'bucket': 'out', 'key': 'r.txt'}
+    inline |= {'accessKeyId': 'test', 'secretAccessKey': 'test', 'region': 'eu-central-1'}
+
+    response = echo.post(
+        '/echo',
+        json={
+            'source': {'type': 's3', 'connector': 'store', 'bucket': 'bucket', 'key': 'in.txt'},
+            'destination': inline,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['source']['uri'] == 's3://store/bucket/in.txt'
+    assert body['result']['uri'] == f'{s3_endpoint}/out/r.txt'
+    assert 'test' not in response.text.replace(s3_endpoint, '')
+    assert s3_fs.cat('out/r.txt') == b'object'
+
+
+@pytest.mark.parametrize(
+    'source',
+    [
+        {'type': 's3', 'connector': 'store', 'bucket': 'bucket', 'key': 'in.txt'},
+        {'type': 's3presigned', 'url': 'https://s3.test/bucket/in.txt?X-Amz-Signature=x'},
+    ],
+)
+def test_location_objects_are_forbidden_by_default(echo: TestClient, calls: list[str], source: dict):
+    response = echo.post('/echo', json={'source': source})
+
+    assert (response.status_code, response.json()['code']) == (403, 'location_forbidden')
+    assert calls == []
+
+
+@OBJECTS
+@pytest.mark.parametrize(
+    ('source', 'loc'),
+    [
+        ({'type': 's3', 'connector': 'store', 'region': 'x', 'bucket': 'b', 'key': 'k'}, ['source', 's3']),
+        ({'type': 's3', 'bucket': 'b', 'key': 'k', 'accessKeyId': 'id'}, ['source', 's3']),
+        ({'type': 's3', 'bucket': 'b/c', 'key': 'k'}, ['source', 's3', 'bucket']),
+        ({'type': 's3', 'bucket': 'b', 'key': 'k', 'access_key_id': 'id'}, ['source', 's3', 'access_key_id']),
+        ({'type': 'gcs', 'bucket': 'b', 'key': 'k'}, ['source']),
+        (5, ['source']),
+    ],
+)
+def test_invalid_location_objects(echo: TestClient, source: object, loc: list[str]):
+    response = echo.post('/echo', json={'source': source})
+
+    assert (response.status_code, response.json()['code']) == (422, 'validation_error')
+    assert loc in [error['loc'] for error in response.json()['errors']]
+    assert 'id' not in json.dumps([error['msg'] for error in response.json()['errors']])
 
 
 @pytest.mark.parametrize(

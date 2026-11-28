@@ -168,9 +168,10 @@ The problem+json shape of `adr/architecture.md` is unchanged except for camelCas
   for data sections, `ImageFormat` MIMEs) as `format: binary` or string, with the `Content-Disposition` header.
 - Multipart: `metadata` is a `$ref` to the request model with `encoding: {metadata: {contentType: application/json}}`,
   plus the binary `file` part.
-- `source` and `destination` are `oneOf` a string and the named `S3Locator` and `S3PresignedLocator` components, the
-  objects with `discriminator: type`. The SDKs mirror the union (pydantic union, zod discriminated union); adding a
-  locator type is additive.
+- `source` and `destination` are `oneOf` a string and the named `S3Locator` and `S3PresignedLocator` components,
+  each object with a constant `type` (an OpenAPI `discriminator` cannot cover a union with a string). The server
+  validates with a callable discriminator (string, else `type`), so errors name one branch (`source.s3.bucket`). The
+  SDKs mirror the union (pydantic union, zod discriminated union); adding a locator type is additive.
 - `Result.content` documents `contentEncoding: base64` for binary results via the field description and `Encoding`.
 - `openapi.json` is never committed; `scripts/openapi.py` builds the app and prints the spec (or writes it to a path)
   for the docs bundle.
