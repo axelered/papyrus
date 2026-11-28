@@ -70,6 +70,35 @@ export type FormatGroup = z.infer<typeof formatGroup>
 export type ChunkKind = z.infer<typeof chunkKind>
 export type CodeLanguage = z.infer<typeof codeLanguage>
 
+// - - - Locations
+
+/**
+ * An S3 object through a configured `connector`, or an inline connection (anonymous without keys). `connector`
+ * excludes every connection field. For internal services only, the server enables objects with `locations.objects`
+ */
+export const s3Locator = z.object({
+  type: z.literal('s3'),
+  connector: z.optional(z.string()),
+  bucket: z.string(),
+  key: z.string(),
+  endpoint: z.optional(z.string()),
+  region: z.optional(z.string()),
+  accessKeyId: z.optional(z.string()),
+  secretAccessKey: z.optional(z.string()),
+  sessionToken: z.optional(z.string()),
+})
+
+/** A presigned S3 URL, signed for GET as a source or PUT as a destination */
+export const s3PresignedLocator = z.object({
+  type: z.literal('s3presigned'),
+  url: z.string(),
+})
+
+export type S3Locator = z.infer<typeof s3Locator>
+export type S3PresignedLocator = z.infer<typeof s3PresignedLocator>
+/** A source or destination given as an object rather than a URI string */
+export type Locator = S3Locator | S3PresignedLocator
+
 // - - - Files
 
 // absent facts are undefined, the server never sends null
@@ -303,6 +332,7 @@ export const PROBLEM_CODES = [
   'http_error',
   'image_too_large',
   'internal_error',
+  'location_forbidden',
   'method_not_allowed',
   'not_found',
   'not_ready',

@@ -3,6 +3,7 @@ import {
   type ChunkingOptions,
   type InspectResponse,
   inspectResponse,
+  type Locator,
   type MarkdownOptions,
   type MarkdownResponse,
   markdownResponse,
@@ -35,8 +36,8 @@ export interface UploadParams {
 }
 
 export interface DestinationParams {
-  /** Connector URI the server writes the result to; the response then has no content */
-  destination?: string | undefined
+  /** Where the server writes the result, a connector URI or a location object; the response then has no content */
+  destination?: string | Locator | undefined
 }
 
 export type MarkdownParams = Omit<Partial<MarkdownOptions>, 'chunking'> & {
@@ -53,7 +54,8 @@ export type InspectParams = UploadParams & RequestParams
  * Client of the Papyrus API
  *
  * Every operation takes one document: a string or `URL` is always a URI, a `Blob`, `File`, `ArrayBuffer` or
- * `Uint8Array` is uploaded. Local paths are never read. Options left out take the server defaults.
+ * `Uint8Array` is uploaded, an `S3Locator` or `S3PresignedLocator` is sent as is. Local paths are never read. Options
+ * left out take the server defaults.
  */
 export class Papyrus {
   // private at run time too, the key must not show up in logs

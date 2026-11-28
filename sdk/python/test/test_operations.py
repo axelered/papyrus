@@ -18,6 +18,7 @@ from papyrus_sdk import (
     ImageMode,
     Papyrus,
     ReadMode,
+    S3Locator,
     TextBlock,
     Tokenizer,
 )
@@ -178,13 +179,16 @@ def test_problems_become_api_errors(sdk: Papyrus):
     with pytest.raises(APIError) as out_of_range:
         sdk.render(pdf(PAGE), page=9)
     with pytest.raises(APIError) as unknown:
-        sdk.markdown(source='s3://nope/a.pdf')
+        sdk.markdown(source='s3://nope/bucket/a.pdf')
+    with pytest.raises(APIError) as forbidden:
+        sdk.markdown(S3Locator(type='s3', connector='nope', bucket='bucket', key='a.pdf'))
 
     assert (unsupported.value.status, unsupported.value.code) == (415, 'unsupported_format')
     assert unsupported.value.detail and unsupported.value.request_id
     assert (invalid.value.code, invalid.value.errors[0].loc) == ('validation_error', ['options', 'page'])
     assert (out_of_range.value.status, out_of_range.value.code) == (422, 'page_out_of_range')
     assert unknown.value.code == 'unknown_connector'
+    assert (forbidden.value.status, forbidden.value.code) == (403, 'location_forbidden')
 
 
 @pytest.mark.parametrize('operation', ['markdown', 'screenshot'])

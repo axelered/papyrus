@@ -122,6 +122,37 @@ class Fetch(ApiModel):
     """HTTP status of the document"""
 
 
+class S3Locator(ApiModel):
+    """An S3 object through a configured `connector`, or an inline connection (anonymous without keys)
+
+    Location objects are for internal services, never built from end-user input; the server enables them with
+    `locations.objects`.
+    """
+
+    type: Literal['s3']
+    connector: str | None = None
+    """Connector configured on the server; excludes every connection field"""
+    bucket: str
+    key: str
+    endpoint: str | None = None
+    """Endpoint URL, AWS S3 when omitted"""
+    region: str | None = None
+    access_key_id: str | None = None
+    secret_access_key: str | None = Field(default=None, repr=False)
+    session_token: str | None = Field(default=None, repr=False)
+    """Session token of STS credentials"""
+
+
+class S3PresignedLocator(ApiModel):
+    """A presigned S3 URL, signed for GET as a source or PUT as a destination"""
+
+    type: Literal['s3presigned']
+    url: str = Field(repr=False)
+
+
+Locator = S3Locator | S3PresignedLocator
+
+
 class FileInfo(ApiModel):
     """File facts shared by `source` and `result`; unknown facts are None"""
 

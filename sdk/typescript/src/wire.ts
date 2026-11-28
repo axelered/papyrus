@@ -1,10 +1,10 @@
 import type * as z from 'zod/mini'
 import { APIError, ConnectionFailed, InvalidResponse, type PapyrusError, TimedOut } from './errors.ts'
-import { problem, statusResponse, type Traced } from './models.ts'
+import { type Locator, problem, statusResponse, type Traced } from './models.ts'
 import { VERSION } from './version.ts'
 
 /** A document: a URI (`string` or `URL`, sent as is) or the content of a file to upload */
-export type Input = string | URL | Blob | ArrayBuffer | Uint8Array
+export type Input = string | URL | Blob | ArrayBuffer | Uint8Array | Locator
 
 export type FetchFunction = (url: string, init: RequestInit) => Promise<Response>
 
@@ -105,7 +105,7 @@ export const READY = { method: 'GET', path: '/ready', schema: statusResponse } a
 
 export interface OperationOptions {
   filename?: string | undefined
-  destination?: string | undefined
+  destination?: string | Locator | undefined
   timeout?: number | undefined
   signal?: AbortSignal | undefined
 }
@@ -124,7 +124,7 @@ export function operationCall<T>(
     destination,
   }
   const target = resolveInput(input, filename)
-  if (typeof target === 'string') {
+  if (!isUpload(target)) {
     return { method: 'POST', path, schema, body: JSON.stringify({ source: target, ...body }) }
   }
   const form = new FormData()
@@ -138,14 +138,27 @@ interface Upload {
   readonly filename: string
 }
 
-function resolveInput(input: unknown, filename: string | undefined): string | Upload {
-  if (typeof input === 'string' || input instanceof URL) {
-    if (filename !== undefined) throw new TypeError('filename applies to uploads only')
-    return uriOf(input)
-  }
+function resolveInput(input: unknown, filename: string | undefined): string | Locator | Upload {
   if (input instanceof Blob) return { content: input, filename: filename || nameOf(input) }
   if (isBytes(input)) return { content: new Blob([input]), filename: filename || 'file' }
-  throw new TypeError(`cannot send ${describe(input)}, expected a URI, Blob, File, ArrayBuffer or Uint8Array`)
+  const located = typeof input === 'string' || input instanceof URL || isLocator(input)
+  if (!located) {
+    throw new TypeError(
+      `cannot send ${describe(input)}, expected a URI, Blob, File, ArrayBuffer, Uint8Array or location object`,
+    )
+  }
+  if (filename !== undefined) throw new TypeError('filename applies to uploads only')
+  return isLocator(input) ? input : uriOf(input)
+}
+
+/** After the Blob check: a Blob also has a `type`, its MIME */
+function isLocator(value: unknown): value is Locator {
+  if (typeof value !== 'object' || value === null || !('type' in value)) return false
+  return value.type === 's3' || value.type === 's3presigned'
+}
+
+function isUpload(target: string | Locator | Upload): target is Upload {
+  return typeof target === 'object' && 'content' in target
 }
 
 export function uriOf(input: unknown): string {

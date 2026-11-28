@@ -165,6 +165,15 @@ const stored = await client.markdown('s3://prod/docs/report.pdf', { destination:
 console.log(stored.result.uri)
 ```
 
+Internal services can pass a location object as the input or the destination, once the server enables them with `locations.objects` (see [remote storage](./storage)): an `S3Locator` for an object through a connector or inline credentials, an `S3PresignedLocator` for a presigned URL. Never build them from end-user input, and keep them on the server: inline credentials and signed URLs are secrets.
+
+```ts
+import type { S3Locator } from '@axelered/papyrus'
+
+const report: S3Locator = { type: 's3', connector: 'prod', bucket: 'docs', key: 'report.pdf' }
+await client.markdown(report, { destination: { type: 's3presigned', url: presignedPutUrl } })
+```
+
 ## Call Papyrus from a browser
 
 Add the origin of the page to `cors.allow_origins` in the [server configuration](./configuration).

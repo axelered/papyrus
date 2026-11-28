@@ -109,6 +109,7 @@ const client = new Papyrus({
 | `string`, `URL` | Always a URI, sent as is. Without `://` a `TypeError` explains how to upload a file |
 | `Blob`, `File`, `Bun.file()` | Upload |
 | `ArrayBuffer`, `Uint8Array` (`Buffer` included) | Upload |
+| `S3Locator`, `S3PresignedLocator` (`{type: 's3' \| 's3presigned', …}`) | A location object, sent as is; `destination` takes them too |
 | Anything else, `ReadableStream` included | `TypeError`: a stream has no known length and a retry could not read it again |
 
 - A string is never a local path: the untrusted input risk of the Python SDK does not exist here, and `source=` and `file=` are not needed.

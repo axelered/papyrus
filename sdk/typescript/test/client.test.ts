@@ -13,6 +13,8 @@ import {
   Papyrus,
   PapyrusError,
   type PapyrusOptions,
+  type S3Locator,
+  type S3PresignedLocator,
   TimedOut,
   VERSION,
 } from '../src/index.ts'
@@ -125,6 +127,34 @@ describe('input', () => {
       server.sent.map(({ text }) => JSON.parse(text).source),
       ['https://axelered.com/a?b=c', 's3://prod/à b.pdf'],
     )
+  })
+
+  test('location objects are sent as they are', async () => {
+    const server = new FakeServer(problem(403, 'location_forbidden'))
+    const source: S3Locator = { type: 's3', connector: 'prod', bucket: 'docs', key: 'in.pdf' }
+    const destination: S3PresignedLocator = { type: 's3presigned', url: 'https://s3.test/md/out.md?X-Amz-Signature=x' }
+
+    const error = await apiError(server.client().markdown(source, { destination }))
+
+    assert.equal(error.code, 'location_forbidden')
+    assert.deepEqual(JSON.parse(server.sent[0]?.text ?? ''), {
+      source,
+      options: {},
+      output: 'json',
+      destination,
+    })
+  })
+
+  test('location objects take no filename', async () => {
+    const source: S3Locator = { type: 's3', bucket: 'docs', key: 'in.pdf' }
+
+    await assert.rejects(new FakeServer(ok()).client().inspect(source, { filename: 'a.pdf' }), TypeError)
+  })
+
+  test('other objects are rejected', async () => {
+    const other = { type: 'gcs', bucket: 'docs' } as unknown as Input
+
+    await assert.rejects(new FakeServer(ok()).client().inspect(other), /location object/)
   })
 
   const bytes = new TextEncoder().encode('content')

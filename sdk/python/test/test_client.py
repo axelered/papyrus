@@ -16,6 +16,8 @@ from papyrus_sdk import (
     InvalidResponse,
     Papyrus,
     ReadMode,
+    S3Locator,
+    S3PresignedLocator,
     TimedOut,
     WaitUntil,
     __version__,
@@ -147,6 +149,59 @@ def test_destination_upload(form: str):
     assert (response.source.uri, response.result.uri) == (uri, destination)
     with pytest.raises(ValueError, match=destination):
         _ = response.result.text
+
+
+def test_location_objects_are_sent_without_unset_fields():
+    source = S3Locator(type='s3', connector='prod', bucket='docs', key='in.pdf')
+    destination = S3PresignedLocator(type='s3presigned', url='https://s3.test/md/out.md?X-Amz-Signature=secret')
+    body = {
+        'source': {'uri': 's3://prod/docs/in.pdf'},
+        'options': {},
+        'result': {'uri': 'https://s3.test/md/out.md', **_result('out.md', 'text/markdown', group='markup')},
+    }
+    server = Server(httpx.Response(200, json=body))
+
+    _papyrus(server).markdown(source=source, destination=destination)
+
+    sent = json.loads(server.requests[0].content)
+    assert sent['source'] == {'type': 's3', 'connector': 'prod', 'bucket': 'docs', 'key': 'in.pdf'}
+    assert sent['destination'] == {'type': 's3presigned', 'url': destination.url}
+
+
+def test_inline_connection_is_sent_in_camel_case():
+    source = S3Locator(type='s3', bucket='docs', key='in.pdf', access_key_id='id', secret_access_key='secret')
+    server = Server(problem(403, 'location_forbidden'))
+
+    with pytest.raises(APIError) as raised:
+        _papyrus(server).inspect(source=source)
+
+    sent = json.loads(server.requests[0].content)['source']
+    assert sent == {'type': 's3', 'bucket': 'docs', 'key': 'in.pdf', 'accessKeyId': 'id', 'secretAccessKey': 'secret'}
+    assert raised.value.code == 'location_forbidden'
+
+
+def test_secrets_stay_out_of_repr():
+    inline = S3Locator(
+        type='s3', bucket='b', key='k', access_key_id='id', secret_access_key='secret', session_token='t'
+    )
+    presigned = S3PresignedLocator(type='s3presigned', url='https://s3.test/a?X-Amz-Signature=secret')
+
+    assert 'secret' not in repr(inline) + repr(presigned)
+
+
+def test_positional_location_object_is_the_source():
+    server = Server(problem(403, 'location_forbidden'))
+    source = S3Locator(type='s3', connector='prod', bucket='b', key='k')
+
+    with pytest.raises(APIError):
+        _papyrus(server).inspect(source)
+
+    assert json.loads(server.requests[0].content)['source'] == {
+        'type': 's3',
+        'connector': 'prod',
+        'bucket': 'b',
+        'key': 'k',
+    }
 
 
 def test_ready_is_false_at_capacity(sleeps: list[float]):

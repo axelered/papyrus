@@ -154,7 +154,13 @@ describe('errors', () => {
       422,
       'validation_error',
     ],
-    ['an unknown connector', () => client.markdown('s3://nope/a.pdf'), 422, 'unknown_connector'],
+    ['an unknown connector', () => client.markdown('s3://nope/bucket/a.pdf'), 422, 'unknown_connector'],
+    [
+      'a location object on a server without objects',
+      () => client.markdown({ type: 's3', connector: 'nope', bucket: 'bucket', key: 'a.pdf' }),
+      403,
+      'location_forbidden',
+    ],
     ['an unsupported format', () => client.markdown(new Uint8Array([0, 1, 2, 3, 255])), 415, 'unsupported_format'],
     [
       'a page range without pages',

@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from pydantic.alias_generators import to_camel
 
 from papyrus_sdk.errors import APIError, ConnectionFailed, InvalidResponse, PapyrusError, TimedOut
-from papyrus_sdk.models import ApiModel, OpModel, Problem, StatusResponse
+from papyrus_sdk.models import ApiModel, Locator, OpModel, Problem, S3Locator, S3PresignedLocator, StatusResponse
 from papyrus_sdk.version import __version__
 
 M = TypeVar('M', bound=ApiModel)
@@ -92,17 +92,22 @@ class Upload:
 
 
 def resolve_input(
-    document: File | None, source: str | None, file: File | None, filename: str | None, *, disk: bool
-) -> str | Upload:
-    """The source URI or the upload described by the three input forms; without `disk` only bytes are uploaded"""
+    document: File | Locator | None,
+    source: str | Locator | None,
+    file: File | None,
+    filename: str | None,
+    *,
+    disk: bool,
+) -> str | Locator | Upload:
+    """The source locator or the upload described by the three input forms; without `disk` only bytes are uploaded"""
     if sum(value is not None for value in (document, source, file)) != 1:
         raise TypeError('pass exactly one of: a positional document, source= or file=')
-    if isinstance(document, str) and '://' in document:
+    if isinstance(document, (S3Locator, S3PresignedLocator)) or (isinstance(document, str) and '://' in document):
         source = document
     if source is None:
         return _upload(document if file is None else file, filename, disk)
-    if not isinstance(source, str):
-        raise TypeError('source is a URI string, use file= for uploads')
+    if not isinstance(source, (str, S3Locator, S3PresignedLocator)):
+        raise TypeError('source is a URI string or a location object, use file= for uploads')
     if filename is not None:
         raise TypeError('filename applies to uploads only')
     return source
@@ -173,7 +178,11 @@ READY = Call('GET', '/ready', StatusResponse)
 
 
 def op_call(
-    path: str, model: type[M], target: str | Upload, options: dict[str, Any], destination: str | None = None
+    path: str,
+    model: type[M],
+    target: str | Locator | Upload,
+    options: dict[str, Any],
+    destination: str | Locator | None = None,
 ) -> Call[M]:
     """Only options that are set are sent, defaults belong to the server"""
     body: dict[str, Any] = {
@@ -182,10 +191,10 @@ def op_call(
     if path != '/v1/inspect':
         body['output'] = 'json'
     if destination is not None:
-        body['destination'] = destination
+        body['destination'] = _wire(destination)
     if isinstance(target, Upload):
         return Call('POST', path, model, body, target)
-    return Call('POST', path, model, {'source': target, **body})
+    return Call('POST', path, model, {'source': _wire(target), **body})
 
 
 def _wire(value: Any) -> Any:

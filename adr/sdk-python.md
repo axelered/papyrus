@@ -108,14 +108,15 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 
 | Form | `Papyrus` | `AsyncPapyrus` |
 |---|---|---|
-| positional | `str` with `://` is a URI, any other `str` a local path; `Path`, `bytes`, binary file are uploads | URI `str` or `bytes` |
-| `source=` | URI `str`, sent as is, never reads the disk | same |
+| positional | `str` with `://` is a URI, any other `str` a local path; `Path`, `bytes`, binary file are uploads; a location object is the source | URI `str`, location object or `bytes` |
+| `source=` | URI `str` or location object, sent as is, never reads the disk | same |
 | `file=` | path `str`, `Path`, `bytes`, binary file | `bytes` |
 
 - `AsyncPapyrus` uploads only `bytes`: paths (positional strings without `://` included) and file objects raise `NotImplementedError` before any I/O, with the alternative in the message. It never touches the disk.
 - `filename=` names an upload: default the name of the path or file, else `file`. The extension refines detection (`.csv`, `.rss`). `TypeError` without an upload.
 - `screenshot` takes a URL only.
 - Schemes and connectors are not validated on the client.
+- Location objects (`S3Locator`, `S3PresignedLocator`, union `Locator`) mirror the server models with a required `type`; `destination` takes them too. Only set fields are sent. `repr` hides `secret_access_key`, `session_token` and the presigned `url`.
 - Risk: with the positional form an untrusted string can make `Papyrus` upload a local file. README and docstrings point to `source=` for input coming from users or LLMs.
 
 ### Output

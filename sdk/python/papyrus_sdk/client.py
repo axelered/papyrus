@@ -14,6 +14,7 @@ from papyrus_sdk.models import (
     ImageFormat,
     ImageMode,
     InspectResponse,
+    Locator,
     MarkdownResponse,
     ReadMode,
     RenderResponse,
@@ -37,8 +38,10 @@ class Papyrus:
     """Synchronous client
 
     Every operation takes one document, in one of three forms:
-    - positional: a URI when the string contains `://`, otherwise a local path; bytes and binary files are uploaded
-    - `source=`: a URI, sent as is. Use it for strings coming from users or LLMs: it never reads the local disk
+    - positional: a URI when the string contains `://`, otherwise a local path; bytes and binary files are uploaded;
+      a location object is sent as the source
+    - `source=`: a URI, sent as is. Use it for strings coming from users or LLMs: it never reads the local disk.
+      Internal services may also pass an `S3Locator` or `S3PresignedLocator`, when the server enables them
     - `file=`: an upload, as a path, bytes or binary file (always sent from its beginning)
 
     Options left to None take the server defaults.
@@ -76,10 +79,10 @@ class Papyrus:
 
     def markdown(
         self,
-        document: wire.File | None = None,
+        document: wire.File | Locator | None = None,
         /,
         *,
-        source: str | None = None,
+        source: str | Locator | None = None,
         file: wire.File | None = None,
         filename: str | None = None,
         read_mode: ReadModeName | None = None,
@@ -87,7 +90,7 @@ class Papyrus:
         chunking: ChunkingOptions | None = None,
         blocks: bool | None = None,
         images: ImageModeName | None = None,
-        destination: str | None = None,
+        destination: str | Locator | None = None,
         timeout: Timeout | None = None,
     ) -> MarkdownResponse:
         """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`
@@ -108,10 +111,10 @@ class Papyrus:
 
     def render(
         self,
-        document: wire.File | None = None,
+        document: wire.File | Locator | None = None,
         /,
         *,
-        source: str | None = None,
+        source: str | Locator | None = None,
         file: wire.File | None = None,
         filename: str | None = None,
         page: int | None = None,
@@ -119,7 +122,7 @@ class Papyrus:
         height: int | None = None,
         dpi: int | None = None,
         format: ImageFormatName | None = None,
-        destination: str | None = None,
+        destination: str | Locator | None = None,
         timeout: Timeout | None = None,
     ) -> RenderResponse:
         """One page or image frame at a readable size"""
@@ -129,10 +132,10 @@ class Papyrus:
 
     def thumbnail(
         self,
-        document: wire.File | None = None,
+        document: wire.File | Locator | None = None,
         /,
         *,
-        source: str | None = None,
+        source: str | Locator | None = None,
         file: wire.File | None = None,
         filename: str | None = None,
         page: int | None = None,
@@ -140,7 +143,7 @@ class Papyrus:
         height: int | None = None,
         fit: FitName | None = None,
         format: ImageFormatName | None = None,
-        destination: str | None = None,
+        destination: str | Locator | None = None,
         timeout: Timeout | None = None,
     ) -> ThumbnailResponse:
         """One page, image or web page fitted into a box"""
@@ -159,7 +162,7 @@ class Papyrus:
         wait_until: WaitUntilName | None = None,
         delay: int | None = None,
         format: ImageFormatName | None = None,
-        destination: str | None = None,
+        destination: str | Locator | None = None,
         timeout: Timeout | None = None,
     ) -> ScreenshotResponse:
         """A web page captured in headless Chromium"""
@@ -176,10 +179,10 @@ class Papyrus:
 
     def inspect(
         self,
-        document: wire.File | None = None,
+        document: wire.File | Locator | None = None,
         /,
         *,
-        source: str | None = None,
+        source: str | Locator | None = None,
         file: wire.File | None = None,
         filename: str | None = None,
         timeout: Timeout | None = None,
@@ -232,7 +235,7 @@ class AsyncPapyrus:
     """Asynchronous client, on asyncio
 
     Same operations as `Papyrus`, but it never reads the local disk: besides URIs (positional with `://`, or
-    `source=`) it uploads only bytes, anything else raises NotImplementedError.
+    `source=`) and location objects it uploads only bytes, anything else raises NotImplementedError.
     """
 
     def __init__(
@@ -267,10 +270,10 @@ class AsyncPapyrus:
 
     async def markdown(
         self,
-        document: str | bytes | None = None,
+        document: str | bytes | Locator | None = None,
         /,
         *,
-        source: str | None = None,
+        source: str | Locator | None = None,
         file: bytes | None = None,
         filename: str | None = None,
         read_mode: ReadModeName | None = None,
@@ -278,7 +281,7 @@ class AsyncPapyrus:
         chunking: ChunkingOptions | None = None,
         blocks: bool | None = None,
         images: ImageModeName | None = None,
-        destination: str | None = None,
+        destination: str | Locator | None = None,
         timeout: Timeout | None = None,
     ) -> MarkdownResponse:
         """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`
@@ -299,10 +302,10 @@ class AsyncPapyrus:
 
     async def render(
         self,
-        document: str | bytes | None = None,
+        document: str | bytes | Locator | None = None,
         /,
         *,
-        source: str | None = None,
+        source: str | Locator | None = None,
         file: bytes | None = None,
         filename: str | None = None,
         page: int | None = None,
@@ -310,7 +313,7 @@ class AsyncPapyrus:
         height: int | None = None,
         dpi: int | None = None,
         format: ImageFormatName | None = None,
-        destination: str | None = None,
+        destination: str | Locator | None = None,
         timeout: Timeout | None = None,
     ) -> RenderResponse:
         """One page or image frame at a readable size"""
@@ -320,10 +323,10 @@ class AsyncPapyrus:
 
     async def thumbnail(
         self,
-        document: str | bytes | None = None,
+        document: str | bytes | Locator | None = None,
         /,
         *,
-        source: str | None = None,
+        source: str | Locator | None = None,
         file: bytes | None = None,
         filename: str | None = None,
         page: int | None = None,
@@ -331,7 +334,7 @@ class AsyncPapyrus:
         height: int | None = None,
         fit: FitName | None = None,
         format: ImageFormatName | None = None,
-        destination: str | None = None,
+        destination: str | Locator | None = None,
         timeout: Timeout | None = None,
     ) -> ThumbnailResponse:
         """One page, image or web page fitted into a box"""
@@ -350,7 +353,7 @@ class AsyncPapyrus:
         wait_until: WaitUntilName | None = None,
         delay: int | None = None,
         format: ImageFormatName | None = None,
-        destination: str | None = None,
+        destination: str | Locator | None = None,
         timeout: Timeout | None = None,
     ) -> ScreenshotResponse:
         """A web page captured in headless Chromium"""
@@ -367,10 +370,10 @@ class AsyncPapyrus:
 
     async def inspect(
         self,
-        document: str | bytes | None = None,
+        document: str | bytes | Locator | None = None,
         /,
         *,
-        source: str | None = None,
+        source: str | Locator | None = None,
         file: bytes | None = None,
         filename: str | None = None,
         timeout: Timeout | None = None,

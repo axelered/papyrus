@@ -16,7 +16,9 @@ const IGNORED = new Set([
   'description',
   'minimum',
   'maximum',
+  'minLength',
   'maxLength',
+  'pattern',
   'additionalProperties',
   'default',
 ])

@@ -127,6 +127,17 @@ stored = client.markdown(source='s3://prod/docs/report.pdf', destination='s3://p
 print(stored.result.uri)
 ```
 
+Internal services can pass a location object as the source or the destination, once the server enables them with `locations.objects` (see [remote storage](./storage)): `S3Locator` for an object through a connector or inline credentials, `S3PresignedLocator` for a presigned URL. Never build them from end-user input. Their `repr` hides secrets and signed URLs.
+
+```python
+from papyrus_sdk import S3Locator, S3PresignedLocator
+
+stored = client.markdown(
+    S3Locator(type='s3', connector='prod', bucket='docs', key='report.pdf'),
+    destination=S3PresignedLocator(type='s3presigned', url=presigned_put_url),
+)
+```
+
 ## Use the async client
 
 `AsyncPapyrus` has the same methods and runs on asyncio. It uploads `bytes` only and never reads the local disk: paths and file objects raise `NotImplementedError`.
