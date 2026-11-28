@@ -15,6 +15,7 @@ Papyrus processes documents and web pages you do not control. This page lists wh
 - [ ] With `ocr`, a backend your documents are allowed to reach.
 - [ ] `PAPYRUS_AUTH_DISABLED` and `PAPYRUS_TIMING` unset.
 - [ ] Storage credentials passed as environment variables, scoped to the buckets Papyrus reads and writes.
+- [ ] `locations.objects` left off unless only your own services call Papyrus; `locations.connector_uris: false` when you forward user strings.
 
 ## Authentication
 
@@ -29,6 +30,12 @@ Every URL source, redirect and resource a screenshot page loads is checked befor
 - Downloads stop at `limits.max_file_size`, even when the server does not announce a size.
 
 Downloads and the browser connect only to the addresses this check accepted, so a host cannot switch its DNS answer to an internal address between the check and the connection. Downloads ignore the `HTTP_PROXY` and `HTTPS_PROXY` environment variables, since a proxy would resolve the host outside the check.
+
+## Storage locations
+
+Only URLs are untrusted. Connectors are written by the operator, and [location objects](./storage#location-objects) (inline S3 connections and presigned URLs) are trusted: Papyrus connects to any endpoint they name, private addresses included, without the URL checks. Enable them with `locations.objects` only when every caller is your own service, and never pass an object built from user input. An inline connection without keys is anonymous, it never uses the container's credentials.
+
+With presigned URLs the container holds no storage credentials at all: a compromised Papyrus can reach only the objects its pending requests were signed for, until the URLs expire.
 
 ## Untrusted documents
 

@@ -837,8 +837,147 @@ examples:
               "chunking": { "maxTokens": 256, "overlap": 0, "tokenizer": "o200k_base" }
             }
           }
+  - name: Store Markdown with location objects
+    description: 'With `locations.objects` enabled on the server, internal services can send storage locations as JSON objects instead of URI strings. This one is the same as `s3://demo-s3/papyrus-test/sample.pdf`, and works even when the server disables connector strings with `locations.connector_uris: false`.'
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": { "type": "s3", "connector": "demo-s3", "bucket": "papyrus-test", "key": "sample.pdf" },
+            "destination": { "type": "s3", "connector": "demo-s3", "bucket": "papyrus-test", "key": "sample.md" }
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "s3://demo-s3/papyrus-test/sample.pdf",
+              "name": "sample.pdf",
+              "size": 18810,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document"
+            },
+            "result": {
+              "uri": "s3://demo-s3/papyrus-test/sample.md",
+              "name": "sample.md",
+              "size": 3092,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup"
+            },
+            "options": { "readMode": "text" }
+          }
+  - name: Bring your own S3 credentials
+    description: 'An inline connection reaches a bucket the server has no connector for, here a MinIO endpoint. The credentials apply to this request only and never appear in the response: `uri` is the path-style URL of the object. Without `accessKeyId` and `secretAccessKey` the request is anonymous and reads public buckets only.'
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "type": "s3",
+              "endpoint": "http://minio:9000",
+              "region": "eu-central-1",
+              "bucket": "papyrus-test",
+              "key": "sample.pdf",
+              "accessKeyId": "{{s3AccessKeyId}}",
+              "secretAccessKey": "{{s3SecretAccessKey}}"
+            },
+            "destination": {
+              "type": "s3",
+              "endpoint": "http://minio:9000",
+              "region": "eu-central-1",
+              "bucket": "papyrus-test",
+              "key": "sample.md",
+              "accessKeyId": "{{s3AccessKeyId}}",
+              "secretAccessKey": "{{s3SecretAccessKey}}"
+            }
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "http://minio:9000/papyrus-test/sample.pdf",
+              "name": "sample.pdf",
+              "size": 18810,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document"
+            },
+            "result": {
+              "uri": "http://minio:9000/papyrus-test/sample.md",
+              "name": "sample.md",
+              "size": 3092,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup"
+            },
+            "options": { "readMode": "text" }
+          }
+  - name: Use presigned URLs
+    description: Your service signs a `GET` URL for the source and a `PUT` URL for the destination, so Papyrus never holds storage credentials. The result is uploaded with its MIME type as `Content-Type`. The response shows the URLs without their query, so signatures never reach responses or logs, and `source.fetch` is not set.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "type": "s3presigned",
+              "url": "https://papyrus-test.s3.eu-central-1.amazonaws.com/sample.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA...%2F20261128%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261128T120000Z&X-Amz-Expires=600&X-Amz-SignedHeaders=host&X-Amz-Signature=3f1c..."
+            },
+            "destination": {
+              "type": "s3presigned",
+              "url": "https://papyrus-test.s3.eu-central-1.amazonaws.com/sample.md?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA...%2F20261128%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261128T120000Z&X-Amz-Expires=600&X-Amz-SignedHeaders=host&X-Amz-Signature=3f1c..."
+            }
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "https://papyrus-test.s3.eu-central-1.amazonaws.com/sample.pdf",
+              "name": "sample.pdf",
+              "size": 18810,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document"
+            },
+            "result": {
+              "uri": "https://papyrus-test.s3.eu-central-1.amazonaws.com/sample.md",
+              "name": "sample.md",
+              "size": 3092,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup"
+            },
+            "options": { "readMode": "text" }
+          }
   - name: Name an unknown connector
-    description: Storage URIs must name a connector from the server configuration; any other name fails before anything is read.
+    description: Connector URIs `s3://<connector>/<bucket>/<key>` must name a connector from the server configuration; any other name fails before anything is read.
     request:
       url: "{{host}}/v1/markdown"
       method: POST
@@ -863,6 +1002,76 @@ examples:
             "status": 422,
             "code": "unknown_connector",
             "detail": "connector 'demo-s3' is not configured"
+          }
+  - name: Send a location object to a server without objects
+    description: 'Location objects are off by default, since inline connections and presigned URLs skip the checks applied to http(s) URLs. Until the operator sets `locations.objects: true`, every object fails before anything is read.'
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "type": "s3presigned",
+              "url": "https://papyrus-test.s3.eu-central-1.amazonaws.com/sample.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA...%2F20261128%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261128T120000Z&X-Amz-Expires=600&X-Amz-SignedHeaders=host&X-Amz-Signature=3f1c..."
+            }
+          }
+    response:
+      status: 403
+      statusText: Forbidden
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Forbidden",
+            "status": 403,
+            "code": "location_forbidden",
+            "detail": "location objects are disabled on this server, 's3presigned' is not allowed"
+          }
+  - name: Mix a connector with credentials
+    description: A location object takes its credentials from a connector or from the request, never both. `errors` names the object type in `loc`.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "type": "s3",
+              "connector": "demo-s3",
+              "region": "eu-central-1",
+              "bucket": "papyrus-test",
+              "key": "sample.pdf"
+            }
+          }
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "validation_error",
+            "detail": "request validation failed",
+            "errors": [
+              {
+                "loc": ["source", "s3"],
+                "msg": "Value error, connector excludes endpoint, region and credentials",
+                "type": "value_error"
+              }
+            ]
           }
   - name: Reject an image
     description: Images have no stored text, so they fail with `unsupported_format` in `text` mode, and in the default `auto` mode on a server without an OCR model.

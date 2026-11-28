@@ -143,7 +143,7 @@
 - [x] `Location` and `Resolver` in `server/io/` (part, http, s3 over connectors), `op_context` resolves source and destination, display uris; remove `Transfer`, `Connectors` and `uri.py`
 - [x] Typed `s3` connectors and the `locations` flags in config, `config.example.yml`, breaking config change in the next release notes
 - [x] JSON locators: `s3` by connector or inline (anonymous without keys), `s3presigned` get and put, `location_forbidden`; tests with moto
-- [ ] SDKs, Bruno examples on `/v1/markdown` and a storage locations docs page
+- [x] SDKs, Bruno examples on `/v1/markdown`, storage locations in `docs/uris.mdx`, `docs/storage.mdx`, `docs/errors.mdx` and `docs/security.mdx`
 
 ### Performance (spec: `adr/performance.md`)
 

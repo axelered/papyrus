@@ -4,7 +4,7 @@ description: Read documents from your bucket and write results back, without mov
 icon: Database
 ---
 
-Point `source` and `destination` at a storage connector and Papyrus reads the document from your bucket and writes the result back. Your service sends two URIs instead of uploading and downloading files, and the response carries only the facts about the stored result.
+Point `source` and `destination` at storage and Papyrus reads the document from your bucket and writes the result back. Your service sends two URIs instead of uploading and downloading files, and the response carries only the facts about the stored result.
 
 ```shell
 curl http://127.0.0.1:8000/v1/markdown \
@@ -49,7 +49,74 @@ Any source works with a destination:
 | upload or URL | `s3://prod/…` | Store results for later, return only the location to your caller |
 | `s3://prod/…` | none | Read from storage, get the result in the response |
 
-Destinations must be connector URIs; a URL or `file://` destination fails with `422 unsupported_uri`.
+A destination must be storage: a connector URI or a [location object](#location-objects). A URL or `file://` destination fails with `403 location_forbidden`.
+
+## Location objects
+
+Internal services can describe a location as a JSON object, instead of a URI string, in `source` and `destination`. Objects are disabled by default; the operator enables them with [`locations.objects`](./configuration#locations), and until then they fail with `403 location_forbidden`.
+
+| Object | Reads and writes |
+|---|---|
+| `{"type": "s3", "connector": "prod", "bucket": "contracts", "key": "msa.pdf"}` | the object through the `prod` connector, the same as `s3://prod/contracts/msa.pdf` |
+| `{"type": "s3", "bucket": "contracts", "key": "msa.pdf", "endpoint": "…", "region": "…", "accessKeyId": "…", "secretAccessKey": "…"}` | the object with the connection given in the request; no connector needed |
+| `{"type": "s3presigned", "url": "https://…"}` | a presigned URL: `GET` as a source, `PUT` as a destination |
+
+<Callout type="warn">
+Location objects are trusted: Papyrus connects to any endpoint they name, private addresses included, without the [URL checks](./security#fetching-urls). Build them in your own services and never pass one through from your users. Keep user input to strings, and set `locations.connector_uris: false` so a string can never reach storage.
+</Callout>
+
+### Inline connections
+
+The connection fields are those of a [connector](./configuration#storage-connectors) in camelCase: `endpoint` (AWS S3 when omitted), `region`, `accessKeyId` and `secretAccessKey` (always together) and `sessionToken`. They exclude `connector`: credentials come from exactly one place, otherwise the request fails with `422 validation_error`.
+
+Without keys the request is anonymous and reads public buckets only. Papyrus never lends its own credentials, such as an IAM role, to an inline connection.
+
+```shell
+curl http://127.0.0.1:8000/v1/markdown \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "source": {"type": "s3", "endpoint": "http://minio:9000", "bucket": "contracts", "key": "msa.pdf",
+               "accessKeyId": "papyrus-reader", "secretAccessKey": "…"},
+    "destination": {"type": "s3", "connector": "prod", "bucket": "markdown", "key": "msa.md"}
+  }'
+```
+
+`source.uri` and `result.uri` show where Papyrus read and wrote, never the credentials: `s3://<connector>/<bucket>/<key>` with a connector, a path-style URL such as `http://minio:9000/contracts/msa.pdf` for an inline connection (`https://s3.<region>.amazonaws.com/<bucket>/<key>` on AWS).
+
+### Presigned URLs
+
+With presigned URLs, Papyrus never holds storage credentials: your service signs a `GET` URL for the source and a `PUT` URL for the destination, each for one object and a short time.
+
+```shell
+curl http://127.0.0.1:8000/v1/markdown \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "source": {"type": "s3presigned", "url": "https://contracts.s3.eu-central-1.amazonaws.com/msa.pdf?X-Amz-Signature=…"},
+    "destination": {"type": "s3presigned", "url": "https://markdown.s3.eu-central-1.amazonaws.com/msa.md?X-Amz-Signature=…"}
+  }'
+```
+
+- `source.uri` and `result.uri` are the URLs without their query, so the signature never appears in responses or logs. `source.fetch` is not set.
+- The upload is one `PUT` with `Content-Length` and `Content-Type` set to the result MIME type, such as `text/markdown`. Sign the URL without a content type, or with that one. One `PUT` stores at most 5 GB; use an `s3` location for larger results.
+- Redirects are not followed and nothing is retried: an expired or wrong signature fails with `502 source_fetch_failed` or `502 destination_failed`, and the storage error body is not passed on. Sign new URLs and retry the request.
+
+## Harden a pass-through service
+
+When your service forwards URLs from its users to Papyrus, a string that slips through your validation could name a connector. Turn connector strings off, and send storage locations as objects built by your own code:
+
+```yaml
+locations:
+  connector_uris: false   # strings can only be uploads or http(s) URLs
+  objects: true           # your services send s3 and s3presigned objects
+```
+
+## Upgrade from 0.3
+
+- Connectors are typed: `protocol` and fsspec `options` are replaced by `type: s3` and flat keys. See [storage connectors](./configuration#storage-connectors); the old keys stop the server at startup.
+- Connector URIs need a bucket and a key, `s3://<connector>/<bucket>/<key>`.
+- A URL or `file://` destination fails with `403 location_forbidden` instead of `422 unsupported_uri`.
 
 ## What gets stored
 
@@ -63,7 +130,7 @@ Papyrus writes to the exact key you give and overwrites an existing object. It d
 
 ## Handle failures
 
-- The connector and the destination are checked before any processing, so `422 unknown_connector` and `422 unsupported_uri` return immediately.
+- The connector and the destination are checked before any processing, so `422 unknown_connector`, `422 unsupported_uri` and `403 location_forbidden` return immediately.
 - `404 source_not_found`: the source object does not exist.
 - `502 source_fetch_failed`: reading from storage failed, for example a permission error.
 - `502 destination_failed`: the upload failed after processing; nothing was stored, retry the request.

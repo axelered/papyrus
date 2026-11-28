@@ -4,13 +4,16 @@ description: Point Papyrus at uploads, web URLs and storage buckets
 icon: Link
 ---
 
-`source` and `destination` are URIs. The scheme decides where Papyrus reads from or writes to.
+`source` and `destination` are locations: a URI string or, for internal services, a JSON object. The scheme or the `type` decides where Papyrus reads from or writes to.
 
-| URI | Reads | As `source` | As `destination` |
+| Location | Reads or writes | As `source` | As `destination` |
 |---|---|---|---|
 | `file://<part>` | the multipart part named `<part>` | yes, multipart requests only | no |
 | `http://…`, `https://…` | the URL, following redirects | yes | no |
-| `<protocol>://<connector>/<path>` | the object `<path>` in a configured connector | yes | yes |
+| `s3://<connector>/<bucket>/<key>` | the object `<key>` in `<bucket>`, through a configured connector | yes | yes |
+| `{"type": "s3", …}`, `{"type": "s3presigned", …}` | an S3 object or a presigned URL, see [remote storage](./storage#location-objects) | yes | yes |
+
+A location that cannot be used in that direction, such as a URL as `destination`, fails with `403 location_forbidden`. So does a kind of location the server disabled.
 
 ## Uploads
 
@@ -28,7 +31,7 @@ Papyrus downloads the URL, follows up to 5 redirects and reports the final URL a
 
 ## Storage connectors
 
-A connector is a named storage location in the server configuration, such as an S3 bucket. With a connector named `prod` using the `s3` protocol, `s3://prod/reports/q3.pdf` is the object `reports/q3.pdf` in it:
+A connector is a named S3 storage in the server configuration. With a connector named `prod`, `s3://prod/reports/q3.pdf` is the object `q3.pdf` in the bucket `reports`:
 
 ```shell
 curl http://127.0.0.1:8000/v1/markdown \
@@ -37,9 +40,11 @@ curl http://127.0.0.1:8000/v1/markdown \
   -d '{"source": "s3://prod/reports/q3.pdf", "destination": "s3://prod/markdown/q3.md"}'
 ```
 
-- The connector name comes from the configuration, not from your bucket name. An unknown name fails with `422 unknown_connector`, and a protocol other than the connector's with `422 unsupported_uri`.
-- The path is used as is, without percent-decoding, so object keys round-trip exactly.
+- The connector name comes from the configuration, not from your bucket name. An unknown name fails with `422 unknown_connector`.
+- The bucket and the key are both required; `s3://prod/reports` fails with `422 unsupported_uri`.
+- The key is used as is, without percent-decoding, so object keys round-trip exactly, `?`, `#` and `%` included.
 - A missing object fails with `404 source_not_found`; a failed upload with `502 destination_failed`.
-- The connector and protocol of a destination are checked before processing starts.
+- The connector and the bucket and key of a destination are checked before processing starts.
+- A server with `locations.connector_uris: false` refuses `s3://` strings with `403 location_forbidden`.
 
-Operators add connectors in [configuration](./configuration).
+Operators add connectors in [configuration](./configuration#storage-connectors).
