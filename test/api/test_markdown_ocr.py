@@ -500,7 +500,7 @@ def test_page_past_the_end_is_rejected(
     assert adapter.calls == 0
 
 
-@pytest.mark.parametrize('pages', ['', '0', '3-2', '1-', 'a', '1;2'])
+@pytest.mark.parametrize('pages', ['', '0', '3-2', '1-', 'a', '1;2', '1-99999999999', '1,' * 600])
 def test_invalid_page_range_is_a_validation_error(client: TestClient, auth_headers: dict[str, str], pages: str):
     response = _ranged(client, auth_headers, 'a.pdf', TEXT_PAGES, 'text', pages)
 

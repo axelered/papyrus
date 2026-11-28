@@ -10,7 +10,16 @@ import { loadOpenAPI, type Schema } from './openapi.ts'
 const { components, paths } = await loadOpenAPI()
 
 // bounds and defaults are the server's, texts are not part of the contract
-const IGNORED = new Set(['$schema', 'title', 'description', 'minimum', 'maximum', 'additionalProperties', 'default'])
+const IGNORED = new Set([
+  '$schema',
+  'title',
+  'description',
+  'minimum',
+  'maximum',
+  'maxLength',
+  'additionalProperties',
+  'default',
+])
 // request envelopes (wire.ts builds them) and `GET /`, which the client does not call
 const NOT_MIRRORED = new Set(['HelloResponse', 'OutputMode'])
 

@@ -100,10 +100,11 @@ class MarkdownOptions(OptionsModel):
     )
     page_range: str | None = Field(
         default=None,
+        max_length=1000,
         description=(
-            'Pages to read, from 1, as `N` or `N-M` items separated by commas (`1-5,8,10-12`); echoed normalized. '
-            'PDFs in every mode, images, presentations and Word documents with `ocr`; page markers keep the '
-            'document page numbers'
+            'Pages to read, from 1 to 100000, as `N` or `N-M` items separated by commas (`1-5,8,10-12`); echoed '
+            'normalized. PDFs in every mode, images, presentations and Word documents with `ocr`; page markers keep '
+            'the document page numbers'
         ),
     )
 

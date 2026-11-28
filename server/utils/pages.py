@@ -3,15 +3,16 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Self
 
-_ITEM = re.compile(r'(\d+)(?:-(\d+))?')
+_ITEM = re.compile(r'([0-9]+)(?:-([0-9]+))?')
+MAX_PAGE = 100_000
 
 
 @dataclass(frozen=True)
 class PageRange:
     """Pages selected by `options.pageRange` (adr/liteparse.md, Page Range), from 1
 
-    Kept as sorted, merged spans and never expanded: `1-1000000000` is a valid selection, only the pages of the
-    document are ever listed (`numbers`).
+    Kept as sorted, merged spans and never expanded: only the pages of the document are ever listed (`numbers`).
+    Page numbers are bounded by `MAX_PAGE`.
     """
 
     spans: tuple[tuple[int, int], ...]
@@ -24,10 +25,14 @@ class PageRange:
             match = _ITEM.fullmatch(item.strip())
             if match is None:
                 raise ValueError(f'invalid page range item {item.strip()!r}, expected N or N-M')
+            if any(len(number.lstrip('0')) > len(str(MAX_PAGE)) for number in match.groups() if number):
+                raise ValueError(f'invalid page range item {item.strip()!r}, pages go up to {MAX_PAGE}')
             start = int(match[1])
             end = int(match[2]) if match[2] else start
             if start < 1 or end < start:
                 raise ValueError(f'invalid page range item {item.strip()!r}, pages start at 1 and ranges ascend')
+            if end > MAX_PAGE:
+                raise ValueError(f'invalid page range item {item.strip()!r}, pages go up to {MAX_PAGE}')
             spans.append((start, end))
         merged: list[tuple[int, int]] = []
         for start, end in sorted(spans):
@@ -39,9 +44,6 @@ class PageRange:
 
     def __str__(self) -> str:
         return ','.join(str(start) if start == end else f'{start}-{end}' for start, end in self.spans)
-
-    def __len__(self) -> int:
-        return sum(end - start + 1 for start, end in self.spans)
 
     @property
     def last(self) -> int:

@@ -9,7 +9,7 @@ from papyrus_sdk import AsyncPapyrus, Papyrus, models
 from pydantic.alias_generators import to_camel
 
 # facts of the schema the client does not mirror: bounds are the server's, texts are not part of the contract
-_IGNORED = {'title', 'description', 'minimum', 'maximum', 'additionalProperties'}
+_IGNORED = {'title', 'description', 'minimum', 'maximum', 'maxLength', 'additionalProperties'}
 # request envelopes (wire.py builds them) and `GET /`, which the SDK does not call
 _NOT_MIRRORED = {'HelloResponse', 'OutputMode'}
 

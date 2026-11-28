@@ -40,7 +40,7 @@ LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reade
 ### Contract
 
 - `options.pageRange`: optional string of comma separated items `N` or `N-M`, pages from 1 (`"1-5,8,10-12"`), the print dialog syntax and LiteParse's `target_pages`. No open end (`10-`) for now; adding it later is not breaking.
-- Parsed into sorted, merged spans (`PageRange`, `server/utils/pages.py`), never expanded: `1-1000000000` is valid and only the document's pages are listed. An empty item, `0`, a reversed range or another character is `422 validation_error`. The normalized string (`8, 1-3` is `1-3,8`) is echoed in the resolved `options`.
+- Parsed into sorted, merged spans (`PageRange`, `server/utils/pages.py`), never expanded: only the document's pages are listed. Pages go up to `MAX_PAGE` (100000): far above real documents, below LiteParse's 32-bit page numbers (a larger one fails its parse, which would read as a corrupt PDF), and it bounds the digits converted. Digits are ASCII only, the string is at most 1000 characters. An empty item, `0`, a reversed range, a page past `MAX_PAGE` or another character is `422 validation_error`. The normalized string (`8, 1-3` is `1-3,8`) is echoed in the resolved `options`.
 - Pages are read and output in document order; page markers keep the document numbers (pages 3 to 5 are marked 3, 4, 5).
 - A page past the end is `422 page_out_of_range` (`PageOutOfRange`, as `/v1/render`). No silent clipping. `ocr` checks it after rendering the first selected page, before any model call; `text` checks it in the worker against LiteParse's `total_pages`, which ignores pages past the end, instead of opening the PDF twice.
 - Images have one page: only `1` is in range.
