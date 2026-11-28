@@ -138,6 +138,13 @@
 - [x] `http.locale` (default `en-US`): `Accept-Language` in the fetcher, `locale` in the browser context, `config.example.yml` and docs
 - [!] Per-request `options.locale` overriding `http.locale`
 
+### Locations (spec: `adr/architecture.md` Locations, `adr/api.md`)
+
+- [ ] `Location` and `Resolver` in `server/io/` (part, http, s3 over connectors), `op_context` resolves source and destination, display uris; remove `Transfer`, `Connectors` and `uri.py`
+- [ ] Typed `s3` connectors and the `locations` flags in config, `config.example.yml`, breaking config change in the next release notes
+- [ ] JSON locators: `s3` by connector or inline (anonymous without keys), `s3presigned` get and put, `location_forbidden`; tests with moto
+- [ ] SDKs, Bruno examples on `/v1/markdown` and a storage locations docs page
+
 ### Performance (spec: `adr/performance.md`)
 
 - [x] `Server-Timing` stages behind `PAPYRUS_TIMING` and the `scripts/bench.py` cold/hot pool benchmark

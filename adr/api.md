@@ -46,7 +46,7 @@ Shared by `source` and `result`.
 
 | Field       | Type   | Notes                                                                           |
 |-------------|--------|---------------------------------------------------------------------------------|
-| `uri`       | str?   | Source: the request `source`. Result: the `destination`, absent when inline     |
+| `uri`       | str?   | The location's `display` form (`adr/architecture.md` Locations), never a secret. Source: the `source`. Result: the `destination`, absent when inline |
 | `name`      | str    | File name (source: materialized name; result: produced name)                    |
 | `size`      | int    | Bytes                                                                           |
 | `mimeType`  | str    | Explicit format MIME or magika MIME for derived formats (`adr/mime.md`)         |
@@ -59,7 +59,7 @@ Shared by `source` and `result`.
 | `title`     | str?   | Document title, when extracted (markdown)                                       |
 
 - `Source` = `FileInfo` + `fetch?: {url, status}` for http(s) sources: final URL after redirects and HTTP status of
-  the document. The file fields of `Source` are optional because a navigated page (`/v1/screenshot`) has no file;
+  the document. Never set for `s3presigned`: its URL carries the signature. The file fields of `Source` are optional because a navigated page (`/v1/screenshot`) has no file;
   every materialized source fills them.
 - `Result` = `FileInfo` + `encoding?` (`Encoding`: `utf-8` | `base64`) + `content?`. All file fields are required.
 - Result `label`, `group`, `mimeType`, `extension` come from the format table by label, never from detection.
@@ -110,7 +110,8 @@ inline JSON body, `result.content` included). The stored file is then self-descr
 - Response models are explicit subclasses of `OpResponse` per op with typed `options`: `MarkdownResponse`,
   `ThumbnailResponse`, `RenderResponse`, `ScreenshotResponse`.
 - `api/output.py` builds the envelope for all three modes; coordinators provide the source facts, the resolved
-  options, the result facts and the data sections. `Transfer.materialize` exposes the fetch facts.
+  options, the result facts and the data sections. `Location.get` and `Location.put` return the `uri` and fetch
+  facts.
 
 Example, `/v1/render` with `destination`:
 
@@ -140,7 +141,7 @@ The problem+json shape of `adr/architecture.md` is unchanged except for camelCas
 - `code` is an enum generated from the `ProblemError` catalog plus the handler codes of `utils/problem.py`
   (`not_found`, `method_not_allowed`, `not_ready`, `internal_error`), so new errors appear without doc edits.
 - Every `/v1` route can return a shared base set (`OP_ERRORS`): `400 bad_request`, `401 unauthorized`,
-  `403 source_forbidden`, `404 source_not_found`, `413 payload_too_large | source_too_large`,
+  `403 source_forbidden | location_forbidden`, `404 source_not_found`, `413 payload_too_large | source_too_large`,
   `415 unsupported_media_type`, `422 validation_error | unsupported_uri | unknown_connector`,
   `500 processing_failed | internal_error`, `502 source_fetch_failed | destination_failed`, `503 queue_full`,
   `504 processing_timeout | deadline_exceeded`. It is documented once, in the Error codes guide, and covered on every
@@ -167,6 +168,9 @@ The problem+json shape of `adr/architecture.md` is unchanged except for camelCas
   for data sections, `ImageFormat` MIMEs) as `format: binary` or string, with the `Content-Disposition` header.
 - Multipart: `metadata` is a `$ref` to the request model with `encoding: {metadata: {contentType: application/json}}`,
   plus the binary `file` part.
+- `source` and `destination` are `oneOf` a string and the named `S3Locator` and `S3PresignedLocator` components, the
+  objects with `discriminator: type`. The SDKs mirror the union (pydantic union, zod discriminated union); adding a
+  locator type is additive.
 - `Result.content` documents `contentEncoding: base64` for binary results via the field description and `Encoding`.
 - `openapi.json` is never committed; `scripts/openapi.py` builds the app and prints the spec (or writes it to a path)
   for the docs bundle.

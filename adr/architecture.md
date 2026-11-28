@@ -20,7 +20,7 @@ and returns the result as a file or JSON, or writes it to a configured destinati
 | Process pools        | `pebble.ProcessPool` (per-task timeout kills the worker)       |
 | Worker hardening     | `pyseccomp` over the image `libseccomp.so.2`                   |
 | Remote sources       | httpx (SSRF-guarded)                                           |
-| Connectors           | fsspec (s3fs now; other protocols by adding the dependency)    |
+| Storage              | s3fs for `s3` locations, httpx for `s3presigned`, see Locations |
 | Markdown extraction  | markitdown with `pdf,docx,pptx,xlsx,xls,outlook` extras        |
 | Rendering            | pypdfium2 + Pillow (PyMuPDF rejected: AGPL)                    |
 | Browser              | Playwright + chrome-headless-shell, see `adr/browser.md`       |
@@ -52,8 +52,8 @@ and returns the result as a file or JSON, or writes it to a configured destinati
 - After `materialize`, coordinators call `detect` to get a typed `Document` (content-based type, normalized extension)
   and route on it; see `adr/mime.md`.
 - Backends without filesystem access (remote sidecars, external APIs) receive streamed file content.
-- `limits.max_file_size` (default 100 MiB) is enforced on upload copy (`413 payload_too_large`), http fetch and
-  connector get (`413 source_too_large`).
+- `limits.max_file_size` (default 100 MiB) is enforced on upload copy (`413 payload_too_large`) and on every
+  location `get` (`413 source_too_large`).
 
 ## Services
 
@@ -158,8 +158,8 @@ envelope of `adr/api.md`:
 
 | Field         | Rules                                                                              |
 |---------------|------------------------------------------------------------------------------------|
-| `source`      | Required URI. Defaults to `file://file` in multipart when a `file` part is present |
-| `destination` | Optional connector URI. When set, the result is written there and a JSON receipt is returned |
+| `source`      | Required locator (see Locations). Defaults to `file://file` in multipart when a `file` part is present |
+| `destination` | Optional locator of a writable location. When set, the result is written there and a JSON receipt is returned |
 | `output`      | `file` or `json`; per-op default (thumbnail=render=`file`, markdown=`json`) |
 | `options`     | Op-specific typed model                                                             |
 
@@ -211,24 +211,97 @@ and `request.body()` holds the whole body in memory before any route check. The 
   upload), so only bandwidth is spent. A reverse proxy body limit is optional defense in depth that saves it.
 - todo: the body limit becomes `max_files × max_file_size + 1 MiB` (or a config key) with multiple file parts.
 
-### URIs
+### Locations
 
-| Form                            | Source | Destination | Notes                                                |
-|---------------------------------|--------|-------------|------------------------------------------------------|
-| `file://<part>`                 | yes    | no          | Multipart only                                       |
-| `http(s)://...`                 | yes    | no          | SSRF-guarded fetch                                   |
-| `<protocol>://<connector>/<path>` | yes  | yes         | Connector must exist and its `protocol` must match the scheme |
+`source` and `destination` are **locators**: a URI string or a JSON object discriminated by `type`. Every locator
+resolves to one `Location`, an implementation per storage type, so new storage is a new class.
 
-Anything else: `422 unsupported_uri`. Unknown connector: `422 unknown_connector`.
+| Locator                                                        | Location              | Source | Destination | Enabled by                  |
+|----------------------------------------------------------------|-----------------------|--------|-------------|-----------------------------|
+| `file://<part>`                                                | `PartLocation`        | yes    | no          | always (multipart only)     |
+| `http(s)://…`                                                  | `HttpLocation`        | yes    | no          | `http.enabled`              |
+| `s3://<connector>/<bucket>/<key>`                              | `S3Location`          | yes    | yes         | `locations.connector_uris`  |
+| `{type: s3, connector, bucket, key}`                           | `S3Location`          | yes    | yes         | `locations.objects`         |
+| `{type: s3, bucket, key, endpoint?, region?, accessKeyId?, secretAccessKey?, sessionToken?}` | `S3Location` | yes | yes | `locations.objects` |
+| `{type: s3presigned, url}`                                     | `S3PresignedLocation` | yes    | yes         | `locations.objects`         |
 
-- URIs are split literally as `<scheme>://<authority>/<path>` (no `urlsplit`, no percent-decoding) so object keys
-  containing `?`, `#` or `%` round-trip.
-- Each connector protocol is checked with `fsspec.get_filesystem_class` at startup; a missing implementation fails
-  boot. Filesystems are created lazily and cached per connector.
+Any other string: `422 unsupported_uri`. Unknown connector: `422 unknown_connector`. A locator disabled by a
+`locations` flag, or used in a direction its location does not support: `403 location_forbidden`.
+
+**Trust model.** Only `http(s)` locators are untrusted and go through the HTTP Fetch Policy. Storage locators are
+trusted: connectors are written by the operator, and JSON locators are built by internal services, never forwarded
+from end users. They reach any endpoint, private ones included, with no host checks.
+
+- `locations.objects` (default `false`) enables every JSON locator; inline connections and presigned URLs widen the
+  trusted surface, so they are opt-in.
+- `locations.connector_uris` (default `true`, backward compatibility) enables `s3://` strings. Set `false` (with
+  `objects: true`) for the hardened setup: a string can then only be `file://` or `http(s)://`, so an app that
+  forwards user strings can never reach storage, whatever its own validation does.
+
+**Wire models** (`types/storage.py`, also used by `config.py`):
+
+- `S3Connection`: flat `endpoint?` (default AWS), `region?`, `access_key_id?`, `secret_access_key?`,
+  `session_token?`. The key pair is set together or not at all; `session_token` requires it. The same class is a
+  connector in YAML (validated by name, snake_case) and an inline connection in JSON (by alias, camelCase).
+- `S3Locator(S3Connection)`: `type: s3`, `connector?`, `bucket`, `key`. `connector` excludes every connection field
+  (`422 validation_error`): credentials always come from exactly one place. todo: connector plus request
+  credentials overrides, if a case appears.
+- `S3PresignedLocator`: `type: s3presigned`, `url` (http or https).
+- `Locator = str | S3Locator | S3PresignedLocator`, the objects discriminated by `type`.
+
+**Credentials.** A connector without keys uses the container's ambient credentials (IAM role, IRSA, env): the
+operator chose them. An inline connection without keys is anonymous (`anon=True`, public buckets), so a request can
+never use the container's own identity.
+
+**Resolution** (`io/resolver.py`):
+
+- `Resolver.resolve(locator, parts, direction) -> Location` parses strings into locators (literal split
+  `s3://<connector>/<bucket>/<key>`, no `urlsplit`, no percent-decoding, so keys containing `?`, `#` or `%`
+  round-trip; `bucket` and `key` required), then applies flags, direction and connector lookup.
+- `op_context` resolves `op.source` and `op.destination` in the parse stage, so a bad locator never wastes work. A
+  write that fails (permissions, missing bucket) is only known after it. Locations are closed on op exit.
+
+**Location** (`io/locations.py`):
+
+```python
+class Location(Protocol):
+    display: str                                        # logs, problem details, resolve-time errors
+    async def get(self, workspace: Workspace) -> Materialized: ...   # Materialized(path, uri, fetched?)
+    async def put(self, path: Path) -> Delivered: ...                # Delivered(uri, size)
+    async def aclose(self) -> None: ...
+```
+
+- Each location reports its own facts: `Materialized.uri` and `Delivered.uri` become `FileInfo.uri`, and only
+  `HttpLocation` sets `fetched` (`source.fetch`). `api/output.py` maps them to the API models and never reads the
+  request locator.
+- `display` never carries secrets:
+
+| Locator                                  | `display`                                                       |
+|------------------------------------------|-----------------------------------------------------------------|
+| strings                                  | unchanged                                                       |
+| `{type: s3, connector}`                  | `s3://<connector>/<bucket>/<key>`, same as the string form      |
+| `{type: s3}` inline                      | path-style URL `<endpoint>/<bucket>/<key>`, AWS: `https://s3.<region>.amazonaws.com/<bucket>/<key>` |
+| `{type: s3presigned}`                    | the URL without query and fragment                              |
+
+**`S3Location`** (s3fs):
+
+- Mapping: `endpoint` -> `endpoint_url`, `region` -> `client_kwargs.region_name`, keys -> `key`, `secret`, `token`;
+  no keys -> ambient (connector) or `anon=True` (inline).
+- Connector filesystems are created lazily and cached per connector. Inline ones use `skip_instance_cache=True`
+  (the fsspec instance cache would keep them and reuse one caller's client for another) and close with the op.
+- `get`: `info` (exists, is a file, size) then `get_file`, size checked again on disk. `put`: `put_file`, a single
+  `put_object` under 100 MiB, multipart above (s3fs, 50 MiB parts).
 - fsspec calls use the sync API in `asyncio.to_thread`. todo: switch to the native async API of s3fs if thread usage
   becomes a bottleneck.
-- The connector and protocol of `destination` are validated before any processing, so a bad URI never wastes work.
-  A write that fails (permissions, missing bucket) is only known after it.
+
+**`S3PresignedLocation`** (httpx, a plain client owned by the resolver, no host guard):
+
+- Redirects are never followed; a 3xx is a failure. Timeout `http.timeout`. No retries: the caller retries the op.
+- `get`: streamed into the workspace with `max_file_size` enforced while reading; `404` -> `source_not_found`,
+  other non-2xx -> `source_fetch_failed`.
+- `put`: the file streamed with an explicit `Content-Length` (S3 rejects chunked bodies) and `Content-Type` = the
+  result MIME, which callers must sign or leave unsigned. Non-2xx or transport error -> `502 destination_failed` with
+  the status, never the storage error body. One request, so at most 5 GB; larger outputs need an `s3` location.
 
 ### HTTP Fetch Policy
 
@@ -342,14 +415,21 @@ ocr:                       # absent: readMode ocr is disabled, see adr/ocr.md
 cors:
   allow_origins: []        # empty: no CORS headers; ["*"] or exact scheme://host[:port]
 
+locations:
+  connector_uris: true     # s3://<connector>/<bucket>/<key> strings
+  objects: false           # JSON locators: s3 (connector or inline) and s3presigned
+
 connectors:
   prod:
-    protocol: s3
-    options:               # passed verbatim to fsspec, e.g. s3fs.S3FileSystem(**options)
-      endpoint_url: https://s3.eu-central-1.amazonaws.com
-      key: ${PROD_S3_KEY}
-      secret: ${PROD_S3_SECRET}
+    type: s3               # S3Connection fields, see Locations
+    endpoint: https://s3.eu-central-1.amazonaws.com
+    region: eu-central-1
+    access_key_id: ${PROD_S3_KEY}
+    secret_access_key: ${PROD_S3_SECRET}
 ```
+
+- Typed connectors replace `protocol` and the verbatim fsspec `options`: a breaking config change, announced in the
+  next release notes. New storage types are new `type` values with their own location.
 
 ## Errors
 
@@ -368,7 +448,7 @@ RFC 9457 problem+json with a stable `code` extension. Codes are part of the publ
 |--------|------------------------------------------------------------------------------------|
 | 400    | `bad_request` (malformed multipart, too many parts, `metadata` over 1 MiB)         |
 | 401    | `unauthorized`                                                                     |
-| 403    | `source_forbidden`                                                                 |
+| 403    | `source_forbidden`, `location_forbidden` (locator disabled by `locations`, or wrong direction) |
 | 404    | `source_not_found`, `not_found` (unknown route)                                    |
 | 405    | `method_not_allowed`                                                               |
 | 413    | `payload_too_large` (request body, upload), `source_too_large` (http, connector), `image_too_large` (pixel bomb guard), `too_many_pages` (OCR) |
@@ -411,6 +491,7 @@ server/
     convert.py         ConvertFormat
     render.py          thumbnail and render requests, options, responses, Fit
     screenshot.py      screenshot request, options, result, WaitUntil
+    storage.py         Locator, S3Connection, S3Locator, S3PresignedLocator
   utils/               generic primitives
     problem.py         ProblemError, generic errors, Problem model and codes, problem+json rendering and handlers
     body.py            request body limit middleware, JSON | multipart body reading, caps, size-limited upload copy
@@ -431,11 +512,10 @@ server/
     render.py          /v1/thumbnail and /v1/render routes + shared coordinator
     screenshot.py      route + coordinator
   io/
-    uri.py             URI parsing and validation
+    resolver.py        locator string parsing, flags, connectors, resolve() -> Location
+    locations.py       Location, Materialized, Delivered; Part, Http, S3, S3Presigned locations
     workspace.py       per-request temp dir
     http.py            SSRF-safe httpx fetch
-    connectors.py      fsspec filesystem registry
-    transfer.py        materialize(uri) -> Path, deliver(Path, uri)
   ocr/                 one adapter per OCR model family: SDK call, prompt, cleaning (adr/ocr.md)
   services/
     base.py            Service base (warm(), aclose(), async context manager), pool_errors()
@@ -459,7 +539,7 @@ Imports only point down; a violation is a design bug, not a style nit.
 |--------------------------|----------------------------------------------|
 | `types/`                 | stdlib, pydantic                             |
 | `utils/`, `ocr/`         | stdlib, third-party; never other `server.*`  |
-| `errors.py`, `config.py` | `utils/`                                     |
+| `errors.py`, `config.py` | `utils/`; `config.py` also `types/` (shared `S3Connection`) |
 | `io/`, `services/`       | `types/`, `utils/`, `errors.py`, `config.py`; `services/` also `ocr/` |
 | `api/`, `auth.py`        | everything above                             |
 | `factory.py`             | everything (wiring)                          |
