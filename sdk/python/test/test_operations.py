@@ -13,9 +13,12 @@ from papyrus_sdk import (
     Encoding,
     Fit,
     FormatGroup,
+    HeaderBlock,
     ImageFormat,
+    ImageMode,
     Papyrus,
     ReadMode,
+    TextBlock,
     Tokenizer,
 )
 from support import BINARY, CSV, HTML, JPEG, PNG, RTF, WEBP, pdf
@@ -57,6 +60,31 @@ def test_markdown_page_range(sdk: Papyrus):
     assert response.result.text.startswith('<!-- Page number: 2 -->')
     assert '<!-- Page number: 1 -->' not in response.result.text
     assert response.source.page_count == 3
+
+
+def test_markdown_blocks(sdk: Papyrus):
+    response = sdk.markdown(b'# Title\n\nSome *text*\n', filename='a.md', blocks=True)
+
+    assert response.options.blocks is True and response.options.images == ImageMode.OMIT
+    document = response.document
+    assert document is not None and document.offset == (0, len(response.result.text))
+    [page] = document.children
+    header, text = page.children
+    assert page.index is None
+    assert isinstance(header, HeaderBlock) and (header.level, header.content) == (1, 'Title')
+    assert isinstance(text, TextBlock) and text.bbox is None
+    assert text.offset is not None and response.result.text[text.offset[0] : text.offset[1]] == 'Some *text*'
+
+
+def test_markdown_blocks_of_pdf_pages(sdk: Papyrus):
+    response = sdk.markdown(pdf(PAGE, PAGE, PAGE), filename='a.pdf', read_mode='text', page_range='2-3', blocks=True)
+
+    assert response.document is not None
+    assert [page.index for page in response.document.children] == [1, 2]
+
+
+def test_markdown_without_blocks_has_no_document(sdk: Papyrus):
+    assert sdk.markdown(CSV, filename='a.csv').document is None
 
 
 def test_markdown_page_range_needs_pages(sdk: Papyrus):

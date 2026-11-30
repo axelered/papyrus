@@ -12,6 +12,7 @@ from papyrus_sdk.models import (
     ChunkingOptions,
     Fit,
     ImageFormat,
+    ImageMode,
     InspectResponse,
     MarkdownResponse,
     ReadMode,
@@ -26,6 +27,7 @@ M = TypeVar('M', bound=ApiModel)
 
 ImageFormatName = ImageFormat | Literal['png', 'jpeg', 'webp']
 ReadModeName = ReadMode | Literal['text', 'auto', 'ocr']
+ImageModeName = ImageMode | Literal['omit', 'embed']
 FitName = Fit | Literal['contain', 'cover']
 WaitUntilName = WaitUntil | Literal['load', 'domcontentloaded', 'networkidle']
 Timeout = float | httpx.Timeout
@@ -83,15 +85,25 @@ class Papyrus:
         read_mode: ReadModeName | None = None,
         page_range: str | None = None,
         chunking: ChunkingOptions | None = None,
+        blocks: bool | None = None,
+        images: ImageModeName | None = None,
         destination: str | None = None,
         timeout: Timeout | None = None,
     ) -> MarkdownResponse:
         """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`
 
         `page_range` reads only those pages, from 1 (`"1-5,8"`): PDFs in every mode, other paged formats with `ocr`.
+        `blocks` adds `document`, the pages as typed blocks with offsets and, for PDFs and Mistral OCR, bounding boxes;
+        `images="embed"` puts the image bytes in it.
         """
         target = wire.resolve_input(document, source, file, filename, disk=True)
-        options = {'read_mode': read_mode, 'page_range': page_range, 'chunking': chunking}
+        options = {
+            'read_mode': read_mode,
+            'page_range': page_range,
+            'chunking': chunking,
+            'blocks': blocks,
+            'images': images,
+        }
         return self._send(wire.op_call('/v1/markdown', MarkdownResponse, target, options, destination), timeout)
 
     def render(
@@ -264,15 +276,25 @@ class AsyncPapyrus:
         read_mode: ReadModeName | None = None,
         page_range: str | None = None,
         chunking: ChunkingOptions | None = None,
+        blocks: bool | None = None,
+        images: ImageModeName | None = None,
         destination: str | None = None,
         timeout: Timeout | None = None,
     ) -> MarkdownResponse:
         """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`
 
         `page_range` reads only those pages, from 1 (`"1-5,8"`): PDFs in every mode, other paged formats with `ocr`.
+        `blocks` adds `document`, the pages as typed blocks with offsets and, for PDFs and Mistral OCR, bounding boxes;
+        `images="embed"` puts the image bytes in it.
         """
         target = wire.resolve_input(document, source, file, filename, disk=False)
-        options = {'read_mode': read_mode, 'page_range': page_range, 'chunking': chunking}
+        options = {
+            'read_mode': read_mode,
+            'page_range': page_range,
+            'chunking': chunking,
+            'blocks': blocks,
+            'images': images,
+        }
         return await self._send(wire.op_call('/v1/markdown', MarkdownResponse, target, options, destination), timeout)
 
     async def render(

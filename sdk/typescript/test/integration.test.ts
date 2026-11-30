@@ -43,7 +43,7 @@ describe('operations', () => {
 
     assert.match(text(doc.result), /\| pen \| 2 \|/)
     assert.deepEqual([doc.source.name, doc.source.label], ['prezzi è.csv', 'csv'])
-    assert.deepEqual(doc.options, { readMode: 'text' })
+    assert.deepEqual(doc.options, { readMode: 'text', blocks: false, images: 'omit' })
     assert.equal(doc.chunks, undefined)
     assert.ok(doc.requestId)
   })
@@ -55,6 +55,33 @@ describe('operations', () => {
     assert.match(text(doc.result), /^<!-- Page number: 2 -->/)
     assert.doesNotMatch(text(doc.result), /Page number: 1 /)
     assert.equal(doc.source.pageCount, 3)
+  })
+
+  test('blocks of a Markdown document', async () => {
+    const file = new File(['# Title\n\nSome *text*\n'], 'a.md')
+
+    const doc = await client.markdown(file, { blocks: true })
+
+    assert.equal(doc.options.images, 'omit')
+    const content = text(doc.result)
+    assert.deepEqual(doc.document?.offset, [0, content.length])
+    const [page] = doc.document?.children ?? []
+    assert.ok(page)
+    assert.equal(page.index, undefined)
+    const [header, paragraph] = page.children
+    assert.ok(header?.type === 'header' && paragraph?.type === 'text')
+    assert.deepEqual([header.level, header.content], [1, 'Title'])
+    assert.ok(paragraph.offset)
+    assert.equal(content.slice(...paragraph.offset), 'Some *text*')
+  })
+
+  test('blocks of selected PDF pages', async () => {
+    const doc = await client.markdown(pdf(3), { filename: 'a.pdf', readMode: 'text', pageRange: '2-3', blocks: true })
+
+    assert.deepEqual(
+      doc.document?.children.map((page) => page.index),
+      [1, 2],
+    )
   })
 
   test('chunks of a File', async () => {

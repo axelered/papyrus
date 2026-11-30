@@ -1,9 +1,8 @@
-from typing import Annotated, Literal, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 from uuid import UUID, uuid4
 
-from pydantic import Discriminator, Field, PrivateAttr, Tag, TypeAdapter
+from pydantic import ConfigDict, Discriminator, Field, PrivateAttr, Tag, TypeAdapter
 
-from server.blocks.bbox import BoundingBox
 from server.types.common import ApiModel
 
 # the idp block model (idp/src/ai/blocks/block.py) on ApiModel, plus CodeBlock (adr/blocks.md, Model)
@@ -19,17 +18,26 @@ class TextOffset(NamedTuple):
 
 
 _TYPE = 'Block kind, the discriminator of the union'
-_ID = 'Deterministic per source: the same file gives the same ids'
+_ID = 'Deterministic: the same file read by the same reader gives the same ids'
 _OFFSET = '`[lower, upper)` character offsets into `result.content`, `upper` exclusive'
 _BBOX = '`[x1, y1, x2, y2]` as fractions of the page, null when the reader has no layout'
 
 
+def _id_required(schema: dict[str, Any]) -> None:
+    """The serializer assigns every id: required for clients, generated only when a block is built in code"""
+    schema['required'] = sorted({*schema.get('required', []), 'id'})
+
+
 class _BlockBase(ApiModel):
+    model_config = ConfigDict(json_schema_extra=_id_required)
+
     type: str
     id: UUID = Field(default_factory=uuid4, description=_ID)
-    offset: TextOffset | None = Field(default=None, description=_OFFSET)
-    bbox: BoundingBox | None = Field(default=None, description=_BBOX)
-    metadata: dict[str, bool | int | float | str | bytes] = Field(default_factory=dict, description='Always empty')
+    # plain tuples on the wire, so the SDKs mirror no tuple components; built as TextOffset and BoundingBox
+    offset: tuple[int, int] | None = Field(default=None, description=_OFFSET)
+    bbox: tuple[float, float, float, float] | None = Field(default=None, description=_BBOX)
+    # idp also allows bytes, which JSON cannot carry
+    metadata: dict[str, bool | int | float | str] = Field(default={}, description='Always empty')
 
 
 class TextBlock(_BlockBase):
@@ -80,7 +88,7 @@ class PageBlock(_BlockBase):
     index: int | None = Field(
         default=None, description='Page in the document from 0 (page number - 1), null for formats without pages'
     )
-    children: list[DataBlock] = Field(default_factory=list, description='Blocks in reading order')
+    children: list[DataBlock] = Field(default=[], description='Blocks in reading order')
     summary: str | None = Field(default=None, description='Always null')
 
 
@@ -88,7 +96,7 @@ class PagedDocument(_BlockBase):
     """The document as pages of blocks; `result.content` is its markdown"""
 
     type: Literal['document'] = Field(default='document', description=_TYPE)
-    children: list[PageBlock] = Field(default_factory=list, description='Pages in document order')
+    children: list[PageBlock] = Field(default=[], description='Pages in document order')
     summary: str | None = Field(default=None, description='Always null')
     title: str | None = Field(default=None, description='Document title, when extracted')
 

@@ -1,9 +1,10 @@
 import base64
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 from pydantic.alias_generators import to_camel
 
 # mirrors server/types without bounds and validators, test/test_schema.py fails when they drift (adr/sdk-python.md)
@@ -37,6 +38,13 @@ class ReadMode(StrEnum):
     TEXT = 'text'
     AUTO = 'auto'
     OCR = 'ocr'
+
+
+class ImageMode(StrEnum):
+    """Whether image blocks carry their bytes as a data URL"""
+
+    OMIT = 'omit'
+    EMBED = 'embed'
 
 
 class Tokenizer(StrEnum):
@@ -201,6 +209,10 @@ class MarkdownOptions(ApiModel):
     page_range: str | None = None
     """ Pages read, from 1, normalized by the server (`8, 1-3` is `1-3,8`) """
     chunking: ChunkingOptions | None = None
+    blocks: bool = False
+    """ Adds `document`: the pages as typed blocks with offsets into `result.text` """
+    images: ImageMode = ImageMode.OMIT
+    """ `embed` fills `image_url` of image blocks where the reader has the bytes; only with `blocks` """
 
 
 class ThumbnailOptions(ApiModel):
@@ -259,6 +271,78 @@ class Chunk(ApiModel):
     tokens: int
 
 
+class BlockBase(ApiModel):
+    """Fields of every block; null fields are omitted by the server and None here"""
+
+    id: UUID
+    """Deterministic: the same file read by the same reader gives the same ids"""
+    offset: tuple[int, int] | None = None
+    """`(lower, upper)` character offsets into `result.text`, `upper` exclusive"""
+    bbox: tuple[float, float, float, float] | None = None
+    """`(x1, y1, x2, y2)` as fractions of the page, None when the reader has no layout"""
+    metadata: dict[str, bool | int | float | str] = {}
+
+
+class TextBlock(BlockBase):
+    """A run of text: paragraph, list, quote or raw HTML, inline markdown kept"""
+
+    type: Literal['text'] = 'text'
+    content: str | None = None
+
+
+class HeaderBlock(TextBlock):
+    type: Literal['header'] = 'header'  # type: ignore[assignment]
+    level: int = 0
+    """Heading level, 0 when unknown"""
+
+
+class TableBlock(TextBlock):
+    """`content` is a pipe table"""
+
+    type: Literal['table'] = 'table'  # type: ignore[assignment]
+
+
+class CodeBlock(TextBlock):
+    """`content` is the code without the fence"""
+
+    type: Literal['code'] = 'code'  # type: ignore[assignment]
+    language: str | None = None
+
+
+class ImageBlock(BlockBase):
+    type: Literal['img'] = 'img'
+    image_url: str | None = Field(default=None, repr=False)
+    """The image as a data URL, only with `images="embed"`"""
+    annotation: str | None = None
+
+
+DataBlock = Annotated[
+    Annotated[TextBlock, Tag('text')]
+    | Annotated[HeaderBlock, Tag('header')]
+    | Annotated[TableBlock, Tag('table')]
+    | Annotated[CodeBlock, Tag('code')]
+    | Annotated[ImageBlock, Tag('img')],
+    Discriminator('type'),
+]
+
+
+class PageBlock(BlockBase):
+    type: Literal['page'] = 'page'
+    index: int | None = None
+    """Page in the document from 0 (page number - 1), None for formats without pages"""
+    children: list[DataBlock] = []
+    summary: str | None = None
+
+
+class PagedDocument(BlockBase):
+    """The document as pages of blocks; `result.text` is its markdown"""
+
+    type: Literal['document'] = 'document'
+    children: list[PageBlock] = []
+    summary: str | None = None
+    title: str | None = None
+
+
 class OpModel(ApiModel):
     source: Source
     request_id: str | None = Field(default=None, exclude=True)
@@ -273,6 +357,8 @@ class MarkdownResponse(OpResponse):
     options: MarkdownOptions
     chunks: list[Chunk] | None = None
     """Present with `chunking`, None with a destination"""
+    document: PagedDocument | None = None
+    """Present with `blocks`, None with a destination"""
 
 
 class ThumbnailResponse(OpResponse):

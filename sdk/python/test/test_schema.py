@@ -18,7 +18,7 @@ MODELS = {
     for name, value in vars(models).items()
     if isinstance(value, type) and value.__module__ == models.__name__ and name not in {'ApiModel', 'FileInfo'}
 }
-BASES = {'OpModel', 'OpResponse'}
+BASES = {'OpModel', 'OpResponse', 'BlockBase'}
 
 
 @pytest.fixture
@@ -51,6 +51,9 @@ def _normalize(value: Any) -> Any:
         return value
     if '$ref' in value:
         value = {**value, '$ref': value['$ref'].rsplit('/', 1)[-1]}
+    if isinstance(value.get('mapping'), dict):
+        # discriminator targets, `#/$defs/` here and `#/components/schemas/` on the server
+        value = {**value, 'mapping': {key: ref.rsplit('/', 1)[-1] for key, ref in value['mapping'].items()}}
     return {
         key: _normalize(item)
         for key, item in value.items()

@@ -8,6 +8,7 @@ export const imageFormat = z.enum(['png', 'jpeg', 'webp'])
 export const fit = z.enum(['contain', 'cover'])
 export const waitUntil = z.enum(['load', 'domcontentloaded', 'networkidle'])
 export const readMode = z.enum(['text', 'auto', 'ocr'])
+export const imageMode = z.enum(['omit', 'embed'])
 export const tokenizer = z.enum(['o200k_base', 'cl100k_base', 'word', 'character'])
 export const encoding = z.enum(['utf-8', 'base64'])
 export const formatGroup = z.enum([
@@ -60,6 +61,8 @@ export type Fit = z.infer<typeof fit>
 export type WaitUntil = z.infer<typeof waitUntil>
 /** Where the Markdown comes from: the text stored in the file, or page images read by a vision model */
 export type ReadMode = z.infer<typeof readMode>
+/** Whether image blocks carry their bytes as a data URL */
+export type ImageMode = z.infer<typeof imageMode>
 export type Tokenizer = z.infer<typeof tokenizer>
 /** How `result.content` carries the artifact */
 export type Encoding = z.infer<typeof encoding>
@@ -126,6 +129,8 @@ export const markdownOptions = z.object({
   readMode,
   pageRange: z.optional(z.string()),
   chunking: z.optional(chunkingOptions),
+  blocks: z.boolean(),
+  images: imageMode,
 })
 
 export const thumbnailOptions = z.object({
@@ -160,7 +165,8 @@ export const inspectOptions = z.object({})
 export type ChunkingOptions = z.infer<typeof chunkingOptions>
 /**
  * `readMode` in a response is the mode used, `text` or `ocr`: `auto` resolves per document, formats without pages fall back to `text`.
- * `pageRange` reads only those pages, from 1 (`'1-5,8'`): PDFs in every mode, other paged formats with `ocr`; a response echoes it normalized
+ * `pageRange` reads only those pages, from 1 (`'1-5,8'`): PDFs in every mode, other paged formats with `ocr`; a response echoes it normalized.
+ * `blocks` adds `document`, the pages as typed blocks; `images: 'embed'` puts the image bytes in it
  */
 export type MarkdownOptions = z.infer<typeof markdownOptions>
 export type ThumbnailOptions = z.infer<typeof thumbnailOptions>
@@ -188,11 +194,78 @@ export const chunk = z.object({
   tokens: z.int(),
 })
 
+// - - - Blocks
+
+// absent fields are undefined: the server omits null `offset`, `bbox`, `index` and the others
+const blockFields = {
+  id: z.uuid(),
+  offset: z.optional(z.tuple([z.int(), z.int()])),
+  bbox: z.optional(z.tuple([z.number(), z.number(), z.number(), z.number()])),
+  metadata: z.record(z.string(), z.union([z.boolean(), z.int(), z.number(), z.string()])),
+}
+
+export const textBlock = z.object({ type: z.literal('text'), ...blockFields, content: z.optional(z.string()) })
+export const headerBlock = z.object({
+  type: z.literal('header'),
+  ...blockFields,
+  content: z.optional(z.string()),
+  level: z.int(),
+})
+export const tableBlock = z.object({ type: z.literal('table'), ...blockFields, content: z.optional(z.string()) })
+export const codeBlock = z.object({
+  type: z.literal('code'),
+  ...blockFields,
+  content: z.optional(z.string()),
+  language: z.optional(z.string()),
+})
+export const imageBlock = z.object({
+  type: z.literal('img'),
+  ...blockFields,
+  imageUrl: z.optional(z.string()),
+  annotation: z.optional(z.string()),
+})
+const dataBlock = z.discriminatedUnion('type', [textBlock, headerBlock, tableBlock, codeBlock, imageBlock])
+export const pageBlock = z.object({
+  type: z.literal('page'),
+  ...blockFields,
+  index: z.optional(z.int()),
+  children: z.array(dataBlock),
+  summary: z.optional(z.string()),
+})
+export const pagedDocument = z.object({
+  type: z.literal('document'),
+  ...blockFields,
+  children: z.array(pageBlock),
+  summary: z.optional(z.string()),
+  title: z.optional(z.string()),
+})
+
+/** Paragraph, list, quote or raw HTML, inline Markdown kept */
+export type TextBlock = z.infer<typeof textBlock>
+/** `level` is 0 when unknown, written as 1 */
+export type HeaderBlock = z.infer<typeof headerBlock>
+/** `content` is a pipe table */
+export type TableBlock = z.infer<typeof tableBlock>
+/** `content` is the code without the fence */
+export type CodeBlock = z.infer<typeof codeBlock>
+/** `imageUrl` is a data URL, only with `images: 'embed'` */
+export type ImageBlock = z.infer<typeof imageBlock>
+/** A block of a page, discriminated by `type` */
+export type DataBlock = z.infer<typeof dataBlock>
+/** `index` is the page in the document from 0, undefined for formats without pages */
+export type PageBlock = z.infer<typeof pageBlock>
+/**
+ * The document as pages of blocks. `offset` is `[lower, upper)` into `result.content` in code points (Python string
+ * indices), `bbox` is `[x1, y1, x2, y2]` as fractions of the page; ids are deterministic per file and reader
+ */
+export type PagedDocument = z.infer<typeof pagedDocument>
+
 export const markdownResponse = z.object({
   source,
   result,
   options: markdownOptions,
   chunks: z.optional(z.array(chunk)),
+  document: z.optional(pagedDocument),
 })
 
 export const thumbnailResponse = z.object({ source, result, options: thumbnailOptions })
@@ -213,7 +286,7 @@ export type InspectChecks = z.infer<typeof inspectChecks>
  * presentation read with `ocr`, `page` is where the chunk starts in the other documents read with `ocr`
  */
 export type Chunk = z.infer<typeof chunk>
-/** `chunks` is present with `chunking`, and absent with a destination */
+/** `chunks` is present with `chunking` and `document` with `blocks`, both absent with a destination */
 export type MarkdownResponse = z.infer<typeof markdownResponse> & Traced
 export type ThumbnailResponse = z.infer<typeof thumbnailResponse> & Traced
 export type RenderResponse = z.infer<typeof renderResponse> & Traced

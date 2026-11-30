@@ -23,7 +23,8 @@
 | `PageBlock` | `page` | `index`, `children: DataBlock[]`, `summary` (`index` serialized before `children`) |
 | `PagedDocument` | `document` | `children: PageBlock[]`, `summary`, `title` |
 
-- Base fields of every block: `id`, `offset`, `bbox`, `metadata` (as idp).
+- Base fields of every block: `id`, `offset`, `bbox`, `metadata` (as idp). `metadata` values are `bool | int | float | str`: idp also allows `bytes`, which JSON cannot carry.
+- Schema: `id` is required (the serializer always sets it), `children` and `metadata` have literal defaults, so the SDKs type them as always present; `offset` and `bbox` are plain tuples on the wire (`TextOffset` and `BoundingBox` build them), so OpenAPI has no tuple components.
 - `id`: `uuid5(NAMESPACE, f'{source sha256}:{reader}:{page index}:{position}')`, assigned by the serializer; `reader` is `liteparse`, `markitdown`, `code`, `mistral` or `qwen` (`OcrAdapter.name`). The same source read by the same reader gives the same ids; another reader (`text` and `ocr`, or another OCR backend) gives other blocks, so other ids (idp uses `uuid4`, still a valid UUID for it).
 - `offset`: `[lower, upper]` character offsets into `result.content`, the same space as `chunks[].start/end`; set on data blocks and pages (marker included). todo: idp documents the pair as inclusive; Papyrus uses `upper` exclusive like `chunks[].end`, align idp's docstring.
 - `bbox`: `[x1, y1, x2, y2]` fractions of the page, clamped and rounded to 4 decimals (`BoundingBox.normalize`, `server/blocks/bbox.py`); `null` when the reader has no layout.
@@ -135,7 +136,7 @@ class OcrAdapter(ABC):
 ## Surface
 
 - Request model and OpenAPI: `blocks`, `images` (`ImageMode` enum), the `document` section with the block union as named components.
-- Python and TypeScript SDKs: options and block types.
+- Python and TypeScript SDKs: `blocks` and `images` options, `ImageMode`, the block models and `document` on the markdown response; parity tests cover them (the TypeScript one ignores zod spellings: closed tuples, record key types, the uuid pattern, the union discriminator).
 - Bruno: a PDF in `text` with blocks, `ocr` with Mistral blocks (described if no backend), a DOCX with one page without `index`, `images: embed`.
 - Docs: markdown and OCR guides; `adr/markdown.md`, `adr/ocr.md` (adapter contract, page markers from the serializer), `adr/liteparse.md` (`extract_blocks`, out of scope line).
 

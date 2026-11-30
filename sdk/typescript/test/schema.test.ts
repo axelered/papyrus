@@ -53,6 +53,7 @@ function normalize(value: unknown): unknown {
   return Object.fromEntries(
     entries
       .filter(([key]) => !IGNORED.has(key) && key !== 'properties' && key !== 'required')
+      .filter(([key, item]) => !zodOnly(key, item, value))
       .map(([key, item]) => [key, normalize(item)])
       .concat(
         isRecord(value.properties)
@@ -60,6 +61,18 @@ function normalize(value: unknown): unknown {
           : [],
       ),
   )
+}
+
+/**
+ * Spellings that differ without changing the contract: zod closes tuples (`items: false`, the server bounds them),
+ * types record keys (always strings in JSON) and adds a uuid pattern; the server names the union discriminator
+ * (every member also has its `type` const)
+ */
+function zodOnly(key: string, item: unknown, schema: Schema): boolean {
+  if (key === 'items' && item === false) return Array.isArray(schema.prefixItems)
+  if (key === 'propertyNames') return isRecord(item) && item.type === 'string'
+  if (key === 'pattern') return schema.format === 'uuid'
+  return key === 'discriminator'
 }
 
 function component(name: string): Schema {
