@@ -69,7 +69,8 @@ The [formats table](./formats#by-operation) lists every format with its OCR beha
 
 - Every page starts with `<!-- Page number: N -->`, single-page documents included. Presentations use `<!-- Slide number: N -->`. With chunking, `chunks[].page` or `chunks[].slide` is where each chunk starts.
 - Tables become Markdown tables, and formulas become LaTeX.
-- Page headers and footers stay, so letterheads and invoice numbers are kept. Pictures are left out, but text inside them is read.
+- Page headers and footers stay, so letterheads and invoice numbers are kept. Text inside pictures is read. Mistral also writes each picture as `![]()`, the other backends leave pictures out.
+- With [`blocks`](./markdown#cite-and-highlight-with-blocks), Mistral returns its own layout: every block has a `bbox` on the page, and `images: embed` adds the pictures it cropped. The other backends return blocks without `bbox`.
 - Text stays in the language of the document, without translation or correction.
 - The model decides heading levels one page at a time, so `chunks[].headings` is less reliable than for a Word file. A paragraph can continue across pages, and a table that spans two pages becomes two tables.
 

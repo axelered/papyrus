@@ -34,7 +34,7 @@ curl http://127.0.0.1:8000/v1/markdown \
     "encoding": "utf-8",
     "content": "# Service levels\n\nEvery plan includes monitoring, incident response and a named engineer.\n\n## Response times\n\n| Severity | First response | Resolution target |\n| --- | --- | --- |\n| Critical | 15 minutes | 4 hours |\n…"
   },
-  "options": {"readMode": "text"}
+  "options": {"readMode": "text", "blocks": false, "images": "omit"}
 }
 ```
 
@@ -79,6 +79,49 @@ curl http://127.0.0.1:8000/v1/markdown \
 - PDFs accept it in every mode. Images, presentations and Word documents accept it with `readMode: ocr`; Word pages are the pages of the LibreOffice layout, which can differ from Word's. Spreadsheets, HTML, CSV and other formats without pages reject it.
 - With OCR, only the selected pages count against the page limit, so you can read a long document in slices.
 
+## Cite and highlight with blocks
+
+Set `blocks` to get the pages as typed blocks next to the Markdown, to show where a chunk or an answer comes from:
+
+```shell
+curl http://127.0.0.1:8000/v1/markdown \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"options": {"blocks": true}};type=application/json' \
+  -F file=@bill_of_lading.pdf
+```
+
+```json
+"document": {
+  "type": "document",
+  "offset": [0, 1895],
+  "children": [
+    {
+      "type": "page",
+      "index": 0,
+      "offset": [0, 1895],
+      "children": [
+        {
+          "type": "header",
+          "id": "f981078e-9886-5a8e-812b-73865e289a61",
+          "offset": [25, 46],
+          "bbox": [0.0458, 0.0339, 0.9542, 0.0605],
+          "content": "Acme BILL OF LADING",
+          "level": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Blocks are `header`, `text` (paragraphs, lists, quotes), `table`, `code` and `img`, in reading order. `content` is their Markdown.
+- `offset` is `[start, end)` in `result.content`, end excluded, like `chunks[].start` and `chunks[].end`: a chunk starts on a block, so its blocks are the ones whose offsets fall inside it. Offsets count Unicode code points; JavaScript strings count UTF-16 units, so an emoji or another character outside the Basic Multilingual Plane shifts them by one.
+- `bbox` is `[x1, y1, x2, y2]` as fractions of the page, top left origin: multiply by the size of a [page image](./images) to draw a highlight. PDFs read as text and pages read by the Mistral OCR backend have it; other documents and backends omit it.
+- `index` is the page from 0 (page number minus 1). Formats without pages, such as Word read as text or HTML, are one page without `index`.
+- `id` is the same each time the same file is read the same way, so you can store it. Reading the file in another mode, or with another OCR backend, gives other blocks and other ids.
+- Images are written as `![]()` in the Markdown. Set `images` to `embed` to get their bytes as a data URL in `imageUrl`, for PDFs and Mistral; a page full of pictures can make the response several megabytes.
+- With `output: file` or a `destination`, the output becomes the JSON document, as with [chunking](./chunking).
+
 ## Get a file instead of JSON
 
 Set `output` to `file` to receive the Markdown itself, named after the source:
@@ -95,7 +138,7 @@ The response is `text/markdown; charset=utf-8` with `Content-Disposition: attach
 
 ## What each format gives you
 
-- PDF: the text layer, with headings and tables, one page marker per page. Scanned pages have no text layer: `auto` reads them with OCR when the server has a model, otherwise they come back empty; see [OCR](./ocr).
+- PDF: the text layer, with headings, lists and tables, one page marker per page; pictures are written as `![]()`. Scanned pages have no text layer: `auto` reads them with OCR when the server has a model, otherwise they come back empty; see [OCR](./ocr).
 - Word, PowerPoint, Excel: headings, lists and tables. Slides keep their text, tables and notes; spreadsheets become one table per sheet.
 - Legacy and OpenDocument (`.doc`, `.ppt`, `.rtf`, `.odt`, `.odp`, `.ods`): converted with LibreOffice first, so expect a slower response than the OOXML equivalents.
 - HTML and web pages: the page as Markdown, including navigation and footer text. Links stay relative when the page uses relative links.

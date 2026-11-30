@@ -62,7 +62,8 @@ Remote service of `adr/architecture.md`; pages come from `adr/render.md`.
 
 ### Page Markers
 
-- Each page starts with a marker, also in single-page documents; pages are joined by a blank line.
+- Each page starts with a marker, also in single-page documents; pages are joined by a blank line. The block
+  serializer writes them (`adr/blocks.md`, Serializer).
 - Presentations: `<!-- Slide number: N -->`, as markitdown writes it, so `chunks[].slide` works in both modes.
 - Others: `<!-- Page number: N -->`, from 1; sets `chunks[].page`, the page the chunk starts on. PDFs read in `text`
   mode carry the same markers (`adr/liteparse.md`).
@@ -76,11 +77,11 @@ Remote service of `adr/architecture.md`; pages come from `adr/render.md`.
 
 ```
 server/ocr/
-  base.py       OcrAdapter: read(image: Path) -> str, aclose(), dpi, max_pixels; OcrError hierarchy
+  base.py       OcrAdapter: read(image: Path, images: bool) -> PageBlock, aclose(), name, dpi, max_pixels; OcrError hierarchy
   qwen.py       openai SDK, prompt, parameters, cleaning
   mistral.py    mistralai SDK, parameters, cleaning
   classify/     auto mode classifiers, run in the markdown pool (adr/ocr-auto.md)
-server/services/ocr.py   OcrService(render, convert, markdown): configured, accepts, read(document, workspace, target, chunking, chunks_target)
+server/services/ocr.py   OcrService(render, convert, markdown): configured, accepts, read(document, workspace, target, chunking, chunks_target, pages, document_target, images)
 ```
 
 - **Layering:** `server/ocr/` imports stdlib and third-party only, like `utils/`; only `services/ocr.py` (adapters),
@@ -92,8 +93,9 @@ server/services/ocr.py   OcrService(render, convert, markdown): configured, acce
 - **Adapter cleaning:** only what its model adds (table below). `dpi` and `max_pixels` default to the Qwen values,
   which Mistral accepts; an adapter overrides them when its model needs other ones.
 - **Service:** owns the whole OCR read of a document: conversion to PDF, page renders, slots, retries, error
-  mapping, page markers and the final chunk call. Every adapter answer is normalized by the service: markers emitted
-  by the model are stripped (they would corrupt `chunks[].page`), `\r\n` becomes `\n`, the page is trimmed. Depends on `RenderService`, `ConvertService` and `MarkdownService`
+  mapping, the document serialization and the final chunk call. Adapters return a `PageBlock` (`adr/blocks.md`, OCR
+  Adapters); the service normalizes every block: markers emitted by the model are stripped (they would corrupt
+  `chunks[].page`), `\r\n` becomes `\n`, content is trimmed. Depends on `RenderService`, `ConvertService` and `MarkdownService`
   (chunking) per `adr/architecture.md`, Services; the coordinator only routes. Identical for every adapter. SDK retries are disabled
   (`max_retries=0`, no `retry_config`), otherwise they multiply with ours and hold the slot while waiting.
 - **Imports:** only the SDK of the configured `type`, in the API process, so deployments without OCR pay nothing.

@@ -6,12 +6,13 @@ service conventions of `adr/architecture.md`.
 
 ## Contract
 
-- Request: the common `OpRequest` fields plus `options.readMode` (`text` | `ocr`, see `adr/ocr.md`) and
-  `options.chunking` (optional, see `adr/chunking.md`).
+- Request: the common `OpRequest` fields plus `options.readMode` (`text` | `ocr`, see `adr/ocr.md`),
+  `options.chunking` (optional, see `adr/chunking.md`) and `options.blocks`, `options.images` (`adr/blocks.md`).
+- Every reader builds the document as blocks; the markdown is serialized from them (`adr/blocks.md`).
 - `output` defaults to `json`. Responses follow `adr/api.md`: `source.title` is the extracted title, `result` is
   `<source stem>.md` (`text/markdown; charset=utf-8`, `utf-8` content), `chunks` is a data section.
-- Without chunking the op file is the markdown; with chunking it is the JSON document (`<stem>.json`), for
-  `output=file` and `destination` alike.
+- Without data sections the op file is the markdown; with chunking or blocks it is the JSON document (`<stem>.json`),
+  for `output=file` and `destination` alike.
 
 ```shell
 curl -H "Authorization: Bearer $KEY" -F file=@report.docx http://localhost:8000/v1/markdown
@@ -22,7 +23,8 @@ curl -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
 
 ## Service
 
-- `MarkdownService` (pool kind), worker `convert_to_markdown(source, target) -> title`.
+- `MarkdownService` (pool kind), worker `convert_to_markdown(source, out) -> title`; `out` (`Outputs`) holds the
+  markdown, chunks and document targets. markitdown's markdown goes through the block parser and is serialized back.
 - One `MarkItDown(enable_plugins=False)` per worker process, created on first task.
 - Markdown is written with `\n` newlines regardless of platform.
 - Sizing heuristics: `processes = workers.processes`, timeout 120s, `max_tasks` 100.
@@ -42,7 +44,7 @@ curl -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
 - Derived formats with group `code` skip markitdown: a second worker function (`fence_code`, same pool) decodes the
   file and wraps it in one fenced block tagged with the label (```` ```python ````). Decoding tries strict UTF-8
   (BOM aware) first and uses `charset_normalizer` only otherwise, since short single-byte texts are ambiguous
-  between code pages. Line endings are normalized to `\n`.
+  between code pages. Line endings are normalized to `\n`. The file is one `CodeBlock` (`adr/blocks.md`), serialized with this fence.
 - The fence length is `max(3, longest backtick run in the content + 1)` so embedded fences cannot break out.
 - Rationale: markitdown passes code through as raw text, where `#` comments become markdown headings and corrupt
   heading-based chunking.

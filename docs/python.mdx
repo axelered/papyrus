@@ -94,6 +94,24 @@ for chunk in doc.chunks or []:
 
 `options.read_mode` is the mode the server used, `text` or `ocr`: formats without pages, and spreadsheets, are read as `text`. Raise the client `timeout` together with `limits.deadline` for long documents, or read them in slices with `page_range='1-50'` ([Read selected pages](./markdown#read-selected-pages)).
 
+## Cite with blocks
+
+`blocks=True` adds `doc.document`, the pages as typed blocks with their offsets in the Markdown and, for PDFs and Mistral OCR, their box on the page ([Cite and highlight with blocks](./markdown#cite-and-highlight-with-blocks)):
+
+```python
+from papyrus_sdk import HeaderBlock
+
+doc = client.markdown(Path('bill_of_lading.pdf'), blocks=True)
+
+for page in doc.document.children:
+    for block in page.children:
+        if isinstance(block, HeaderBlock):
+            start, end = block.offset
+            print(page.index, block.level, doc.result.text[start:end], block.bbox)
+```
+
+Blocks are `TextBlock`, `HeaderBlock`, `TableBlock`, `CodeBlock` and `ImageBlock`; `block.type` tells them apart too. Fields the server omits, such as `bbox` without a layout, are `None`. `images='embed'` fills `ImageBlock.image_url`.
+
 ## Read the result
 
 | Accessor | Returns |

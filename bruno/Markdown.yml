@@ -28,6 +28,8 @@ docs:
     The default `options.readMode` is `auto`: images, presentations, and PDF or Word documents whose text cannot be extracted, such as scans, are read page by page by the vision model configured on the server; everything else is extracted from the text stored in the file. Set `ocr` to read every page with the model, or `text` to never use it. `options.readMode` in the response is the mode used. Without a model on the server, `auto` extracts text only, so scans return little or nothing and images fail with `415 unsupported_format`, as do corrupt and encrypted files. Legacy formats such as `.doc` and `.ppt` are converted with LibreOffice first and take longer.
 
     PDFs and documents read with OCR start each page with a `<!-- Page number: N -->` marker. `options.pageRange` reads only some pages (`1-5,8`): PDFs in every mode, images, presentations and Word documents with `ocr`. Markers keep the page numbers of the document, and `ocr.max_pages` counts only the selected pages, so a long document can be read in slices.
+
+    `options.blocks` adds `document`: the pages as typed blocks (headings, text, tables, code, images) in reading order, each with its `offset` in `result.content` and, for PDFs read as text and pages read by Mistral, its `bbox` on the page as fractions. Use them to cite and highlight where a chunk or an answer comes from: a chunk's `start` and `end` fall on block offsets. Ids are stable for the same file read the same way. Images are written as `![]()` in the Markdown; `options.images: embed` puts their bytes in the image blocks as data URLs, which can make a response several megabytes. With a destination or `output: file`, blocks turn the output into the JSON document, as chunks do.
   type: text/markdown
 
 examples:
@@ -70,7 +72,7 @@ examples:
               "encoding": "utf-8",
               "content": "[Axelered](/)[01Platform](/platform)…\n\n# Automatethe process.\n\nWe automate your processes end to end and own the outcome after go-live.…"
             },
-            "options": { "readMode": "text" }
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
           }
   - name: Convert an uploaded PDF
     description: Upload a file as multipart. Without a `metadata` part the source is the `file` part and every option takes its default. A PDF with a text layer is read as text, with a marker before each page.
@@ -104,15 +106,15 @@ examples:
             },
             "result": {
               "name": "job_application.md",
-              "size": 458,
+              "size": 423,
               "mimeType": "text/markdown",
               "extension": "md",
               "label": "markdown",
               "group": "markup",
               "encoding": "utf-8",
-              "content": "<!-- Page number: 1 -->\n\n# Job Application\n\nFill in every section and sign at the bottom.\n\n## Applicant\n\n---\n\nFull name\n\n…\n\n## Position\n\nPosition applied for\n\n| Contract | Full time | Part time | Internship |\n|---|---|---|---|\n…"
+              "content": "<!-- Page number: 1 -->\n\n# Job Application\n\nFill in every section and sign at the bottom.\n\n## Applicant\n\nFull name\n\n…\n\n## Position\n\nPosition applied for\n\n| Contract | Full time | Part time | Internship |\n|---|---|---|---|\n…"
             },
-            "options": { "readMode": "text" }
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
           }
   - name: Read selected pages
     description: Read only pages 2 and 3 of a 17-page bundle. `pageRange` is echoed normalized, the markers keep the page numbers of the document and `source.pageCount` is the whole document.
@@ -156,9 +158,9 @@ examples:
               "label": "markdown",
               "group": "markup",
               "encoding": "utf-8",
-              "content": "<!-- Page number: 2 -->\n\n## SOM MEDICAL STORE\n\n#### TAXINVOICE\n\n…\n\n<!-- Page number: 3 -->\n\n…"
+              "content": "<!-- Page number: 2 -->\n\nCBPS2589H124\n\nCash\n\n## SOM MEDICAL STORE\n\n…\n\n#### TAXINVOICE\n\n…\n\n<!-- Page number: 3 -->\n\n…"
             },
-            "options": { "readMode": "text", "pageRange": "2-3" }
+            "options": { "readMode": "text", "pageRange": "2-3", "blocks": false, "images": "omit" }
           }
   - name: Read a scanned PDF
     description: Read every page with the vision model of the server. Each page starts with a marker comment and `source.pageCount` is the number of pages.
@@ -204,7 +206,7 @@ examples:
               "encoding": "utf-8",
               "content": "<!-- Page number: 1 -->\n\nAxelered LLC\n\n# Delivery note 2026-117\n\nShipped on 12 November 2026 from Ljubljana.\n\n…\n\n| Item    | Quantity | Weight |\n|---------|----------|--------|\n| Widget  | 3        | 4.5 kg |\n| Gadget  | 1        | 1.2 kg |\n\n<!-- Page number: 2 -->\n\nAxelered LLC\n\n# Terms\n\n…"
             },
-            "options": { "readMode": "ocr" }
+            "options": { "readMode": "ocr", "blocks": false, "images": "omit" }
           }
   - name: Read an image
     description: Images are read in `ocr` mode only. Animated images are read from their first frame.
@@ -248,7 +250,7 @@ examples:
               "encoding": "utf-8",
               "content": "<!-- Page number: 1 -->\n\naxelered\nPLATFORM\nOne platform from\nintake to write-back"
             },
-            "options": { "readMode": "ocr" }
+            "options": { "readMode": "ocr", "blocks": false, "images": "omit" }
           }
   - name: Fall back to text
     description: Formats without pages, such as web pages and spreadsheets, are extracted as text. `options.readMode` in the response is the mode used.
@@ -290,7 +292,265 @@ examples:
               "encoding": "utf-8",
               "content": "[Axelered](/)[01Platform](/platform)…"
             },
-            "options": { "readMode": "text" }
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
+          }
+  - name: Read the layout blocks of a PDF
+    description: Return the pages as typed blocks. Each block has its `offset` in `result.content` and its `bbox` on the page as fractions `[x1, y1, x2, y2]`, so a citation can be highlighted on the page image.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"readMode": "text", "blocks": true}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bill_of_lading.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "bill_of_lading.pdf",
+              "size": 149549,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "result": {
+              "name": "bill_of_lading.md",
+              "size": 1900,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup",
+              "encoding": "utf-8",
+              "content": "<!-- Page number: 1 -->\n\n# Acme BILL OF LADING\n\n## Original, Not Negotiable\n\n| BOL NUMBER | PO / REFERENCE NUMBER | PICKUP DATE | PRO NUMBER |\n|---|---|---|---|\n| 123131231fdasdfsdaf0adfadsf | 1111 | 2026-06-10 | 123hhhga |\n\n…"
+            },
+            "options": { "readMode": "text", "blocks": true, "images": "omit" },
+            "document": {
+              "type": "document",
+              "id": "5a65db62-0514-59a8-80b4-f2bd988d998e",
+              "offset": [0, 1895],
+              "metadata": {},
+              "children": [
+                {
+                  "type": "page",
+                  "id": "3d623861-1e60-52a9-b908-2e8945358c2d",
+                  "offset": [0, 1895],
+                  "metadata": {},
+                  "index": 0,
+                  "children": [
+                    {
+                      "type": "header",
+                      "id": "f981078e-9886-5a8e-812b-73865e289a61",
+                      "offset": [25, 46],
+                      "bbox": [0.0458, 0.0339, 0.9542, 0.0605],
+                      "metadata": {},
+                      "content": "Acme BILL OF LADING",
+                      "level": 1
+                    },
+                    {
+                      "type": "header",
+                      "id": "1669391c-774f-5ff5-a866-d6499b49be12",
+                      "offset": [48, 75],
+                      "bbox": [0.7712, 0.0569, 0.8922, 0.067],
+                      "metadata": {},
+                      "content": "Original, Not Negotiable",
+                      "level": 2
+                    },
+                    {
+                      "type": "table",
+                      "id": "da7f73e3-9a3c-50e5-8cff-c01a180c5df7",
+                      "offset": [77, 223],
+                      "bbox": [0.0556, 0.0995, 0.8203, 0.1216],
+                      "metadata": {},
+                      "content": "| BOL NUMBER | PO / REFERENCE NUMBER | PICKUP DATE | PRO NUMBER |\n|---|---|---|---|\n| 123131231fdasdfsdaf0adfadsf | 1111 | 2026-06-10 | 123hhhga |"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+  - name: Embed the images of a PDF
+    description: With `images` set to `embed`, image blocks carry their bytes as a data URL. The Markdown keeps a bare `![]()` reference, so `result.content` and chunks never carry image bytes.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"readMode": "text", "pageRange": "1", "blocks": true, "images": "embed"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - appalto.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "appalto.pdf",
+              "size": 497016,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 24
+            },
+            "result": {
+              "name": "appalto.md",
+              "size": 2999,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup",
+              "encoding": "utf-8",
+              "content": "<!-- Page number: 1 -->\n\n![]()\n\n# COMUNE DI QUARTO Città Metropolitana di Napoli\n\n# Settore II\n\n**Servizio Pubblica Istruzione**\n\n…"
+            },
+            "options": { "readMode": "text", "pageRange": "1", "blocks": true, "images": "embed" },
+            "document": {
+              "type": "document",
+              "id": "971366fe-139d-5679-9fdd-d6278276eb14",
+              "offset": [0, 2989],
+              "metadata": {},
+              "children": [
+                {
+                  "type": "page",
+                  "id": "f6f91029-a2bc-59c5-b77c-2fb534f45036",
+                  "offset": [0, 2989],
+                  "metadata": {},
+                  "index": 0,
+                  "children": [
+                    {
+                      "type": "img",
+                      "id": "46574a8c-787e-5fb2-80c3-e69fa02910ee",
+                      "offset": [25, 30],
+                      "bbox": [0.4433, 0.1048, 0.5274, 0.1589],
+                      "metadata": {},
+                      "imageUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADMAAAAuCAYAAA…"
+                    },
+                    {
+                      "type": "header",
+                      "id": "9918889c-ad73-591d-a589-69416e90849c",
+                      "offset": [32, 80],
+                      "bbox": [0.3834, 0.1648, 0.6166, 0.1915],
+                      "metadata": {},
+                      "content": "COMUNE DI QUARTO Città Metropolitana di Napoli",
+                      "level": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+  - name: Read the blocks of a scan with Mistral
+    description: With a Mistral OCR backend, pages read with `ocr` have native blocks with bounding boxes, and images found on the page are embedded on request. Other backends return blocks without `bbox`.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"readMode": "ocr", "blocks": true, "images": "embed"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bill_of_lading.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "bill_of_lading.pdf",
+              "size": 149549,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "result": {
+              "name": "bill_of_lading.md",
+              "size": 1985,
+              "mimeType": "text/markdown",
+              "extension": "md",
+              "label": "markdown",
+              "group": "markup",
+              "encoding": "utf-8",
+              "content": "<!-- Page number: 1 -->\n\n# Acme\n\n# BILL OF LADING\n\nOriginal, Not Negotiable\n\n…\n\nSHIPPER SIGNATURE\n\n![]()\n\n…"
+            },
+            "options": { "readMode": "ocr", "blocks": true, "images": "embed" },
+            "document": {
+              "type": "document",
+              "id": "b9a6ee78-8fad-5898-9b80-6867b75006ba",
+              "offset": [0, 1984],
+              "metadata": {},
+              "children": [
+                {
+                  "type": "page",
+                  "id": "a35463d4-66aa-587d-a0f6-a59915e07395",
+                  "offset": [0, 1984],
+                  "metadata": {},
+                  "index": 0,
+                  "children": [
+                    {
+                      "type": "header",
+                      "id": "d51d3431-0447-56e9-8e05-09a985207598",
+                      "offset": [25, 31],
+                      "bbox": [0.0429, 0.0382, 0.1371, 0.0582],
+                      "metadata": {},
+                      "content": "Acme",
+                      "level": 1
+                    },
+                    {
+                      "type": "header",
+                      "id": "b4d72538-f354-552b-8cce-5c49ee4b22a7",
+                      "offset": [33, 49],
+                      "bbox": [0.7688, 0.0359, 0.9547, 0.0532],
+                      "metadata": {},
+                      "content": "BILL OF LADING",
+                      "level": 1
+                    },
+                    {
+                      "type": "img",
+                      "id": "7c1be1b2-8d41-5dac-a54a-48a8fb702685",
+                      "offset": [1586, 1591],
+                      "bbox": [0.7959, 0.5836, 0.9312, 0.6355],
+                      "metadata": {},
+                      "imageUrl": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQN…"
+                    }
+                  ]
+                }
+              ]
+            }
           }
   - name: Chunk a web page for embeddings
     description: Return the Markdown and chunks of at most 256 tokens. Each chunk carries the headings it sits under and its offsets in `result.content`.
@@ -334,6 +594,8 @@ examples:
             },
             "options": {
               "readMode": "text",
+              "blocks": false,
+              "images": "omit",
               "chunking": { "maxTokens": 256, "overlap": 0, "tokenizer": "o200k_base" }
             },
             "chunks": [
@@ -402,6 +664,8 @@ examples:
             },
             "options": {
               "readMode": "text",
+              "blocks": false,
+              "images": "omit",
               "chunking": { "maxTokens": 512, "overlap": 0, "tokenizer": "o200k_base" }
             },
             "chunks": [
@@ -462,6 +726,8 @@ examples:
             },
             "options": {
               "readMode": "ocr",
+              "blocks": false,
+              "images": "omit",
               "chunking": { "maxTokens": 256, "overlap": 0, "tokenizer": "o200k_base" }
             },
             "chunks": [
@@ -524,7 +790,7 @@ examples:
               "label": "markdown",
               "group": "markup"
             },
-            "options": { "readMode": "text" }
+            "options": { "readMode": "text", "blocks": false, "images": "omit" }
           }
   - name: Store chunks in a bucket
     description: With chunking and a destination, the full JSON document is uploaded and the response describes the stored `.json` file, without chunks.
@@ -566,6 +832,8 @@ examples:
             },
             "options": {
               "readMode": "text",
+              "blocks": false,
+              "images": "omit",
               "chunking": { "maxTokens": 256, "overlap": 0, "tokenizer": "o200k_base" }
             }
           }

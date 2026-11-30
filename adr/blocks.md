@@ -138,8 +138,8 @@ class OcrAdapter(ABC):
 
 - Request model and OpenAPI: `blocks`, `images` (`ImageMode` enum), the `document` section with the block union as named components.
 - Python and TypeScript SDKs: `blocks` and `images` options, `ImageMode`, the block models and `document` on the markdown response; parity tests cover them (the TypeScript one ignores zod spellings: closed tuples, record key types, the uuid pattern, the union discriminator).
-- Bruno: a PDF in `text` with blocks, `ocr` with Mistral blocks (described if no backend), a DOCX with one page without `index`, `images: embed`.
-- Docs: markdown and OCR guides; `adr/markdown.md`, `adr/ocr.md` (adapter contract, page markers from the serializer), `adr/liteparse.md` (`extract_blocks`, out of scope line).
+- Bruno: a PDF in `text` with blocks, a PDF page with `images: embed`, Mistral blocks from a real Mistral response; every response echo carries `blocks` and `images`.
+- Docs: markdown (Cite and highlight with blocks, offsets in code points vs UTF-16), OCR and SDK guides; `adr/markdown.md`, `adr/ocr.md` (adapter contract, page markers from the serializer), `adr/liteparse.md` (`extract_blocks`, out of scope line).
 
 ## Tests
 

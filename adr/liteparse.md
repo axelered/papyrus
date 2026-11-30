@@ -27,9 +27,11 @@ LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reade
 | `extract_links` | default (`True`) | Links as `[text](url)`, as markitdown |
 | `target_pages` | the normalized `pageRange`, when set | Only the selected pages are parsed |
 | `quiet` | `True` | No progress output in the worker |
+| `extract_blocks` | `True` | Layout blocks with boxes, rendered by `server/blocks/liteparse.py` (`adr/blocks.md`) |
+| `extract_images` | `options.images: embed` | Bytes of the figure blocks |
 
-- Images, screenshots and word boxes are off; boxes wait for the box API (`adr/ocr-local.md`, Open Questions).
-- Output: each page starts with `<!-- Page number: N -->` (`adr/ocr.md`, Page Markers), `N` the page's number in the document; pages are joined by a blank line. `chunks[].page` follows from the markers as in `ocr` mode.
+- Screenshots and word boxes are off. Images only with `images: embed`; block boxes are in `document` (`adr/blocks.md`).
+- Output: each page starts with `<!-- Page number: N -->` (`adr/ocr.md`, Page Markers), `N` the page's number in the document; pages are joined by a blank line. `chunks[].page` follows from the markers as in `ocr` mode. The page markdown is serialized from the layout blocks, not taken from `pages[].markdown`; it equals LiteParse's own but for image references (`![]()`) and rules.
 - `source.title` stays omitted for PDFs: markitdown sets none either.
 - Errors: LiteParse `ParseError` (corrupt, encrypted, mislabeled) is `415 unsupported_format`, as markitdown failures; anything else is `500 processing_failed`.
 - Dependencies: add `liteparse`; drop the `pdf` extra of markitdown (pdfminer, its only PDF backend). The wheel bundles its own pdfium next to `pypdfium2`. 2.21.3 ships `manylinux_2_28` wheels for amd64 and arm64.
@@ -102,4 +104,4 @@ markitdown against LiteParse 2.21 without OCR (`ocr_enabled=False`, headers and 
 
 - LiteParse for non-PDF formats, its OCR backends and its table model.
 - Open ended ranges, page ranges on formats without pages, per page routing in `auto` (`adr/ocr-auto.md`).
-- Blocks and boxes in the API.
+- Word boxes in the API (block boxes are in `adr/blocks.md`).

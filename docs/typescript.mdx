@@ -126,6 +126,29 @@ for (const chunk of doc.chunks ?? []) console.log(chunk.page, chunk.headings)
 
 `options.readMode` is the mode the server used, `text` or `ocr`: formats without pages, and spreadsheets, are read as `text`. Raise the client `timeout` together with `limits.deadline` for long documents, or read them in slices with `pageRange: '1-50'` ([Read selected pages](./markdown#read-selected-pages)).
 
+## Cite with blocks
+
+`blocks: true` adds `doc.document`, the pages as typed blocks with their offsets in the Markdown and, for PDFs and Mistral OCR, their box on the page ([Cite and highlight with blocks](./markdown#cite-and-highlight-with-blocks)):
+
+```ts
+import { text } from '@axelered/papyrus'
+
+const doc = await client.markdown(await openAsBlob('bill_of_lading.pdf'), {
+  filename: 'bill_of_lading.pdf',
+  blocks: true,
+})
+
+for (const page of doc.document?.children ?? []) {
+  for (const block of page.children) {
+    if (block.type === 'header' && block.offset) {
+      console.log(page.index, block.level, text(doc.result).slice(...block.offset), block.bbox)
+    }
+  }
+}
+```
+
+`block.type` narrows the union: `text`, `header`, `table`, `code` or `img`. Offsets count Unicode code points, the same as `slice` for text without emoji or other characters outside the Basic Multilingual Plane. `images: 'embed'` fills `imageUrl` of image blocks.
+
 ## Read the result
 
 | Function | Returns |

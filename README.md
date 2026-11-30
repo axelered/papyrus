@@ -41,7 +41,7 @@ curl http://127.0.0.1:8000/v1/markdown -H 'Authorization: Bearer dev' -F file=@s
 {
   "source": {"uri": "file://file", "name": "sample.pdf", "size": 18810, "mimeType": "application/pdf", "label": "pdf", "group": "document"},
   "result": {"name": "sample.md", "size": 3092, "mimeType": "text/markdown", "encoding": "utf-8", "content": "Sample PDF\nThis is a simple PDF file. Fun fun fun.\n\n…"},
-  "options": {"readMode": "text"}
+  "options": {"readMode": "text", "blocks": false, "images": "omit"}
 }
 ```
 
