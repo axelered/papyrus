@@ -38,7 +38,7 @@ def _block(layout: Any, images: Mapping[str, Any]) -> DataBlock | None:
     if kind == 'heading':
         return HeaderBlock(level=min(max(layout.level or 1, 1), 6), content=layout.text)
     if kind == 'paragraph':
-        return TextBlock(content=layout.text)
+        return TextBlock(content=_emphasis(layout))
     if kind == 'table':
         return TableBlock(content=_table(layout))
     if kind in ('code', 'grid_fallback'):
@@ -48,6 +48,12 @@ def _block(layout: Any, images: Mapping[str, Any]) -> DataBlock | None:
         return ImageBlock(image_url=_data_url(image) if image is not None else None)
     # rule
     return None
+
+
+def _emphasis(layout: Any) -> str | None:
+    """A paragraph set wholly in bold or italic, marked as LiteParse writes it; inline emphasis is already in `text`"""
+    marker = ('**' if layout.bold else '') + ('*' if layout.italic else '')
+    return f'{marker}{layout.text}{marker[::-1]}' if marker and layout.text else layout.text
 
 
 def _list(items: list[Any], size: BoundingBox) -> TextBlock:

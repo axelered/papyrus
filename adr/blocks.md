@@ -77,13 +77,14 @@ Renderer from `LayoutBlock.kind` in `server/blocks/liteparse.py` (LiteParse obje
 | `kind` | Block |
 |---|---|
 | `heading` | `HeaderBlock`, `level` |
-| `paragraph` | `TextBlock` from `text` (inline markdown kept) |
+| `paragraph` | `TextBlock` from `text` (inline markdown kept), wrapped in `**`/`*` when the whole block is `bold`/`italic` |
 | `list_item` | Consecutive items are one `TextBlock`, a tight list as LiteParse writes it: `marker` when `ordered`, else `-`, indented two spaces per `level` (nesting depth from 0); `bbox` the union of the items |
 | `table` | `TableBlock`: `header` (or the first row when `null`) and `rows` cell text as a pipe table, `\|` escaped, whitespace collapsed, rows padded to the widest |
 | `code`, `grid_fallback` | `CodeBlock`, `lines` joined, `language` from `lang` |
 | `figure` | `ImageBlock`, bytes matched by `id` with `embed` |
 | `rule` | dropped |
 
+- On the sample PDFs (`test/data/`) the serialized pages equal LiteParse's markdown but for image references (`![]()`) and rules.
 - Building our own renderer instead of slicing LiteParse's markdown: slicing breaks silently on escaping or blank lines inside a block.
 - `result.content` has no trailing newline (as OCR output before); a code source ends with its closing fence.
 

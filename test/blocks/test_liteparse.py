@@ -16,7 +16,7 @@ def _rect(x: float, y: float, width: float, height: float) -> Fake:
 
 def _layout(kind: str, **fields) -> Fake:
     values = {'text': None, 'level': None, 'ordered': None, 'marker': None, 'lines': None, 'lang': None}
-    values |= {'header': None, 'rows': None, 'id': None, 'bbox': None}
+    values |= {'header': None, 'rows': None, 'id': None, 'bbox': None, 'bold': False, 'italic': False}
     return Fake(kind=kind, **(values | fields))
 
 
@@ -50,6 +50,17 @@ def test_renders_each_kind():
     assert isinstance(code, CodeBlock) and code.content == 'x = 1\n  y' and code.language == 'python'
     assert isinstance(grid, CodeBlock) and grid.language is None
     assert isinstance(image, ImageBlock) and image.image_url is None
+
+
+def test_paragraphs_keep_their_emphasis():
+    page = page_blocks(
+        _page(
+            _layout('paragraph', text='bold', bold=True),
+            _layout('paragraph', text='italic', italic=True),
+            _layout('paragraph', text='both', bold=True, italic=True),
+        )
+    )
+    assert [block.content for block in page.children] == ['**bold**', '*italic*', '***both***']
 
 
 def test_table_without_header_uses_the_first_row():
