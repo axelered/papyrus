@@ -20,11 +20,11 @@
 | `TableBlock(TextBlock)` | `table` | `content` as a pipe table |
 | `CodeBlock(TextBlock)` | `code` | `language` (fence info string), `content` without the fence; new in Papyrus |
 | `ImageBlock` | `img` | `imageUrl` (data URL), `annotation` |
-| `PageBlock` | `page` | `children: DataBlock[]`, `summary`, `index` |
+| `PageBlock` | `page` | `index`, `children: DataBlock[]`, `summary` (`index` serialized before `children`) |
 | `PagedDocument` | `document` | `children: PageBlock[]`, `summary`, `title` |
 
 - Base fields of every block: `id`, `offset`, `bbox`, `metadata` (as idp).
-- `id`: `uuid5(NAMESPACE, f'{source sha256}:{page index}:{position}')`, assigned by the serializer; the same source gives the same ids (idp uses `uuid4`, still a valid UUID for it).
+- `id`: `uuid5(NAMESPACE, f'{source sha256}:{reader}:{page index}:{position}')`, assigned by the serializer; `reader` is `liteparse`, `markitdown`, `code`, `mistral` or `qwen` (`OcrAdapter.name`). The same source read by the same reader gives the same ids; another reader (`text` and `ocr`, or another OCR backend) gives other blocks, so other ids (idp uses `uuid4`, still a valid UUID for it).
 - `offset`: `[lower, upper]` character offsets into `result.content`, the same space as `chunks[].start/end`; set on data blocks and pages (marker included). todo: idp documents the pair as inclusive; Papyrus uses `upper` exclusive like `chunks[].end`, align idp's docstring.
 - `bbox`: `[x1, y1, x2, y2]` fractions of the page, clamped and rounded to 4 decimals (`BoundingBox.normalize`, `server/blocks/bbox.py`); `null` when the reader has no layout.
 - `index`: page position in the document from **0** (document page number − 1; page markers and `chunks[].page` stay from 1); `null` for formats without pages, which give one `PageBlock`.
@@ -119,7 +119,7 @@ class OcrAdapter(ABC):
 
 ## Serializer
 
-`server/blocks/serialize.py`: `to_markdown(document, sha256) -> str`, filling `offset` and `id` in place.
+`server/blocks/serialize.py`: `to_markdown(document, sha256, reader) -> str`, filling `offset` and `id` in place.
 
 - Each page with an `index` opens with its marker (`adr/ocr.md`, Page Markers); blocks and pages are joined by a blank line; empty blocks are dropped from `children`, except code (an empty code file is still fenced).
 - No cleanup pass after writing (idp's regexes), it would shift the offsets: content is normalized per block before it is written (stripped, `\r\n` to `\n`).

@@ -82,7 +82,7 @@ def test_offsets_on_a_real_pdf():
     parser = LiteParse(ocr_enabled=False, keep_headers_footers=True, quiet=True, extract_blocks=True)
     result = parser.parse(str(DATA / 'bill_of_lading.pdf'))
     document = PagedDocument(children=[page_blocks(page) for page in result.pages])
-    content = to_markdown(document, 'a' * 64)
+    content = to_markdown(document, 'a' * 64, 'liteparse')
 
     assert content.startswith('<!-- Page number: 1 -->\n\n# Acme BILL OF LADING\n\n## Original, Not Negotiable')
     blocks = [block for page in document.children for block in page.children]

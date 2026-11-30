@@ -110,7 +110,7 @@ def convert_to_markdown(source: str, out: Outputs) -> str | None:
         raise UnsupportedFormat('file could not be converted, it may be corrupted or mislabeled') from None
     except Exception as e:
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
-    _write(markdown_to_document(result.markdown, result.title, out.images), source, out)
+    _write(markdown_to_document(result.markdown, result.title, out.images), source, out, 'markitdown')
     return result.title
 
 
@@ -143,7 +143,7 @@ def read_pdf(source: str, out: Outputs, pages: PageRange | None = None) -> int:
     if pages is not None and pages.last > result.total_pages:
         raise PageOutOfRange(f'page {pages.last} is out of range, the document has {result.total_pages} pages')
     images = {image.id: image for image in result.images}
-    _write(PagedDocument(children=[page_blocks(page, images) for page in result.pages]), source, out)
+    _write(PagedDocument(children=[page_blocks(page, images) for page in result.pages]), source, out, 'liteparse')
     return result.total_pages
 
 
@@ -155,7 +155,8 @@ def fence_code(source: str, out: Outputs, language: str) -> None:
         text = decode_text(Path(source).read_bytes())
     except Exception as e:
         raise ProcessingFailed(f'code decoding failed ({type(e).__name__})') from None
-    _write(PagedDocument(children=[PageBlock(children=[CodeBlock(content=text, language=language)])]), source, out)
+    document = PagedDocument(children=[PageBlock(children=[CodeBlock(content=text, language=language)])])
+    _write(document, source, out, 'code')
 
 
 def classify_document(source: str, label: str, pages: PageRange | None = None) -> tuple[bool, str]:
@@ -182,11 +183,11 @@ def _ensure_converter() -> Any:
     return _converter
 
 
-def _write(document: 'PagedDocument', source: str, out: Outputs) -> None:
+def _write(document: 'PagedDocument', source: str, out: Outputs, reader: str) -> None:
     """The markdown serialized from the blocks, chunked on the same text the offsets point into"""
     from server.blocks.serialize import to_markdown
 
-    markdown = to_markdown(document, sha256_file(source))
+    markdown = to_markdown(document, sha256_file(source), reader)
     Path(out.markdown).write_text(markdown, encoding='utf-8', newline='')
     if out.document is not None:
         Path(out.document).write_text(document.model_dump_json(), encoding='utf-8')

@@ -35,7 +35,7 @@ def _env(name: str) -> str:
 
 
 def _check(page: PageBlock) -> None:
-    markdown = to_markdown(PagedDocument(children=[page]), 'live')
+    markdown = to_markdown(PagedDocument(children=[page]), 'live', 'live')
     rows = [[cell.strip() for cell in line.strip('| ').split('|')] for line in markdown.splitlines() if '|' in line]
     assert 'Invoice 2026-117' in markdown
     assert ['Widget', '3', '42.50'] in rows and ['Gadget', '1', '17.00'] in rows

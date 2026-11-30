@@ -30,6 +30,8 @@ def mock_client(handler: Handler) -> httpx2.AsyncClient:
 class FakeAdapter(OcrAdapter):
     """Raises the scripted errors first, then answers; `gate` holds calls in flight"""
 
+    name = 'fake'
+
     def __init__(
         self,
         *errors: Exception,
@@ -69,4 +71,4 @@ def image_size(image: Path) -> str:
 
 def markdown(page: PageBlock) -> str:
     """The page as the service writes it, without a marker"""
-    return to_markdown(PagedDocument(children=[page]), 'a' * 64)
+    return to_markdown(PagedDocument(children=[page]), 'a' * 64, 'fake')

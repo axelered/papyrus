@@ -77,11 +77,11 @@ class PageBlock(_BlockBase):
     """The blocks of one page in reading order"""
 
     type: Literal['page'] = Field(default='page', description=_TYPE)
-    children: list[DataBlock] = Field(default_factory=list, description='Blocks in reading order')
-    summary: str | None = Field(default=None, description='Always null')
     index: int | None = Field(
         default=None, description='Page in the document from 0 (page number - 1), null for formats without pages'
     )
+    children: list[DataBlock] = Field(default_factory=list, description='Blocks in reading order')
+    summary: str | None = Field(default=None, description='Always null')
 
 
 class PagedDocument(_BlockBase):

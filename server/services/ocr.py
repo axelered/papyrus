@@ -163,7 +163,7 @@ class OcrService(Service):
         with stage('pages'):
             blocks = PagedDocument(children=await _in_order(read, numbers, self.config.concurrency))
         blocks.unit = 'Slide' if document.format.group == FormatGroup.PRESENTATION else 'Page'
-        markdown = to_markdown(blocks, await asyncio.to_thread(sha256_file, document.path))
+        markdown = to_markdown(blocks, await asyncio.to_thread(sha256_file, document.path), self.adapter.name)
         target.write_text(markdown, encoding='utf-8', newline='')
         if document_target is not None:
             document_target.write_text(blocks.model_dump_json(), encoding='utf-8')

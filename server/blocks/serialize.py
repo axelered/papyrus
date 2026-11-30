@@ -17,8 +17,11 @@ NAMESPACE = UUID('6f1d0c2e-5b7a-4f3e-9c41-2a8e7d3b9f60')
 _SEPARATOR = '\n\n'
 
 
-def to_markdown(document: PagedDocument, sha256: str) -> str:
+def to_markdown(document: PagedDocument, sha256: str, reader: str) -> str:
     """Markdown of the document; fills `offset` and `id` of the document, its pages and blocks in place
+
+    Ids derive from the source hash and the `reader` (`liteparse`, `markitdown`, `code`, `mistral`, `qwen`): the same
+    file read by another reader has other blocks, so it gets other ids.
 
     Block content is normalized before it is written, so `content[lower:upper]` is the block as written.
     """
@@ -34,9 +37,10 @@ def to_markdown(document: PagedDocument, sha256: str) -> str:
         length += len(text)
         return TextOffset(length - len(text), length)
 
-    document.id = uuid5(NAMESPACE, sha256)
+    source = f'{sha256}:{reader}'
+    document.id = uuid5(NAMESPACE, source)
     for position, page in enumerate(document.children):
-        key = f'{sha256}:{page.index if page.index is not None else position}'
+        key = f'{source}:{page.index if page.index is not None else position}'
         page.id = uuid5(NAMESPACE, key)
         start = None
         if page.index is not None:

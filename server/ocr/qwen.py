@@ -35,6 +35,8 @@ Answer with the Markdown only: no code fence around it, no comments."""
 class QwenAdapter(OcrAdapter):
     """Qwen VL on any OpenAI compatible server"""
 
+    name = 'qwen'
+
     def __init__(
         self,
         model: str,

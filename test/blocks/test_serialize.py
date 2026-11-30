@@ -42,7 +42,7 @@ def test_writes_markers_and_blocks():
         PageBlock(index=1, children=[CodeBlock(content='x = 1\n', language='py')]),
         unit='Slide',
     )
-    content = to_markdown(document, SHA)
+    content = to_markdown(document, SHA, 'markitdown')
     assert content == (
         '<!-- Slide number: 1 -->\n\n## Title\n\nbody\nline\n\n| a |\n|---|\n\n![Logo \\[1\\]]()\n\n'
         '<!-- Slide number: 2 -->\n\n```py\nx = 1\n```'
@@ -57,36 +57,38 @@ def test_writes_markers_and_blocks():
 
 def test_page_without_index_has_no_marker():
     document = _document(PageBlock(children=[TextBlock(content='a'), TextBlock(content='b')]))
-    assert to_markdown(document, SHA) == 'a\n\nb'
+    assert to_markdown(document, SHA, 'markitdown') == 'a\n\nb'
     assert document.children[0].offset == (0, 4)
 
 
 def test_empty_blocks_are_dropped_and_empty_pages_have_no_offset():
     document = _document(PageBlock(children=[TextBlock(content=' \n '), HeaderBlock(content='#')]))
-    assert to_markdown(document, SHA) == ''
+    assert to_markdown(document, SHA, 'markitdown') == ''
     assert document.children[0].children == [] and document.children[0].offset is None
 
 
 def test_empty_code_is_written():
     document = _document(PageBlock(children=[CodeBlock(content='', language='python')]))
-    assert to_markdown(document, SHA) == '```python\n```'
+    assert to_markdown(document, SHA, 'markitdown') == '```python\n```'
 
 
 def test_header_level_zero_is_written_as_one():
     document = _document(PageBlock(children=[HeaderBlock(content='Title')]))
-    assert to_markdown(document, SHA) == '# Title'
+    assert to_markdown(document, SHA, 'markitdown') == '# Title'
 
 
-def test_ids_are_deterministic_per_source():
-    def ids(sha: str) -> list:
+def test_ids_are_deterministic_per_source_and_reader():
+    def ids(sha: str, reader: str = 'markitdown') -> list:
         document = markdown_to_document('<!-- Page number: 1 -->\n\n# A\n\nb\n')
-        to_markdown(document, sha)
+        to_markdown(document, sha, reader)
         page = document.children[0]
         return [document.id, page.id, *(block.id for block in page.children)]
 
     assert ids(SHA) == ids(SHA)
     assert len(set(ids(SHA))) == 4
     assert set(ids(SHA)).isdisjoint(ids('b' * 64))
+    # another reader gives other blocks, so other ids
+    assert set(ids(SHA)).isdisjoint(ids(SHA, 'mistral'))
 
 
 @pytest.mark.parametrize(
@@ -99,7 +101,7 @@ def test_ids_are_deterministic_per_source():
 )
 def test_offsets_point_at_the_written_blocks(markdown: str):
     document = markdown_to_document(markdown)
-    content = to_markdown(document, SHA)
+    content = to_markdown(document, SHA, 'markitdown')
     _assert_offsets(document, content)
     # serializing the parsed markdown again is stable
-    assert to_markdown(markdown_to_document(content), SHA) == content
+    assert to_markdown(markdown_to_document(content), SHA, 'markitdown') == content
