@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from fsspec import AbstractFileSystem
 
+from server.blocks.block import PageBlock
 from server.config import Config
 from server.ocr.base import OcrAdapter, OcrRejected, OcrThrottled
 from server.services.convert import ConvertService
@@ -105,10 +106,10 @@ def test_reads_every_pdf_page_in_order(
 
 def test_pages_stay_in_order_when_answers_do_not(client: TestClient, auth_headers: dict[str, str], install: Install):
     class SlowFirstPage(FakeAdapter):
-        async def read(self, image: Path) -> str:
+        async def read(self, image: Path, images: bool = False) -> PageBlock:
             if image_size(image) == PIXELS[0]:
                 await asyncio.sleep(0.3)
-            return await super().read(image)
+            return await super().read(image, images)
 
     install(SlowFirstPage(answer=image_size))
 

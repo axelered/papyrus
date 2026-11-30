@@ -6,6 +6,8 @@ from pathlib import Path
 
 from tenacity import AsyncRetrying, RetryCallState, retry_if_exception, stop_after_attempt, wait_random_exponential
 
+from server.blocks.block import PageBlock, PagedDocument, TextBlock
+from server.blocks.serialize import to_markdown
 from server.config import MistralConfig, OcrConfig
 from server.errors import (
     OcrFailed,
@@ -27,9 +29,9 @@ from server.types.common import FormatGroup, FormatLabel, ImageFormat
 from server.types.convert import ConvertFormat
 from server.types.markdown import ChunkingOptions, Extracted
 from server.types.render import Fit
+from server.utils.digest import sha256_file
 from server.utils.pages import PageRange
 from server.utils.problem import ProblemError
-from server.utils.text import join_pages
 from server.utils.timing import stage
 
 TIMEOUT = 120
@@ -118,11 +120,13 @@ class OcrService(Service):
         chunking: ChunkingOptions | None = None,
         chunks_target: Path | None = None,
         pages: PageRange | None = None,
+        images: bool = False,
     ) -> Extracted:
         """Writes the pages read by the backend to `target` and chunks them (adr/ocr.md, Scheduling)
 
         `pages` selects the pages to read: the first selected page is rendered first and tells the page count, the
-        selection is checked against it and `max_pages` counts the selected pages (adr/liteparse.md, OCR).
+        selection is checked against it and `max_pages` counts the selected pages (adr/liteparse.md, OCR). The markdown
+        is serialized from the page blocks (adr/blocks.md); `images` asks the backend for image bytes.
         """
         source = await self._pdf(document, workspace)
         start = pages.spans[0][0] if pages is not None else 1
@@ -148,13 +152,15 @@ class OcrService(Service):
             first.unlink(missing_ok=True)
             raise
 
-        async def read(number: int) -> str:
-            return await self._read_page(source, workspace, number, first if number == start else None)
+        async def read(number: int) -> PageBlock:
+            page = await self._read_page(source, workspace, number, first if number == start else None, images)
+            page.index = number - 1
+            return page
 
         with stage('pages'):
-            texts = await _in_order(read, numbers, self.config.concurrency)
-        unit = 'Slide' if document.format.group == FormatGroup.PRESENTATION else 'Page'
-        markdown = join_pages(zip(numbers, texts, strict=True), unit)
+            blocks = PagedDocument(children=await _in_order(read, numbers, self.config.concurrency))
+        blocks.unit = 'Slide' if document.format.group == FormatGroup.PRESENTATION else 'Page'
+        markdown = to_markdown(blocks, await asyncio.to_thread(sha256_file, document.path))
         target.write_text(markdown, encoding='utf-8', newline='')
         if chunking is not None and chunks_target is not None:
             with stage('chunk'):
@@ -190,8 +196,10 @@ class OcrService(Service):
         async with self._renders:
             return image, await self._render.page(source, image, spec)
 
-    async def _read_page(self, source: Path, workspace: Workspace, number: int, image: Path | None) -> str:
-        """Markdown of page `number`, rendered inside the slot so the slots also bound the renders waiting
+    async def _read_page(
+        self, source: Path, workspace: Workspace, number: int, image: Path | None, images: bool
+    ) -> PageBlock:
+        """Blocks of page `number`, rendered inside the slot so the slots also bound the renders waiting
 
         The image is kept across attempts: a retry does not render again, and the slot is free while waiting.
         """
@@ -207,7 +215,7 @@ class OcrService(Service):
                     async with self._slots:
                         if image is None:
                             image, _ = await self._render_page(source, workspace, number)
-                        return await self._call(image)
+                        return await self._call(image, images)
         except OcrError as e:
             raise _problem(number, e) from e
         finally:
@@ -215,13 +223,16 @@ class OcrService(Service):
                 image.unlink(missing_ok=True)
         raise AssertionError('unreachable: the last attempt returns or raises')
 
-    async def _call(self, image: Path) -> str:
+    async def _call(self, image: Path, images: bool) -> PageBlock:
         try:
             async with asyncio.timeout(self._timeout):
-                markdown = await self.adapter.read(image)
+                page = await self.adapter.read(image, images)
         except TimeoutError:
             raise OcrTimeout(f'the OCR backend exceeded {self._timeout:g}s') from None
-        return _clean(markdown)
+        for block in page.children:
+            if isinstance(block, TextBlock) and block.content:
+                block.content = _clean(block.content)
+        return page
 
     def _wait(self, state: RetryCallState) -> float:
         error = _error(state)
@@ -230,9 +241,11 @@ class OcrService(Service):
         return self._backoff(state)
 
 
-async def _in_order(read: Callable[[int], Awaitable[str]], numbers: list[int], concurrency: int) -> list[str]:
+async def _in_order(
+    read: Callable[[int], Awaitable[PageBlock]], numbers: list[int], concurrency: int
+) -> list[PageBlock]:
     """Pages in order; at most `concurrency` are queued, so a long document does not take every place in the FIFO"""
-    pages = [''] * len(numbers)
+    pages: list[PageBlock] = [PageBlock() for _ in numbers]
     pending = iter(enumerate(numbers))
 
     async def work() -> None:
@@ -262,7 +275,7 @@ def _create(config: OcrConfig) -> OcrAdapter:
 
 
 def _clean(markdown: str) -> str:
-    """Page markers belong to the service, one written by the model would corrupt chunk pages"""
+    """Page markers belong to the serializer, one written by the model would corrupt chunk pages"""
     return _MARKER.sub('', markdown).replace('\r\n', '\n').strip()
 
 

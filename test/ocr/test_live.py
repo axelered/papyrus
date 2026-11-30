@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from server.blocks.block import PageBlock, PagedDocument
+from server.blocks.serialize import to_markdown
 from server.ocr.mistral import MistralAdapter
 from server.ocr.qwen import QwenAdapter
 
@@ -32,7 +34,8 @@ def _env(name: str) -> str:
     return os.environ.get(name) or pytest.skip(f'{name} is not set')
 
 
-def _check(markdown: str) -> None:
+def _check(page: PageBlock) -> None:
+    markdown = to_markdown(PagedDocument(children=[page]), 'live')
     rows = [[cell.strip() for cell in line.strip('| ').split('|')] for line in markdown.splitlines() if '|' in line]
     assert 'Invoice 2026-117' in markdown
     assert ['Widget', '3', '42.50'] in rows and ['Gadget', '1', '17.00'] in rows
@@ -50,5 +53,8 @@ async def test_qwen(invoice: Path):
 async def test_mistral(invoice: Path):
     adapter = MistralAdapter('mistral-ocr-latest', _env('PAPYRUS_LIVE_MISTRAL_KEY'))
 
-    _check(await adapter.read(invoice))
+    page = await adapter.read(invoice, images=True)
+    _check(page)
+    # native blocks carry their region of the page
+    assert page.children and all(block.bbox is not None for block in page.children)
     await adapter.aclose()

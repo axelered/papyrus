@@ -6,6 +6,8 @@ from typing import Any
 import httpx2
 import openai
 
+from server.blocks.block import PageBlock
+from server.blocks.markdown import markdown_to_page
 from server.ocr.base import OcrAdapter, OcrRejected, OcrTimeout, OcrTransient, OcrTruncated, data_url, status_error
 
 MAX_TOKENS = 8192
@@ -47,7 +49,7 @@ class QwenAdapter(OcrAdapter):
             api_key=api_key or _NO_KEY, base_url=url, max_retries=0, http_client=http_client
         )
 
-    async def read(self, image: Path) -> str:
+    async def read(self, image: Path, images: bool = False) -> PageBlock:
         content = [
             {'type': 'image_url', 'image_url': {'url': await data_url(image)}},
             {'type': 'text', 'text': PROMPT},
@@ -66,7 +68,8 @@ class QwenAdapter(OcrAdapter):
             raise OcrTimeout('the OCR backend timed out') from None
         except openai.OpenAIError as e:
             raise OcrTransient(f'the OCR backend failed ({type(e).__name__})') from None
-        return _clean(_answer(response))
+        # the prompt skips images, so there are no bytes to embed
+        return markdown_to_page(_clean(_answer(response)))
 
     async def aclose(self) -> None:
         await self._client.close()

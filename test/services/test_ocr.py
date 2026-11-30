@@ -20,6 +20,7 @@ from server.ocr.base import OcrAdapter, OcrRejected, OcrThrottled, OcrTimeout, O
 from server.services.detect import Document, lookup
 from server.services.ocr import ATTEMPTS, MAX_WAIT, OcrService
 from server.services.render import Raster, RenderSpec
+from server.utils.pages import PageRange
 from test.fixtures.ocr import FakeAdapter
 
 pytestmark = pytest.mark.anyio
@@ -71,7 +72,10 @@ def _service(
 
 
 def _pdf(tmp_path: Path) -> Document:
-    return Document(tmp_path / 'scan.pdf', lookup('pdf'))
+    # rendering is faked, the file is only hashed for the block ids
+    path = tmp_path / 'scan.pdf'
+    path.write_bytes(b'%PDF-1.7')
+    return Document(path, lookup('pdf'))
 
 
 async def _read(service: OcrService, workspace: Workspace, tmp_path: Path) -> str:
@@ -99,6 +103,18 @@ async def test_reads_every_page_in_order(workspace: Workspace, tmp_path: Path):
     assert _images(workspace) == []
 
 
+async def test_builds_the_document_blocks(workspace: Workspace, tmp_path: Path):
+    adapter = FakeAdapter(answer=lambda image: f'# {image.stem}\n\ntext')
+    service = _service(adapter, FakeRender(pages=3))
+    target = workspace.new_file('scan.md')
+
+    await service.read(_pdf(tmp_path), workspace, target, pages=PageRange.parse('2-3'), images=True)
+
+    content = target.read_text(encoding='utf-8')
+    assert content.startswith('<!-- Page number: 2 -->\n\n# page-2\n\ntext\n\n<!-- Page number: 3 -->')
+    assert adapter.images is True
+
+
 async def test_reports_the_page_count(workspace: Workspace, tmp_path: Path):
     service = _service(FakeAdapter(), FakeRender(pages=2))
 
@@ -121,8 +137,9 @@ async def test_too_many_pages_never_reach_the_backend(workspace: Workspace, tmp_
     ('answer', 'page'),
     [
         ('<!-- Page number: 9 -->\ntext\n<!-- Slide number: 2 -->', 'text'),
-        ('  \n# Title\r\ntext\n ', '# Title\ntext'),
-        ('<!-- a real comment -->\ntext', '<!-- a real comment -->\ntext'),
+        ('text <!-- Page number: 9 --> more', 'text  more'),
+        ('  \n# Title\r\ntext\n ', '# Title\n\ntext'),
+        ('<!-- a real comment -->\ntext', '<!-- a real comment -->\n\ntext'),
     ],
 )
 async def test_normalizes_the_answer(answer: str, page: str, workspace: Workspace, tmp_path: Path):

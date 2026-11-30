@@ -7,7 +7,7 @@ import pytest
 
 from server.ocr.base import OcrRejected, OcrThrottled, OcrTimeout, OcrTransient, OcrTruncated
 from server.ocr.qwen import MAX_TOKENS, PROMPT, QwenAdapter
-from test.fixtures.ocr import Handler, mock_client
+from test.fixtures.ocr import Handler, markdown, mock_client
 
 pytestmark = pytest.mark.anyio
 
@@ -32,7 +32,7 @@ async def test_sends_the_image_and_prompt(page_image: Path):
         return _answer('# Title')
 
     extra = {'chat_template_kwargs': {'enable_thinking': False}}
-    assert await _adapter(handler, api_key='secret', extra_body=extra).read(page_image) == '# Title'
+    assert markdown(await _adapter(handler, api_key='secret', extra_body=extra).read(page_image)) == '# Title'
 
     body = json.loads(requests[0].content)
     assert str(requests[0].url) == f'{URL}/chat/completions'
@@ -61,18 +61,19 @@ async def test_never_sends_the_environment_key(page_image: Path, monkeypatch: py
     ('content', 'expected'),
     [
         ('', ''),
-        ('  \n# Title\ntext\n ', '# Title\ntext'),
+        ('  \n# Title\ntext\n ', '# Title\n\ntext'),
         ('```markdown\n# Title\n```', '# Title'),
-        ('```md\nintro\n```py\nx = 1\n```\nend\n```', 'intro\n```py\nx = 1\n```\nend'),
+        ('```md\nintro\n```py\nx = 1\n```\nend\n```', 'intro\n\n```py\nx = 1\n```\n\nend'),
         ('```python\nx = 1\n```', '```python\nx = 1\n```'),
-        ('```\na\n```\ntext\n```\nb\n```', '```\na\n```\ntext\n```\nb\n```'),
+        ('```\na\n```\ntext\n```\nb\n```', '```\na\n```\n\ntext\n\n```\nb\n```'),
         ('<think>\nlooks like a table\n</think>\n\ntext', 'text'),
         ('text about <think> and </think> tags', 'text about <think> and </think> tags'),
-        ('<!-- a real comment -->\ntext', '<!-- a real comment -->\ntext'),
+        ('<!-- a real comment -->\ntext', '<!-- a real comment -->\n\ntext'),
+        ('a\n\n<!-- Page number: 3 -->\n\nb', 'a\n\nb'),
     ],
 )
 async def test_cleans_the_answer(page_image: Path, content: str, expected: str):
-    assert await _adapter(lambda _: _answer(content)).read(page_image) == expected
+    assert markdown(await _adapter(lambda _: _answer(content)).read(page_image)) == expected
 
 
 @pytest.mark.parametrize(

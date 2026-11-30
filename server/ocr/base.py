@@ -5,6 +5,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar
 
+from server.blocks.block import PageBlock
+
 _RATE_LIMITED = 429
 _REQUEST_TIMEOUT = 408
 
@@ -44,8 +46,11 @@ class OcrAdapter(ABC):
     max_pixels: ClassVar[int] = 4608 * 32 * 32
 
     @abstractmethod
-    async def read(self, image: Path) -> str:
-        """Markdown of one page, `image` is a JPEG; empty for a blank page; the service strips markers and spacing"""
+    async def read(self, image: Path, images: bool = False) -> PageBlock:
+        """Blocks of one page in reading order, `image` is a JPEG; bbox as page fractions; empty for a blank page
+
+        `images` asks for the bytes of the images found on the page. `index`, ids and offsets belong to the service.
+        """
 
     @abstractmethod
     async def aclose(self) -> None:

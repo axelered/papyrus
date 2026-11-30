@@ -6,6 +6,9 @@ import httpx2
 import pytest
 from PIL import Image
 
+from server.blocks.block import PageBlock, PagedDocument
+from server.blocks.markdown import markdown_to_page
+from server.blocks.serialize import to_markdown
 from server.ocr.base import OcrAdapter
 from test.fixtures.samples import image
 
@@ -38,8 +41,10 @@ class FakeAdapter(OcrAdapter):
         self.gate = gate
         self.calls = self.in_flight = self.peak = 0
         self.closed = False
+        self.images = False
 
-    async def read(self, image: Path) -> str:
+    async def read(self, image: Path, images: bool = False) -> PageBlock:
+        self.images = images
         self.calls += 1
         self.in_flight += 1
         self.peak = max(self.peak, self.in_flight)
@@ -48,7 +53,7 @@ class FakeAdapter(OcrAdapter):
                 await self.gate.wait()
             if self.errors:
                 raise self.errors.pop(0)
-            return self.answer(image)
+            return markdown_to_page(self.answer(image))
         finally:
             self.in_flight -= 1
 
@@ -60,3 +65,8 @@ def image_size(image: Path) -> str:
     """Answer that identifies the page it was rendered from"""
     with Image.open(image) as page:
         return f'{page.width}x{page.height}'
+
+
+def markdown(page: PageBlock) -> str:
+    """The page as the service writes it, without a marker"""
+    return to_markdown(PagedDocument(children=[page]), 'a' * 64)

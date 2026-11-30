@@ -96,3 +96,9 @@ def _image(inline: Token) -> Token | None:
         if child.type not in ('softbreak', 'hardbreak') and not (child.type == 'text' and not child.content.strip())
     ]
     return children[0] if len(children) == 1 and children[0].type == 'image' else None
+
+
+def markdown_to_page(markdown: str, images: bool = False) -> PageBlock:
+    """Blocks of one page of markdown (an OCR answer); page markers written by a model are dropped"""
+    document = markdown_to_document(markdown, images=images)
+    return PageBlock(children=[block for page in document.children for block in page.children])

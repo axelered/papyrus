@@ -1,5 +1,5 @@
 from server.blocks.block import CodeBlock, HeaderBlock, ImageBlock, TableBlock, TextBlock
-from server.blocks.markdown import markdown_to_document
+from server.blocks.markdown import markdown_to_document, markdown_to_page
 
 
 def _blocks(markdown: str, images: bool = False) -> list:
@@ -88,3 +88,8 @@ def test_without_markers_one_page_without_index():
 def test_marker_in_a_code_fence_is_code():
     document = markdown_to_document('```\n<!-- Page number: 1 -->\n```\n')
     assert document.children[0].index is None
+
+
+def test_markdown_to_page_drops_model_markers():
+    page = markdown_to_page('a\n\n<!-- Page number: 7 -->\n\nb\n')
+    assert page.index is None and [block.content for block in page.children] == ['a', 'b']
