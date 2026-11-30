@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from server.api.output import op_responses, respond, result_of, source_of
 from server.api.request import op_context, openapi_body
 from server.auth import require_api_key
+from server.blocks.block import PagedDocument
 from server.errors import (
     ImageTooLarge,
     OcrFailed,
@@ -19,7 +20,7 @@ from server.errors import (
 )
 from server.services.markdown import CHUNKS
 from server.types.common import Encoding, FormatGroup, FormatLabel
-from server.types.markdown import MarkdownRequest, MarkdownResponse, ReadMode
+from server.types.markdown import ImageMode, MarkdownRequest, MarkdownResponse, ReadMode
 from server.utils.timing import stage
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ router = APIRouter(prefix='/v1', tags=['markdown'], dependencies=[Depends(requir
     summary='Extract markdown from a document',
     openapi_extra=openapi_body(MarkdownRequest),
     response_model=MarkdownResponse,
-    # chunked file output is the JSON document, documented by the response model
+    # chunked or blocks file output is the JSON document, documented by the response model
     responses=op_responses(
         {'text/markdown': {'schema': {'type': 'string'}}},
         UnsupportedFormat,
@@ -90,11 +91,21 @@ async def markdown(request: Request) -> Response:
 
         target = op.workspace.new_file(f'{document.path.stem}.md')
         chunks_target = op.workspace.new_file(f'{document.path.stem}.chunks.json') if options.chunking else None
+        document_target = op.workspace.new_file(f'{document.path.stem}.document.json') if options.blocks else None
+        # adr/blocks.md, Contract: images take effect only with blocks
+        images = options.blocks and options.images == ImageMode.EMBED
         if mode == ReadMode.OCR:
             try:
                 with stage('ocr'):
                     result = await services.ocr.read(
-                        document, op.workspace, target, options.chunking, chunks_target, pages
+                        document,
+                        op.workspace,
+                        target,
+                        options.chunking,
+                        chunks_target,
+                        pages,
+                        document_target=document_target,
+                        images=images,
                     )
             except TooManyPages as e:
                 if options.read_mode != ReadMode.AUTO or paged:
@@ -109,13 +120,22 @@ async def markdown(request: Request) -> Response:
                     + (', set readMode to ocr to read images' if original.format.group == FormatGroup.IMAGE else '')
                 )
             with stage('markdown'):
-                result = await services.markdown.read(document, target, options.chunking, chunks_target, pages)
+                result = await services.markdown.read(
+                    document,
+                    target,
+                    options.chunking,
+                    chunks_target,
+                    pages,
+                    document_target=document_target,
+                    images=images,
+                )
 
         response = MarkdownResponse(
             source=source_of(op.model.source, name, original, source, **asdict(result)),
             options=options.model_copy(update={'read_mode': mode}),
             result=result_of(target, FormatLabel.MARKDOWN),
             chunks=CHUNKS.validate_json(chunks_target.read_bytes()) if chunks_target else None,
+            document=PagedDocument.model_validate_json(document_target.read_bytes()) if document_target else None,
         )
         return await respond(request, op, response, target, Encoding.UTF8)
 

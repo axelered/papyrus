@@ -99,9 +99,22 @@ def test_reads_every_pdf_page_in_order(
     assert body['result']['content'] == _pages(*PIXELS)
     assert body['source']['pageCount'] == 3
     assert 'title' not in body['source'] and 'width' not in body['source']
-    assert body['options'] == {'readMode': 'ocr'}
+    assert body['options'] == {'readMode': 'ocr', 'blocks': False, 'images': 'omit'}
     assert adapter.calls == 3
     assert _leftovers(work_dir) == []
+
+
+def test_blocks_of_ocr_pages(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
+    response = _post(client, auth_headers, 'scan.pdf', samples.pdf_pages(*SIZES), {'blocks': True, 'images': 'embed'})
+
+    body = response.json()
+    content = body['result']['content']
+    pages = body['document']['children']
+    assert [page['index'] for page in pages] == [0, 1, 2]
+    for page, text in zip(pages, PIXELS, strict=True):
+        [block] = page['children']
+        assert block['content'] == text and content[block['offset'][0] : block['offset'][1]] == text
+    assert adapter.images is True
 
 
 def test_pages_stay_in_order_when_answers_do_not(client: TestClient, auth_headers: dict[str, str], install: Install):
@@ -194,14 +207,18 @@ def test_formats_without_pages_fall_back_to_text(
     body = _post(client, auth_headers, 'data.csv', CSV).json()
 
     assert '| beta | 2 |' in body['result']['content']
-    assert body['options'] == {'readMode': 'text'}
+    assert body['options'] == {'readMode': 'text', 'blocks': False, 'images': 'omit'}
     assert adapter.calls == 0
 
 
 def test_spreadsheets_fall_back_to_text(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
     body = _post(client, auth_headers, 'book.xlsx', samples.xlsx()).json()
 
-    assert 'region' in body['result']['content'] and body['options'] == {'readMode': 'text'}
+    assert 'region' in body['result']['content'] and body['options'] == {
+        'readMode': 'text',
+        'blocks': False,
+        'images': 'omit',
+    }
 
 
 def test_unsupported_format_is_rejected(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
@@ -226,7 +243,7 @@ def test_auto_reads_scans_with_ocr(client: TestClient, auth_headers: dict[str, s
 
     body = response.json()
     assert response.status_code == 200, response.text
-    assert body['options'] == {'readMode': 'ocr'}
+    assert body['options'] == {'readMode': 'ocr', 'blocks': False, 'images': 'omit'}
     assert body['result']['content'] == _pages('556x556')
     assert adapter.calls == 1
 
@@ -235,7 +252,7 @@ def test_auto_reads_native_text(client: TestClient, auth_headers: dict[str, str]
     body = _auto(client, auth_headers, 'a.pdf', samples.pdf()).json()
 
     assert 'Hello PDF' in body['result']['content']
-    assert body['options'] == {'readMode': 'text'}
+    assert body['options'] == {'readMode': 'text', 'blocks': False, 'images': 'omit'}
     assert adapter.calls == 0
 
 
@@ -243,7 +260,7 @@ def test_auto_without_backend_reads_text(client: TestClient, auth_headers: dict[
     response = _auto(client, auth_headers, 'scan.pdf', SCAN)
 
     assert response.status_code == 200, response.text
-    assert response.json()['options'] == {'readMode': 'text'}
+    assert response.json()['options'] == {'readMode': 'text', 'blocks': False, 'images': 'omit'}
 
 
 def test_auto_does_not_hide_backend_failures(client: TestClient, auth_headers: dict[str, str], install: Install):
@@ -263,7 +280,7 @@ def test_auto_reads_long_documents_as_text(
         response = _auto(client, auth_headers, 'long.pdf', content)
 
     assert response.status_code == 200, response.text
-    assert response.json()['options'] == {'readMode': 'text'}
+    assert response.json()['options'] == {'readMode': 'text', 'blocks': False, 'images': 'omit'}
     assert adapter.calls == 0
     assert 'read as text' in caplog.text
 
@@ -281,7 +298,7 @@ def test_auto_reads_images_and_presentations_with_ocr(
 ):
     body = _auto(client, auth_headers, name, content).json()
 
-    assert body['options'] == {'readMode': 'ocr'}
+    assert body['options'] == {'readMode': 'ocr', 'blocks': False, 'images': 'omit'}
 
 
 def test_auto_classifies_legacy_documents_once_modernized(
@@ -289,7 +306,7 @@ def test_auto_classifies_legacy_documents_once_modernized(
 ):
     body = _auto(client, auth_headers, 'report.odt', samples.odt()).json()
 
-    assert body['options'] == {'readMode': 'text'}
+    assert body['options'] == {'readMode': 'text', 'blocks': False, 'images': 'omit'}
     assert body['result']['content'].startswith('# Report')
     assert body['source']['label'] == 'odt'
     assert convert.calls == [('.odt', ConvertFormat.DOCX)]
@@ -299,7 +316,7 @@ def test_auto_classifies_legacy_documents_once_modernized(
 def test_auto_reads_spreadsheets_as_text(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
     body = _auto(client, auth_headers, 'book.xlsx', samples.xlsx()).json()
 
-    assert body['options'] == {'readMode': 'text'}
+    assert body['options'] == {'readMode': 'text', 'blocks': False, 'images': 'omit'}
 
 
 # - - - Outputs
@@ -462,7 +479,7 @@ def test_text_reads_selected_pages_with_document_numbers(client: TestClient, aut
 
     body = response.json()
     assert response.status_code == 200, response.text
-    assert body['options'] == {'readMode': 'text', 'pageRange': '2,4'}
+    assert body['options'] == {'readMode': 'text', 'pageRange': '2,4', 'blocks': False, 'images': 'omit'}
     assert body['result']['content'] == (
         '<!-- Page number: 2 -->\n\nText of page 2\n\n<!-- Page number: 4 -->\n\nText of page 4'
     )
@@ -542,6 +559,6 @@ def test_auto_classifies_the_selected_pages(client: TestClient, auth_headers: di
     text = _ranged(client, auth_headers, 'mixed.pdf', content, None, '1').json()
     scan = _ranged(client, auth_headers, 'mixed.pdf', content, None, '2').json()
 
-    assert text['options'] == {'readMode': 'text', 'pageRange': '1'}
-    assert scan['options'] == {'readMode': 'ocr', 'pageRange': '2'}
+    assert text['options'] == {'readMode': 'text', 'pageRange': '1', 'blocks': False, 'images': 'omit'}
+    assert scan['options'] == {'readMode': 'ocr', 'pageRange': '2', 'blocks': False, 'images': 'omit'}
     assert adapter.calls == 1

@@ -36,7 +36,7 @@ def test_upload_returns_json_by_default(client: TestClient, auth_headers: dict[s
             'group': 'markup',
             'title': 'Quarterly',
         },
-        'options': {'readMode': 'text'},
+        'options': {'readMode': 'text', 'blocks': False, 'images': 'omit'},
         'result': {
             'name': 'report.md',
             'size': len('# Report\n\nRevenue grew.'),

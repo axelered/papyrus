@@ -120,13 +120,16 @@ class OcrService(Service):
         chunking: ChunkingOptions | None = None,
         chunks_target: Path | None = None,
         pages: PageRange | None = None,
+        *,
+        document_target: Path | None = None,
         images: bool = False,
     ) -> Extracted:
         """Writes the pages read by the backend to `target` and chunks them (adr/ocr.md, Scheduling)
 
         `pages` selects the pages to read: the first selected page is rendered first and tells the page count, the
         selection is checked against it and `max_pages` counts the selected pages (adr/liteparse.md, OCR). The markdown
-        is serialized from the page blocks (adr/blocks.md); `images` asks the backend for image bytes.
+        is serialized from the page blocks (adr/blocks.md), written as JSON to `document_target`; `images` asks the
+        backend for image bytes.
         """
         source = await self._pdf(document, workspace)
         start = pages.spans[0][0] if pages is not None else 1
@@ -162,6 +165,8 @@ class OcrService(Service):
         blocks.unit = 'Slide' if document.format.group == FormatGroup.PRESENTATION else 'Page'
         markdown = to_markdown(blocks, await asyncio.to_thread(sha256_file, document.path))
         target.write_text(markdown, encoding='utf-8', newline='')
+        if document_target is not None:
+            document_target.write_text(blocks.model_dump_json(), encoding='utf-8')
         if chunking is not None and chunks_target is not None:
             with stage('chunk'):
                 await self._markdown.chunk(target, chunks_target, chunking)

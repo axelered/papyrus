@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -68,15 +69,38 @@ def init_worker() -> None:
     import pypdfium2  # noqa: F401  the OCR classifier
 
 
-def convert_to_markdown(
-    source: str, target: str, chunking: ChunkingOptions | None = None, chunks_target: str | None = None
-) -> str | None:
-    """Pool worker: writes markdown to `target` (and chunks to `chunks_target`), returns the document title
+@dataclass(frozen=True)
+class Outputs:
+    """Files a reader writes, paths as strings for the pool; chunks and the document only when their target is set"""
+
+    markdown: str
+    chunking: ChunkingOptions | None = None
+    chunks: str | None = None
+    document: str | None = None
+    # image bytes in the document (`options.images: embed`)
+    images: bool = False
+
+    @classmethod
+    def of(
+        cls,
+        target: Path,
+        chunking: ChunkingOptions | None,
+        chunks_target: Path | None,
+        document_target: Path | None,
+        images: bool,
+    ) -> 'Outputs':
+        return cls(str(target), chunking, _optional(chunks_target), _optional(document_target), images)
+
+
+def convert_to_markdown(source: str, out: Outputs) -> str | None:
+    """Pool worker: writes the markdown (and chunks and blocks) of `source`, returns the document title
 
     markitdown is imported here so only worker processes pay for it, and its errors are translated to ProblemError
     so the parent never has to unpickle library exception types.
     """
     from markitdown import FileConversionException, UnsupportedFormatException
+
+    from server.blocks.markdown import markdown_to_document
 
     try:
         result = _ensure_converter().convert_local(source)
@@ -86,19 +110,11 @@ def convert_to_markdown(
         raise UnsupportedFormat('file could not be converted, it may be corrupted or mislabeled') from None
     except Exception as e:
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
-    from server.blocks.markdown import markdown_to_document
-
-    _write(markdown_to_document(result.markdown, result.title), source, target, chunking, chunks_target)
+    _write(markdown_to_document(result.markdown, result.title, out.images), source, out)
     return result.title
 
 
-def read_pdf(
-    source: str,
-    target: str,
-    chunking: ChunkingOptions | None = None,
-    chunks_target: str | None = None,
-    pages: PageRange | None = None,
-) -> int:
+def read_pdf(source: str, out: Outputs, pages: PageRange | None = None) -> int:
     """Pool worker: the PDF text layer read by LiteParse as layout blocks (adr/blocks.md); returns the page count
 
     LiteParse ignores selected pages past the end, so the selection is checked against its page count.
@@ -116,6 +132,7 @@ def read_pdf(
         quiet=True,
         target_pages=None if pages is None else str(pages),
         extract_blocks=True,
+        extract_images=out.images,
     )
     try:
         result = parser.parse(source)
@@ -125,14 +142,12 @@ def read_pdf(
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
     if pages is not None and pages.last > result.total_pages:
         raise PageOutOfRange(f'page {pages.last} is out of range, the document has {result.total_pages} pages')
-    document = PagedDocument(children=[page_blocks(page) for page in result.pages])
-    _write(document, source, target, chunking, chunks_target)
+    images = {image.id: image for image in result.images}
+    _write(PagedDocument(children=[page_blocks(page, images) for page in result.pages]), source, out)
     return result.total_pages
 
 
-def fence_code(
-    source: str, target: str, language: str, chunking: ChunkingOptions | None = None, chunks_target: str | None = None
-) -> None:
+def fence_code(source: str, out: Outputs, language: str) -> None:
     """Pool worker for code sources: markitdown would pass them through, turning `#` comments into headings"""
     from server.blocks.block import CodeBlock, PageBlock, PagedDocument
 
@@ -140,8 +155,7 @@ def fence_code(
         text = decode_text(Path(source).read_bytes())
     except Exception as e:
         raise ProcessingFailed(f'code decoding failed ({type(e).__name__})') from None
-    document = PagedDocument(children=[PageBlock(children=[CodeBlock(content=text, language=language)])])
-    _write(document, source, target, chunking, chunks_target)
+    _write(PagedDocument(children=[PageBlock(children=[CodeBlock(content=text, language=language)])]), source, out)
 
 
 def classify_document(source: str, label: str, pages: PageRange | None = None) -> tuple[bool, str]:
@@ -168,16 +182,16 @@ def _ensure_converter() -> Any:
     return _converter
 
 
-def _write(
-    document: 'PagedDocument', source: str, target: str, chunking: ChunkingOptions | None, chunks_target: str | None
-) -> None:
+def _write(document: 'PagedDocument', source: str, out: Outputs) -> None:
     """The markdown serialized from the blocks, chunked on the same text the offsets point into"""
     from server.blocks.serialize import to_markdown
 
     markdown = to_markdown(document, sha256_file(source))
-    Path(target).write_text(markdown, encoding='utf-8', newline='')
-    if chunking is not None and chunks_target is not None:
-        _chunk(markdown, chunking, chunks_target)
+    Path(out.markdown).write_text(markdown, encoding='utf-8', newline='')
+    if out.document is not None:
+        Path(out.document).write_text(document.model_dump_json(), encoding='utf-8')
+    if out.chunking is not None and out.chunks is not None:
+        _chunk(markdown, out.chunking, out.chunks)
 
 
 def _chunk(markdown: str, chunking: ChunkingOptions, chunks_target: str) -> None:
@@ -210,23 +224,26 @@ class MarkdownService(Service):
         chunking: ChunkingOptions | None = None,
         chunks_target: Path | None = None,
         pages: PageRange | None = None,
+        *,
+        document_target: Path | None = None,
+        images: bool = False,
     ) -> Extracted:
         """Writes the text stored in the file to `target`, chunked in the same worker call
 
         `pages` selects PDF pages; the caller rejects it for other formats (adr/liteparse.md, Page Range).
+        `document_target` receives the blocks as JSON (adr/blocks.md), with image bytes when `images` is set.
         """
         value = document.format
-        # only derived code is fenced; explicit formats grouped as code (ipynb) have a markitdown converter
-        if value.derived and value.group == FormatGroup.CODE:
-            await self._fence_code(document.path, target, value.label, chunking, chunks_target)
-            return Extracted()
-        if value.label == FormatLabel.PDF:
-            with pool_errors():
-                count = await self._pool.run(
-                    read_pdf, str(document.path), str(target), chunking, _optional(chunks_target), pages
-                )
-            return Extracted(page_count=count)
-        return Extracted(title=await self._convert(document.path, target, chunking, chunks_target))
+        out = Outputs.of(target, chunking, chunks_target, document_target, images)
+        source = str(document.path)
+        with pool_errors():
+            # only derived code is fenced; explicit formats grouped as code (ipynb) have a markitdown converter
+            if value.derived and value.group == FormatGroup.CODE:
+                await self._pool.run(fence_code, source, out, value.label)
+                return Extracted()
+            if value.label == FormatLabel.PDF:
+                return Extracted(page_count=await self._pool.run(read_pdf, source, out, pages))
+            return Extracted(title=await self._pool.run(convert_to_markdown, source, out))
 
     async def needs_ocr(self, document: 'Document', pages: PageRange | None = None) -> bool:
         """Whether the document text layer is unusable and only OCR reads it, judged on the selected pages"""
@@ -234,25 +251,6 @@ class MarkdownService(Service):
             needed, content = await self._pool.run(classify_document, str(document.path), document.format.label, pages)
         logger.info('%s classified as %s, ocr %s', document.format.label, content, 'needed' if needed else 'not needed')
         return needed
-
-    async def _convert(
-        self, source: Path, target: Path, chunking: ChunkingOptions | None = None, chunks_target: Path | None = None
-    ) -> str | None:
-        with pool_errors():
-            return await self._pool.run(
-                convert_to_markdown, str(source), str(target), chunking, _optional(chunks_target)
-            )
-
-    async def _fence_code(
-        self,
-        source: Path,
-        target: Path,
-        language: str,
-        chunking: ChunkingOptions | None = None,
-        chunks_target: Path | None = None,
-    ) -> None:
-        with pool_errors():
-            await self._pool.run(fence_code, str(source), str(target), language, chunking, _optional(chunks_target))
 
     async def chunk(self, source: Path, chunks_target: Path, chunking: ChunkingOptions) -> None:
         with pool_errors():

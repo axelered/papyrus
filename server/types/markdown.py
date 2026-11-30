@@ -4,6 +4,7 @@ from typing import Self
 
 from pydantic import Field, field_validator, model_validator
 
+from server.blocks.block import PagedDocument
 from server.types.common import OPTIONS, OUTPUT, RESOLVED, ApiModel, OpRequest, OpResponse, OptionsModel, OutputMode
 from server.utils.pages import PageRange
 
@@ -12,6 +13,11 @@ class ReadMode(StrEnum):
     TEXT = 'text'
     AUTO = 'auto'
     OCR = 'ocr'
+
+
+class ImageMode(StrEnum):
+    OMIT = 'omit'
+    EMBED = 'embed'
 
 
 @dataclass(frozen=True)
@@ -108,6 +114,21 @@ class MarkdownOptions(OptionsModel):
         ),
     )
 
+    blocks: bool = Field(
+        default=False,
+        description=(
+            'Adds the `document` section: the pages as typed blocks with offsets into `result.content` and, for PDFs '
+            'and Mistral OCR, bounding boxes; the file and destination output become the JSON document'
+        ),
+    )
+    images: ImageMode = Field(
+        default=ImageMode.OMIT,
+        description=(
+            '`embed` fills `imageUrl` of image blocks with a data URL where the reader has the bytes (PDFs, Mistral '
+            'OCR); only with `blocks`. The markdown never carries image bytes'
+        ),
+    )
+
     @field_validator('page_range')
     @classmethod
     def _normalized_page_range(cls, value: str | None) -> str | None:
@@ -142,4 +163,7 @@ class MarkdownResponse(OpResponse):
     options: MarkdownOptions = Field(description=RESOLVED)
     chunks: list[Chunk] | None = Field(
         default=None, description='Present when options.chunking is set, omitted with a destination'
+    )
+    document: PagedDocument | None = Field(
+        default=None, description='Present when options.blocks is set, omitted with a destination'
     )

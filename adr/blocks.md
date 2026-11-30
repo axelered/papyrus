@@ -42,12 +42,12 @@
 ```jsonc
 { "source": { ... }, "options": { ... }, "result": { "content": "<!-- Page number: 1 -->\n\n# Acme BILL OF LADING..." },
   "document": {
-    "type": "document", "id": "...", "title": null, "summary": null, "metadata": {}, "offset": [0, 4210], "bbox": null,
+    "type": "document", "id": "...", "metadata": {}, "offset": [0, 4210],
     "children": [
       { "type": "page", "index": 0, "id": "...", "offset": [0, 2105], "children": [
         { "type": "header", "level": 1, "content": "Acme BILL OF LADING", "id": "...",
           "offset": [25, 46], "bbox": [0.0458, 0.0354, 0.9542, 0.0606], "metadata": {} },
-        { "type": "img", "annotation": "Company logo", "imageUrl": null, "offset": [48, 64], "bbox": [...] }
+        { "type": "img", "annotation": "Company logo", "offset": [48, 64], "bbox": [...] }
       ] }
     ] } }
 ```
@@ -56,6 +56,8 @@
 - `images` has effect only with `blocks: true`. The markdown always writes `![annotation]()` for images, so `content` and chunks never carry base64.
 - Images are opt-in because base64 makes a response several MB per document.
 - Blocks are always built; `blocks: false` only skips writing and returning the section.
+- Null fields are omitted as everywhere in the API (`adr/api.md`): no `bbox` without layout, no `index` without pages, no `imageUrl` without `embed`; idp's model defaults them to `null`.
+- Readers write the section as `<stem>.document.json` in the workspace (`Outputs` of the markdown worker, `document_target` of `OcrService.read`), read back into the response.
 
 ## Readers
 
