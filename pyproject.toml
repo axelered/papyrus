@@ -15,6 +15,7 @@ dependencies = [
     "httpx2>=2.16.2",
     "liteparse>=2.21.3",
     "magika>=1.0.3",
+    "markdown-it-py>=4.3.0",
     "markitdown[docx,outlook,pptx,xls,xlsx]>=0.1.9",
     "mistralai>=3.9.0",
     "openai>=3.58.0",

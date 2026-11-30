@@ -110,16 +110,17 @@ class OcrAdapter(ABC):
 | `hr` | dropped |
 
 - `content` is the source slice of the token (`token.map` lines), so tables and inline formatting are kept.
-- `<!-- Page|Slide number: N -->` markers split pages (`index` N − 1); without markers one page, `index` `null`. The marker kind is kept on the page so the serializer writes the same one back (`Slide` for presentations).
+- Lines no token covers (link reference definitions) become `TextBlock`s, so re-serializing loses no source text.
+- `<!-- Page|Slide number: N -->` markers split pages (`index` N − 1); without markers one page, `index` `null`. The marker kind is kept on the document (`PagedDocument.unit`, not on the wire) so the serializer writes the same one back (`Slide` for presentations).
 - Replaces idp's parser, which emits no headings and merges everything between two tables into one text block.
 
 ## Serializer
 
 `server/blocks/serialize.py`: `to_markdown(document, sha256) -> str`, filling `offset` and `id` in place.
 
-- Each page with an `index` opens with its marker (`adr/ocr.md`, Page Markers); blocks and pages are joined by a blank line; empty blocks are skipped.
+- Each page with an `index` opens with its marker (`adr/ocr.md`, Page Markers); blocks and pages are joined by a blank line; empty blocks are dropped from `children`, except code (an empty code file is still fenced).
 - No cleanup pass after writing (idp's regexes), it would shift the offsets: content is normalized per block before it is written (stripped, `\r\n` to `\n`).
-- `HeaderBlock` writes `#` × `level` (at least 1), `CodeBlock` its fence (`fence()` of `adr/markdown.md`, Code), `ImageBlock` `![annotation]()`.
+- `HeaderBlock` writes `#` × `level` (at least 1), `CodeBlock` its fence (`fence()` of `adr/markdown.md`, Code), `ImageBlock` `![annotation]()` with `[`, `]` and `\` escaped.
 - Invariant, tested on every reader: `content[offset.lower:offset.upper]` is the block's serialized text.
 
 ## Pipeline
