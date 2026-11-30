@@ -142,7 +142,7 @@ def test_code_source_is_fenced_with_language(client: TestClient, auth_headers: d
     body = response.json()
     assert response.status_code == 200
     assert body['result']['content'].startswith('```python\nimport os\n')
-    assert body['result']['content'].endswith('```\n')
+    assert body['result']['content'].endswith('\n```')
     source = body['source']
     assert 'title' not in source
     assert (source['mimeType'], source['extension'], source['label'], source['group']) == (

@@ -8,12 +8,15 @@ from server.errors import PageOutOfRange, ProcessingFailed, UnsupportedFormat
 from server.services.base import Service, pool_errors
 from server.types.common import FormatGroup, FormatLabel
 from server.types.markdown import Chunk, ChunkingOptions, Extracted
+from server.utils.digest import sha256_file
 from server.utils.pages import PageRange
 from server.utils.pool import ProcessPool
 from server.utils.problem import ProblemError
-from server.utils.text import decode_text, fence, join_pages
+from server.utils.text import decode_text
 
 if TYPE_CHECKING:
+    from server.blocks.block import PagedDocument
+
     # detection loads magika, which pool workers must not import
     from server.services.detect import Document, Format
 
@@ -83,7 +86,9 @@ def convert_to_markdown(
         raise UnsupportedFormat('file could not be converted, it may be corrupted or mislabeled') from None
     except Exception as e:
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
-    _write(result.markdown, target, chunking, chunks_target)
+    from server.blocks.markdown import markdown_to_document
+
+    _write(markdown_to_document(result.markdown, result.title), source, target, chunking, chunks_target)
     return result.title
 
 
@@ -94,11 +99,14 @@ def read_pdf(
     chunks_target: str | None = None,
     pages: PageRange | None = None,
 ) -> int:
-    """Pool worker: the PDF text layer read by LiteParse, one page marker per page; returns the page count
+    """Pool worker: the PDF text layer read by LiteParse as layout blocks (adr/blocks.md); returns the page count
 
     LiteParse ignores selected pages past the end, so the selection is checked against its page count.
     """
     from liteparse import LiteParse, ParseError
+
+    from server.blocks.block import PagedDocument
+    from server.blocks.liteparse import page_blocks
 
     # adr/liteparse.md, PDF Reader: text layer only, headers and footers kept as in OCR; building one is about 0.1 ms
     parser = LiteParse(
@@ -107,6 +115,7 @@ def read_pdf(
         keep_headers_footers=True,
         quiet=True,
         target_pages=None if pages is None else str(pages),
+        extract_blocks=True,
     )
     try:
         result = parser.parse(source)
@@ -116,7 +125,8 @@ def read_pdf(
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
     if pages is not None and pages.last > result.total_pages:
         raise PageOutOfRange(f'page {pages.last} is out of range, the document has {result.total_pages} pages')
-    _write(join_pages((page.page_num, page.markdown) for page in result.pages), target, chunking, chunks_target)
+    document = PagedDocument(children=[page_blocks(page) for page in result.pages])
+    _write(document, source, target, chunking, chunks_target)
     return result.total_pages
 
 
@@ -124,11 +134,14 @@ def fence_code(
     source: str, target: str, language: str, chunking: ChunkingOptions | None = None, chunks_target: str | None = None
 ) -> None:
     """Pool worker for code sources: markitdown would pass them through, turning `#` comments into headings"""
+    from server.blocks.block import CodeBlock, PageBlock, PagedDocument
+
     try:
         text = decode_text(Path(source).read_bytes())
     except Exception as e:
         raise ProcessingFailed(f'code decoding failed ({type(e).__name__})') from None
-    _write(fence(text.replace('\r\n', '\n'), language), target, chunking, chunks_target)
+    document = PagedDocument(children=[PageBlock(children=[CodeBlock(content=text, language=language)])])
+    _write(document, source, target, chunking, chunks_target)
 
 
 def classify_document(source: str, label: str, pages: PageRange | None = None) -> tuple[bool, str]:
@@ -155,7 +168,13 @@ def _ensure_converter() -> Any:
     return _converter
 
 
-def _write(markdown: str, target: str, chunking: ChunkingOptions | None, chunks_target: str | None) -> None:
+def _write(
+    document: 'PagedDocument', source: str, target: str, chunking: ChunkingOptions | None, chunks_target: str | None
+) -> None:
+    """The markdown serialized from the blocks, chunked on the same text the offsets point into"""
+    from server.blocks.serialize import to_markdown
+
+    markdown = to_markdown(document, sha256_file(source))
     Path(target).write_text(markdown, encoding='utf-8', newline='')
     if chunking is not None and chunks_target is not None:
         _chunk(markdown, chunking, chunks_target)

@@ -69,19 +69,20 @@
 
 ### LiteParse
 
-Renderer from `LayoutBlock.kind`, about 60 lines in the markdown worker:
+Renderer from `LayoutBlock.kind` in `server/blocks/liteparse.py` (LiteParse objects duck typed, imported only by the worker):
 
 | `kind` | Block |
 |---|---|
 | `heading` | `HeaderBlock`, `level` |
 | `paragraph` | `TextBlock` from `text` (inline markdown kept) |
-| `list_item` | `TextBlock`: marker (`marker`, or `-`) indented two spaces per `level` above 1 |
-| `table` | `TableBlock`: `header` and `rows` cell text as a pipe table, `\|` escaped, rows padded to the widest |
+| `list_item` | Consecutive items are one `TextBlock`, a tight list as LiteParse writes it: `marker` when `ordered`, else `-`, indented two spaces per `level` (nesting depth from 0); `bbox` the union of the items |
+| `table` | `TableBlock`: `header` (or the first row when `null`) and `rows` cell text as a pipe table, `\|` escaped, whitespace collapsed, rows padded to the widest |
 | `code`, `grid_fallback` | `CodeBlock`, `lines` joined, `language` from `lang` |
 | `figure` | `ImageBlock`, bytes matched by `id` with `embed` |
 | `rule` | dropped |
 
 - Building our own renderer instead of slicing LiteParse's markdown: slicing breaks silently on escaping or blank lines inside a block.
+- `result.content` has no trailing newline (as OCR output before); a code source ends with its closing fence.
 
 ### OCR Adapters
 

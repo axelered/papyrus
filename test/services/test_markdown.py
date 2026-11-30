@@ -70,7 +70,7 @@ async def test_fences_code_source(service: MarkdownService, make_document: Docum
 
     await service.read(_document(make_document('loader.py', b'# setup\r\nimport os\r\n'), 'python'), target)
 
-    assert target.read_bytes() == b'```python\n# setup\nimport os\n```\n'
+    assert target.read_bytes() == b'```python\n# setup\nimport os\n```'
 
 
 async def test_warm_starts_initialized_workers(make_document: DocumentFactory, tmp_path: Path):
