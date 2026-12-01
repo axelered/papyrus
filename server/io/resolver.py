@@ -8,7 +8,7 @@ from fsspec import AbstractFileSystem
 
 from server.config import LocationsConfig, S3Connector
 from server.errors import LocationForbidden, UnknownConnector, UnsupportedUri
-from server.io.http import HTTP_SCHEMES, HttpFetcher
+from server.io.http import HttpFetcher
 from server.io.locations import (
     HttpLocation,
     Location,
@@ -19,6 +19,7 @@ from server.io.locations import (
     s3_filesystem,
 )
 from server.types.storage import Locator, S3Locator, S3PresignedLocator
+from server.utils.net import HTTP_SCHEMES
 from server.utils.problem import ValidationFailed
 
 PART_SCHEME = 'file'

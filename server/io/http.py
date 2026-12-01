@@ -11,12 +11,20 @@ from server import version
 from server.config import HttpConfig
 from server.errors import SourceFetchFailed, SourceForbidden, SourceNotFound, SourceTooLarge
 from server.io.workspace import Workspace
-from server.utils.net import HostForbidden, HostPolicy, HostUnresolvable, Resolver, pin_transport, resolve_host
+from server.utils.net import (
+    HostForbidden,
+    HostPolicy,
+    HostUnresolvable,
+    RedirectFailed,
+    Resolver,
+    SafeClient,
+    pin_transport,
+    resolve_host,
+)
 from server.utils.problem import ProblemError
 
 logger = logging.getLogger('papyrus.http')
 
-HTTP_SCHEMES = frozenset({'http', 'https'})
 _CHUNK = 64 * 1024
 _NOT_FOUND = frozenset({404, 410})
 
@@ -46,12 +54,13 @@ class HttpFetcher:
     ):
         self._config = config
         self._max_file_size = max_file_size
-        self._policy = HostPolicy(config.allowed_hosts, config.allow_private, resolver)
+        policy = HostPolicy(config.allowed_hosts, config.allow_private, resolver)
         if transport is None:
-            transport = pin_transport(httpx.AsyncHTTPTransport(trust_env=False), self._policy, network)
-        self._client = httpx.AsyncClient(
+            transport = pin_transport(httpx.AsyncHTTPTransport(trust_env=False), policy, network)
+        client = httpx.AsyncClient(
             timeout=config.timeout, headers=_headers(config.locale), transport=transport, trust_env=False
         )
+        self._client = SafeClient(client, policy, config.max_redirects)
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -59,42 +68,21 @@ class HttpFetcher:
     async def fetch(self, url: str, workspace: Workspace) -> Fetched:
         if not self._config.enabled:
             raise SourceForbidden('http(s) sources are disabled')
-        current = httpx.URL(url)
         try:
-            for _ in range(self._config.max_redirects + 1):
-                self._check(current)
-                async with self._client.stream('GET', current, follow_redirects=False) as response:
-                    if response.is_redirect:
-                        current = self._redirect_target(response)
-                        continue
-                    path = await self._save(response, workspace)
-                    return Fetched(path, str(response.url), response.status_code)
-        except HostForbidden as e:  # raised on connect, for every new connection and so every redirect hop
+            async with self._client.stream(url) as response:
+                path = await self._save(response, workspace)
+                return Fetched(path, str(response.url), response.status_code)
+        except HostForbidden as e:  # per hop on the name, and on connect for every new connection
             raise SourceForbidden(str(e)) from None
+        except RedirectFailed as e:
+            raise SourceFetchFailed(str(e)) from None
         except HostUnresolvable as e:
             raise SourceFetchFailed(str(e)) from e
         except ProblemError:
             raise
         except httpx.HTTPError as e:
-            logger.warning('fetch of %s failed', current, exc_info=e)
-            raise SourceFetchFailed(f'fetch of {str(current)!r} failed ({type(e).__name__})') from e
-        raise SourceFetchFailed(f'more than {self._config.max_redirects} redirects')
-
-    def _check(self, url: httpx.URL) -> None:
-        """Scheme and host name per hop, before the request; addresses are checked on connect"""
-        if url.scheme not in HTTP_SCHEMES or not url.host:
-            raise SourceForbidden(f'{str(url)!r} is not an http(s) URL')
-        try:
-            self._policy.check_name(url.host)
-        except HostForbidden as e:
-            raise SourceForbidden(str(e)) from None
-
-    @staticmethod
-    def _redirect_target(response: httpx.Response) -> httpx.URL:
-        location = response.headers.get('location')
-        if not location:
-            raise SourceFetchFailed(f'redirect without location from {str(response.url)!r}')
-        return response.url.join(location)
+            logger.warning('fetch of %s failed', url, exc_info=e)
+            raise SourceFetchFailed(f'fetch of {url!r} failed ({type(e).__name__})') from e
 
     async def _save(self, response: httpx.Response, workspace: Workspace) -> Path:
         check_source_status(response, str(response.url))
