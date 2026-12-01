@@ -104,13 +104,18 @@ def test_code_is_one_code_block(client: TestClient, auth_headers: dict[str, str]
     assert block['offset'] == [0, len(body['result']['content'])]
 
 
-def test_chunks_and_blocks_share_the_content(client: TestClient, auth_headers: dict[str, str]):
-    body = _post(client, auth_headers, 'notes.md', samples.MARKDOWN, {'chunking': {'maxTokens': 64}}).json()
+def test_chunks_map_to_the_blocks_they_overlap(client: TestClient, auth_headers: dict[str, str]):
+    # a paragraph over the budget is split inside its block
+    long = ' '.join(f'Sentence number {n} of the long paragraph.' for n in range(40))
+    markdown = f'# Title\n\n{long}\n\n## Section\n\nShort closing text.\n'.encode()
 
-    content = body['result']['content']
-    assert body['chunks'] and all(content[c['start'] : c['end']] in content for c in body['chunks'])
-    starts = {block['offset'][0] for block in _blocks(body['document'])}
-    assert {chunk['start'] for chunk in body['chunks']} <= starts | {0}
+    body = _post(client, auth_headers, 'notes.md', markdown, {'chunking': {'maxTokens': 64}}).json()
+
+    blocks = [block['offset'] for block in _blocks(body['document'])]
+    spans = [(chunk['start'], chunk['end']) for chunk in body['chunks']]
+    assert any(lower < start < upper for start, _ in spans for lower, upper in blocks)
+    for start, end in spans:
+        assert any(lower < end and start < upper for lower, upper in blocks)
     _assert_offsets(body)
 
 

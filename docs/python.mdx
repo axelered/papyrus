@@ -110,7 +110,7 @@ for page in doc.document.children:
             print(page.index, block.level, doc.result.text[start:end], block.bbox)
 ```
 
-Blocks are `TextBlock`, `HeaderBlock`, `TableBlock`, `CodeBlock` and `ImageBlock`; `block.type` tells them apart too. Fields the server omits, such as `bbox` without a layout, are `None`. `images='embed'` fills `ImageBlock.image_url`.
+Blocks are `TextBlock`, `HeaderBlock`, `TableBlock`, `CodeBlock` and `ImageBlock`; the last three subclass `TextBlock`, as in the server model, so `isinstance(block, TextBlock)` also matches headings, tables and code: compare `block.type == 'text'` to pick paragraphs only. Fields the server omits, such as `bbox` without a layout, are `None`. `images='embed'` fills `ImageBlock.image_url`.
 
 ## Read the result
 

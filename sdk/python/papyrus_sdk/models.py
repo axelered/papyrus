@@ -284,7 +284,10 @@ class BlockBase(ApiModel):
 
 
 class TextBlock(BlockBase):
-    """A run of text: paragraph, list, quote or raw HTML, inline markdown kept"""
+    """A run of text: paragraph, list, quote or raw HTML, inline markdown kept
+
+    `HeaderBlock`, `TableBlock` and `CodeBlock` subclass it: check `type == 'text'` for this kind only.
+    """
 
     type: Literal['text'] = 'text'
     content: str | None = None
