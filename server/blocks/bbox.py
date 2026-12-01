@@ -2,7 +2,7 @@ from typing import NamedTuple
 
 
 class BoundingBox(NamedTuple):
-    """Box in a 2D container as (x1, y1, x2, y2), x2 > x1 and y2 > y1; ported from idp"""
+    """Box in a 2D container as (x1, y1, x2, y2), x2 > x1 and y2 > y1"""
 
     x1: float
     y1: float

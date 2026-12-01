@@ -5,7 +5,7 @@ from pydantic import ConfigDict, Discriminator, Field, PrivateAttr, Tag
 
 from server.types.common import ApiModel
 
-# the idp block model (idp/src/ai/blocks/block.py) on ApiModel, plus CodeBlock (adr/blocks.md, Model)
+# typed blocks grouped in pages (adr/blocks.md, Model)
 
 PageUnit = Literal['Page', 'Slide']
 
@@ -36,7 +36,6 @@ class _BlockBase(ApiModel):
     # plain tuples on the wire, so the SDKs mirror no tuple components; built as TextOffset and BoundingBox
     offset: tuple[int, int] | None = Field(default=None, description=_OFFSET)
     bbox: tuple[float, float, float, float] | None = Field(default=None, description=_BBOX)
-    # idp also allows bytes, which JSON cannot carry
     metadata: dict[str, bool | int | float | str] = Field(default={}, description='Always empty')
 
 

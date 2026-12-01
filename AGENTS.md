@@ -99,13 +99,13 @@
 
 ### Blocks (spec: `adr/blocks.md`)
 
-- [x] `server/blocks/`: idp model with `CodeBlock`, bbox, markdown parser on markdown-it tokens, serializer with offsets and deterministic ids
+- [x] `server/blocks/`: block model with `CodeBlock`, bbox, markdown parser on markdown-it tokens, serializer with offsets and deterministic ids
 - [x] Readers to blocks: LiteParse `extract_blocks` renderer, markitdown and `fence_code` through the parser, markdown serialized from blocks in the worker
 - [x] OCR adapters return `PageBlock`: Mistral native blocks and images, Qwen through the parser; `OcrService` serializes the document
 - [x] `options.blocks` and `options.images` in `/v1/markdown`, `document` data section, OpenAPI components
 - [x] SDKs, Bruno, docs, `adr/markdown.md`, `adr/ocr.md`, `adr/liteparse.md`
 - [!] Qwen grounding: layout prompt with bboxes, benchmarked against the markdown prompt
-- [!] Dots adapter, ported from idp
+- [!] Dots adapter (dots.ocr layout model)
 - [!] Chunk to block links (`chunks[].blocks`)
 
 ### Request Identity (spec: `adr/architecture.md`, `adr/browser.md`)

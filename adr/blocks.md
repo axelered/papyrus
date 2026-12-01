@@ -1,32 +1,32 @@
 # Blocks
 
-`POST /v1/markdown` builds every document as typed blocks with bounding boxes, ported from idp (`idp/src/ai/blocks/`, `idp/src/ai/parser/`), and serializes the markdown from them. `options.blocks` returns the blocks as the `document` data section. Goals: idp uses Papyrus as its parser and maps the document 1:1 to its `PagedDocument`; clients cite and highlight the page region a chunk or an answer comes from. Covers `text` (LiteParse, markitdown) and `ocr` (Mistral, Qwen) modes; extends `adr/markdown.md`, `adr/ocr.md` and `adr/liteparse.md`.
+`POST /v1/markdown` builds every document as typed blocks with bounding boxes and serializes the markdown from them. `options.blocks` returns the blocks as the `document` data section. Goals: clients get the document structure as data, and cite and highlight the page region a chunk or an answer comes from. Covers `text` (LiteParse, markitdown) and `ocr` (Mistral, Qwen) modes; extends `adr/markdown.md`, `adr/ocr.md` and `adr/liteparse.md`.
 
 ## Decisions
 
 - **Blocks are the primary structure.** Readers return a `PagedDocument`; `result.content` is its serialization, `chunks` are computed on it as today. Offsets are exact by construction.
 - **Output change:** `result.content` of PDFs (LiteParse) and Mistral pages is the serialized blocks, no longer the reader's own markdown (escaping, table spacing, image references).
-- The idp model is kept whole, so idp parses the section without a mapping; Papyrus adds `CodeBlock`.
-- `to_html` and `to_text` are not ported: Papyrus has no HTML or text output, idp keeps them on its side.
+- A small fixed set of block types (text, header, table, code, image) grouped in pages, no nested AST.
+- Markdown is the only serialization: no HTML or text output.
 
 ## Model
 
-`server/blocks/block.py`, the idp model on `ApiModel` (camelCase), discriminated by `type`:
+`server/blocks/block.py`, on `ApiModel` (camelCase), discriminated by `type`:
 
 | Class | `type` | Fields beyond the base |
 |---|---|---|
 | `TextBlock` | `text` | `content` |
 | `HeaderBlock(TextBlock)` | `header` | `level` 0..6, `content` without `#` |
 | `TableBlock(TextBlock)` | `table` | `content` as a pipe table |
-| `CodeBlock(TextBlock)` | `code` | `language` (fence info string), `content` without the fence; new in Papyrus |
+| `CodeBlock(TextBlock)` | `code` | `language` (fence info string), `content` without the fence |
 | `ImageBlock` | `img` | `imageUrl` (data URL), `annotation` |
 | `PageBlock` | `page` | `index`, `children: DataBlock[]`, `summary` (`index` serialized before `children`) |
 | `PagedDocument` | `document` | `children: PageBlock[]`, `summary`, `title` |
 
-- Base fields of every block: `id`, `offset`, `bbox`, `metadata` (as idp). `metadata` values are `bool | int | float | str`: idp also allows `bytes`, which JSON cannot carry.
+- Base fields of every block: `id`, `offset`, `bbox`, `metadata`. `metadata` values are `bool | int | float | str`, always empty for now.
 - Schema: `id` is required (the serializer always sets it), `children` and `metadata` have literal defaults, so the SDKs type them as always present; `offset` and `bbox` are plain tuples on the wire (`TextOffset` and `BoundingBox` build them), so OpenAPI has no tuple components.
-- `id`: `uuid5(NAMESPACE, f'{source sha256}:{reader}:{page index}:{position}')`, a page without `index` keyed `-{page position}` so a cover before the first marker never takes the ids of page 1, assigned by the serializer; `reader` is `liteparse`, `markitdown`, `code`, `mistral` or `qwen` (`OcrAdapter.name`). The same source read by the same reader gives the same ids; another reader (`text` and `ocr`, or another OCR backend) gives other blocks, so other ids (idp uses `uuid4`, still a valid UUID for it).
-- `offset`: `[lower, upper]` character offsets into `result.content`, the same space as `chunks[].start/end`; set on data blocks and pages (marker included). todo: idp documents the pair as inclusive; Papyrus uses `upper` exclusive like `chunks[].end`, align idp's docstring.
+- `id`: `uuid5(NAMESPACE, f'{source sha256}:{reader}:{page index}:{position}')`, a page without `index` keyed `-{page position}` so a cover before the first marker never takes the ids of page 1, assigned by the serializer; `reader` is `liteparse`, `markitdown`, `code`, `mistral` or `qwen` (`OcrAdapter.name`). The same source read by the same reader gives the same ids; another reader (`text` and `ocr`, or another OCR backend) gives other blocks, so other ids.
+- `offset`: `[lower, upper]` character offsets into `result.content`, the same space as `chunks[].start/end`; set on data blocks and pages (marker included)., `upper` exclusive like `chunks[].end`.
 - `bbox`: `[x1, y1, x2, y2]` fractions of the page, clamped and rounded to 4 decimals (`BoundingBox.normalize`, `server/blocks/bbox.py`); `null` when the reader has no layout.
 - `index`: page position in the document from **0** (document page number − 1; page markers and `chunks[].page` stay from 1); `null` for formats without pages, which give one `PageBlock`.
 - `title`: `source.title`; `summary` and `metadata` stay empty, Papyrus calls no LLM for them.
@@ -57,7 +57,7 @@
 - `images` has effect only with `blocks: true`. The markdown always writes `![annotation]()` for images, so `content` and chunks never carry base64.
 - Images are opt-in because base64 makes a response several MB per document.
 - Blocks are always built; `blocks: false` only skips writing and returning the section.
-- Null fields are omitted as everywhere in the API (`adr/api.md`): no `bbox` without layout, no `index` without pages, no `imageUrl` without `embed`; idp's model defaults them to `null`.
+- Null fields are omitted as everywhere in the API (`adr/api.md`): no `bbox` without layout, no `index` without pages, no `imageUrl` without `embed`.
 - Readers write the section as `<stem>.document.json` in the workspace (`Outputs` of the markdown worker, `document_target` of `OcrService.read`), read back into the response.
 
 ## Readers
@@ -67,7 +67,7 @@
 | LiteParse (`text`, PDF) | `extract_blocks=True`, own renderer | Yes, points over `page.width/height` | `extract_images=True` |
 | markitdown (`text`, others) | markdown parser | No | Only `data:` URLs already in the markdown |
 | `fence_code` | one `CodeBlock` | No | No |
-| Mistral (`ocr`) | `include_blocks=True`, idp `_to_block` | Yes, pixels over `page.dimensions` | `include_image_base64=True` |
+| Mistral (`ocr`) | `include_blocks=True`, mapped per block kind | Yes, pixels over `page.dimensions` | `include_image_base64=True` |
 | Qwen (`ocr`) | markdown parser on the answer | No | No |
 
 ### LiteParse
@@ -97,7 +97,7 @@ class OcrAdapter(ABC):
 ```
 
 - The adapter normalizes the bbox, only it knows the coordinate space. `index`, `id` and `offset` are set by the service and the serializer.
-- Mistral: idp `_to_block` (unknown blocks validated as text, empty text dropped, title level from the `#` run). `title` is a `HeaderBlock`, `table` a `TableBlock`, `code` a `CodeBlock` (its fence parsed away), `image` an `ImageBlock` from the response image (`image_base64`, `image_annotation`); every other kind (`text`, `list`, `caption`, `equation`, page `header` and `footer`, `aside_text`, `references`, `signature`) a `TextBlock`. No blocks in the answer (older models) falls back to parsing `page.markdown`, image references matched to the response images by id. `_without_images` is removed.
+- Mistral: one block per native block (unknown blocks validated as text, empty text dropped, title level from the `#` run). `title` is a `HeaderBlock`, `table` a `TableBlock`, `code` a `CodeBlock` (its fence parsed away), `image` an `ImageBlock` from the response image (`image_base64`, `image_annotation`); every other kind (`text`, `list`, `caption`, `equation`, page `header` and `footer`, `aside_text`, `references`, `signature`) a `TextBlock`. No blocks in the answer (older models) falls back to parsing `page.markdown`, image references matched to the response images by id. `_without_images` is removed.
 - Qwen: prompt unchanged, the answer goes through `_clean` and the markdown parser (`markdown_to_page`: one page, markers written by the model dropped).
 - `OcrService` strips page markers from each block's `content`, code excepted (verbatim); spacing and line endings are left to the serializer; retries, slots, timeouts and errors are unchanged. `join_pages` is replaced by the serializer.
 
@@ -117,14 +117,13 @@ class OcrAdapter(ABC):
 - `content` is the source slice of the token (`token.map` lines), so tables and inline formatting are kept.
 - Lines no token covers (link reference definitions) become `TextBlock`s, so re-serializing loses no source text.
 - `<!-- Page|Slide number: N -->` markers split pages (`index` N − 1); without markers one page, `index` `null`. The marker kind is kept on the document (`PagedDocument.unit`, not on the wire) so the serializer writes the same one back (`Slide` for presentations).
-- Replaces idp's parser, which emits no headings and merges everything between two tables into one text block.
 
 ## Serializer
 
 `server/blocks/serialize.py`: `to_markdown(document, sha256, reader) -> str`, filling `offset` and `id` in place.
 
 - Each page with an `index` opens with its marker (`adr/ocr.md`, Page Markers); blocks and pages are joined by a blank line; empty blocks are dropped from `children`, except code (an empty code file is still fenced).
-- No cleanup pass after writing (idp's regexes), it would shift the offsets: content is normalized per block before it is written (stripped, `\r\n` to `\n`).
+- No cleanup pass after writing, it would shift the offsets: content is normalized per block before it is written (stripped, `\r\n` to `\n`).
 - `HeaderBlock` writes `#` × `level` (at least 1), `CodeBlock` its fence (`fence()` of `adr/markdown.md`, Code), `ImageBlock` `![annotation]()` with `[`, `]` and `\` escaped.
 - Invariant, tested on every reader: `content[offset.lower:offset.upper]` is the block's serialized text.
 

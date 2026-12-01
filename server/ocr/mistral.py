@@ -72,7 +72,7 @@ def _page(page: OCRPageObject) -> PageBlock:
 
 
 def _block(raw: Any, images: Mapping[str, OCRImageObject], size: BoundingBox | None) -> DataBlock | None:
-    """A Mistral block with its bbox as page fractions (idp `_to_block`); None for an empty or unreadable block"""
+    """A Mistral block with its bbox as page fractions; None for an empty or unreadable block"""
     if isinstance(raw, UnknownBlock):
         try:
             raw = OCRTextBlock.model_validate({**raw.raw, 'type': 'text'})
