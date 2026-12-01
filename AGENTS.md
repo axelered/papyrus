@@ -69,7 +69,10 @@
 
 - [x] LibreOfficeKit conversion engine in a pebble pool, spike gate passed
 - [x] Wire `ConvertService` into the service registry and route legacy formats (doc, ppt, rtf, odt, ods, odp) to markdown
-- [!] Public `POST /v1/convert` endpoint (any supported format to pdf or OOXML)
+- [ ] `POST /v1/convert`: `ConvertFormat` targets, family matrix, request and response models, API tests
+- [ ] `full` tests per target in the image, HTML to `docx`/`odt` and `csv` input spike
+- [ ] SDKs, Bruno, `docs/convert.mdx`, `docs/formats.mdx` matrix
+- [!] `options.pageRange` for pdf targets, `options.sheet` for csv, PDF/A
 
 ### Rendering (spec: `adr/render.md`)
 
@@ -224,6 +227,7 @@
 
 - Chromium runs without its sandbox by default (Docker seccomp blocks user namespaces): a renderer exploit runs as the API user with access to secrets and workspaces
 - Pool workers have no memory limit: an image inside a hostile PDF can expand to gigabytes in pdfium, outside Pillow's bomb guard, and the OOM kill can take the API process
+- `/v1/convert` shares the convert pool with legacy markdown, renders and OCR: large public conversions delay them
 - LibreOffice adds about 630 MB to the image and about 330 MB RAM per convert worker, 1 GB+ spikes on large files
 - `workers.processes: auto` uses `os.cpu_count()`, which ignores container CPU limits: a 2 CPU container on a 32 core host starts 32 processes per pool
 - The docs site drops Bruno error examples: `json` bodies map to `application/json`, errors are `application/problem+json`, and statuses covered only by the `4XX` and `5XX` ranges are skipped as not in the contract (axelered/docs `scripts/bruno.ts`)

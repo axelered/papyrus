@@ -1,8 +1,9 @@
 # Document Conversion
 
-Internal conversion of legacy and OpenDocument formats with LibreOffice, so existing operations can accept them
-(`doc` -> `docx` -> markdown, office and HTML -> `pdf` -> render). Plugs into the Pool service kind of
-`adr/architecture.md`; routing uses the format labels of `adr/mime.md`.
+Conversion of office, OpenDocument, text and HTML documents with LibreOffice: internally, so existing operations can
+accept them (`doc` -> `docx` -> markdown, office and HTML -> `pdf` -> render), and publicly through `POST /v1/convert`.
+Plugs into the Pool service kind of `adr/architecture.md`; routing uses the format labels of `adr/mime.md`, the
+endpoint follows the envelope, output modes and errors of `adr/api.md`.
 
 ## Goals
 
@@ -11,7 +12,7 @@ Internal conversion of legacy and OpenDocument formats with LibreOffice, so exis
 - Structure survives conversion: legacy text formats become OOXML, not PDF, so markitdown keeps headings and tables.
 - Untrusted documents can neither run macros nor reach the network or the local filesystem through links, and a
   document that exploits LibreOffice cannot open a network connection.
-- todo: public `POST /v1/convert` (Gotenberg-like, any supported format to `pdf` or OOXML) on top of this service.
+- Gotenberg-like public conversion on the same engine: no new service, pool, dependency or configuration.
 
 ## Decision
 
@@ -46,7 +47,7 @@ binding inside a pebble pool worker.
   with appended members keep working.
 - Office: `documentLoadWithOptions`, `getError`, `freeError`. Document: `saveAs(url, format, filter_options)`,
   `destroy`. Nothing else is declared, unsafe members (`runMacro`) are unreachable from Python.
-- `saveAs` picks the export filter from the format name (`docx`, `xlsx`, `pptx`, `pdf`).
+- `saveAs` picks the export filter from the format name (`docx`, `odt`, `csv`, `pdf`, ...).
 - `lok_init` runs once per process and LOK is never destroyed: teardown is known to hang or crash, and pebble
   workers exit through `os._exit` (forkserver) without running LibreOffice destructors.
 - LOK must run on the main thread of its process; pebble runs tasks on the worker main thread.
@@ -56,7 +57,7 @@ binding inside a pebble pool worker.
 - `ConvertService` (pool kind), worker `convert_document(source, target, format, profiles)`, one `Office` per worker
   created on first task.
 - Interface: `await convert.convert(source, target, ConvertFormat, page=None)`; `ConvertFormat`
-  (`server/types/convert.py`) is `DOCX`, `XLSX`, `PPTX`, `PDF`. `page` (PDF target only) exports that single page:
+  (`server/types/convert.py`) lists the targets of the public endpoint, its values are the LOK `saveAs` format names. `page` (PDF target only) exports that single page:
   the service builds the PDF filter option `{"PageRange":{"type":"string","value":"<page>"}}` and passes it as
   `save_options`, so coordinators never write LibreOffice syntax. A range past the last page fails the save; with
   `page > 1` that maps to `422 page_out_of_range` instead of `415`.
@@ -88,6 +89,54 @@ binding inside a pebble pool worker.
   (`adr/development.md`).
 - The render routes convert office and HTML to `pdf` with the `PageRange=<page>` export option so only the
   requested page is exported (`adr/render.md`).
+
+## Public Endpoint
+
+`POST /v1/convert` in `server/api/convert.py`: a document to another format of its family, or to PDF, keeping its layout. Synchronous like every other operation: no jobs, persistence, idempotency or long polling.
+
+```json
+POST /v1/convert
+{
+  "source": "https://axelered.com/report.docx",
+  "output": "file",
+  "options": { "format": "pdf" }
+}
+```
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `options.format` | `ConvertFormat` | none | Required target; an unknown value fails with `422 validation_failed` |
+| `output` | `file \| json` | `file` | The produced file is the point of the operation, like render |
+
+### Support Matrix
+
+A source converts to the formats of its own family and to PDF, never to its own format. `TARGETS` in `server/api/convert.py` maps detected labels to targets.
+
+| Family | Sources (detected label) | Targets |
+|---|---|---|
+| document | `docx, doc, odt, rtf, txt, html` | `docx, odt, txt, html, pdf` |
+| spreadsheet | `xlsx, xls, ods, csv` | `xlsx, ods, csv, html, pdf` |
+| presentation | `pptx, ppt, odp` | `pptx, odp, pdf` |
+
+- Legacy formats (`doc, xls, ppt`) and `rtf` are sources only, Papyrus never produces them.
+- Not sources: PDF (LibreOffice opens it in Draw, the result is not faithful), images, `markdown`, `tsv`, `epub` and derived text formats; they have no faithful LibreOffice route.
+- `csv` targets export the active sheet only. todo: `options.sheet` (activate the sheet with openpyxl before converting).
+- HTML to `docx`/`odt`: LOK may open `.html` in Writer/Web, which has no OOXML export (the `HTML (StarWriter)` input filter may be needed). The spike keeps the pair with a small fix in the binding or a load option; the pair is dropped from the matrix only as a last resort and with explicit approval.
+- `csv` input: LOK picks the import filter from the extension, detection renames the file to `.csv` so Calc opens it; delimiter and encoding follow LibreOffice detection, no options.
+
+### Response and Errors
+
+- `result` is `<source stem>.<target extension>`, its facts from the format table (`result_of`).
+- `result.encoding` is `utf-8` for `txt`, `csv` and `html`, `base64` for the rest.
+- `source` reports the original format; no `pageCount` (LOK does not report it cheaply, as on the render path).
+- A source label outside the matrix, a pair outside it, or the same format in and out fails with `415 unsupported_format` before LibreOffice starts; the engine errors below apply after. No new error code.
+- Shares the convert pool with legacy markdown, office and HTML renders and OCR; admission control and `503 queue_full` bound overload.
+
+### Tests and Delivery
+
+- API tests with a fake service: every output mode and `destination`, a sample of matrix pairs, same format and unsupported source `415`, unknown target `422`, text targets inline as `utf-8`.
+- `full` tests: one conversion per target format, HTML to `docx`, `csv` input, encrypted source `415`.
+- SDKs: `convert` in `sdk/python` (sync and async) and `sdk/typescript`; Bruno `Convert.yml`, `docs/convert.mdx`, `docs/formats.mdx`. No configuration.
 
 ## Security
 
@@ -175,3 +224,6 @@ Run with the dekit `test` task locally; CI runs them on every change (`adr/devel
 ## Out of Scope
 
 - OCR, printing, document comparison, password supply for encrypted input.
+- Asynchronous conversions, markdown to `docx`/`pdf` (needs a markdown renderer, not LibreOffice), legacy targets.
+- todo: `options.pageRange` for PDF targets (markdown `pageRange` parser plus the LOK `PageRange` filter option).
+- todo: PDF/A and other PDF export options.
