@@ -69,7 +69,7 @@
 
 - [x] LibreOfficeKit conversion engine in a pebble pool, spike gate passed
 - [x] Wire `ConvertService` into the service registry and route legacy formats (doc, ppt, rtf, odt, ods, odp) to markdown
-- [ ] `POST /v1/convert`: `ConvertFormat` targets, family matrix, request and response models, API tests
+- [x] `POST /v1/convert`: `ConvertFormat` targets, family matrix, request and response models, API tests
 - [x] `full` tests per target in the image, HTML to `docx`/`odt` and `csv` input spike
 - [ ] SDKs, Bruno, `docs/convert.mdx`, `docs/formats.mdx` matrix
 - [!] `options.pageRange` for pdf targets, `options.sheet` for csv, PDF/A

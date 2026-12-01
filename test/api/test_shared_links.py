@@ -40,11 +40,16 @@ def test_thumbnail_reports_the_link(client: TestClient, auth_headers: dict[str, 
     assert response.json()['source']['fetch']['link'] == 'google-drive'
 
 
-@pytest.mark.parametrize('route', ['markdown', 'thumbnail', 'render', 'inspect'])
-def test_link_returning_a_web_page_is_forbidden(client: TestClient, auth_headers: dict[str, str], route: str):
+@pytest.mark.parametrize(
+    ('route', 'options'),
+    [('markdown', {}), ('thumbnail', {}), ('render', {}), ('inspect', {}), ('convert', {'format': 'pdf'})],
+)
+def test_link_returning_a_web_page_is_forbidden(
+    client: TestClient, auth_headers: dict[str, str], route: str, options: dict[str, str]
+):
     _serve(client, 'view', LOGIN)
 
-    response = client.post(f'/v1/{route}', json={'source': SOURCE}, headers=auth_headers)
+    response = client.post(f'/v1/{route}', json={'source': SOURCE, 'options': options}, headers=auth_headers)
 
     assert response.status_code == 403, response.text
     assert response.json()['code'] == 'source_forbidden'
