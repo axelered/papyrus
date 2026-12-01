@@ -81,7 +81,7 @@ Renderer from `LayoutBlock.kind` in `server/blocks/liteparse.py` (LiteParse obje
 | `list_item` | Consecutive items are one `TextBlock`, a tight list as LiteParse writes it: `marker` when `ordered`, else `-`, indented two spaces per `level` (nesting depth from 0); `bbox` the union of the items |
 | `table` | `TableBlock`: `header` (or the first row when `null`) and `rows` cell text as a pipe table, `\|` escaped, whitespace collapsed, rows padded to the widest |
 | `code`, `grid_fallback` | `CodeBlock`, `lines` joined, `language` from `lang` |
-| `figure` | `ImageBlock`, bytes matched by `id` with `embed` |
+| `figure` | `ImageBlock`, bytes matched by `id` with `embed`; an image LiteParse deduplicated without bytes follows `duplicate_of` |
 | `rule` | dropped |
 
 - On the sample PDFs (`test/data/`) the serialized pages equal LiteParse's markdown but for image references (`![]()`) and rules.
@@ -132,7 +132,7 @@ class OcrAdapter(ABC):
 
 - `text`: the markdown worker reads into a `PagedDocument`, serializes it, writes the `.md`, the document JSON when `blocks` is set, and chunks as today; one pool task.
 - `ocr`: `OcrService` gathers the pages from the adapters in order, serializes in the event loop (cheap), writes the same files; chunking stays in the worker (`MarkdownService.chunk`).
-- `source sha256` for the ids is computed where the source is read. todo: compute it once and share it with `FileInfo.sha256` (AGENTS.md TODO, API Contract: `sha256` in `FileInfo`); implement both together, whichever lands first adds the hashing.
+- `source sha256` for the ids is computed once in the route, off the event loop, from the source as received (`original.path`): modernized and converted copies differ on every request (LibreOffice timestamps). Readers receive it (`Outputs.sha256`, `OcrService.read(sha256=)`). todo: compute it once and share it with `FileInfo.sha256` (AGENTS.md TODO, API Contract: `sha256` in `FileInfo`); implement both together, whichever lands first adds the hashing.
 
 ## Surface
 

@@ -9,7 +9,6 @@ from server.errors import PageOutOfRange, ProcessingFailed, UnsupportedFormat
 from server.services.base import Service, pool_errors
 from server.types.common import FormatGroup, FormatLabel
 from server.types.markdown import Chunk, ChunkingOptions, Extracted
-from server.utils.digest import sha256_file
 from server.utils.pages import PageRange
 from server.utils.pool import ProcessPool
 from server.utils.problem import ProblemError
@@ -74,6 +73,8 @@ class Outputs:
     """Files a reader writes, paths as strings for the pool; chunks and the document only when their target is set"""
 
     markdown: str
+    # SHA-256 of the source as received, the key of the block ids
+    sha256: str
     chunking: ChunkingOptions | None = None
     chunks: str | None = None
     document: str | None = None
@@ -84,12 +85,13 @@ class Outputs:
     def of(
         cls,
         target: Path,
+        sha256: str,
         chunking: ChunkingOptions | None,
         chunks_target: Path | None,
         document_target: Path | None,
         images: bool,
     ) -> 'Outputs':
-        return cls(str(target), chunking, _optional(chunks_target), _optional(document_target), images)
+        return cls(str(target), sha256, chunking, _optional(chunks_target), _optional(document_target), images)
 
 
 def convert_to_markdown(source: str, out: Outputs) -> str | None:
@@ -110,7 +112,7 @@ def convert_to_markdown(source: str, out: Outputs) -> str | None:
         raise UnsupportedFormat('file could not be converted, it may be corrupted or mislabeled') from None
     except Exception as e:
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
-    _write(markdown_to_document(result.markdown, result.title, out.images), source, out, 'markitdown')
+    _write(markdown_to_document(result.markdown, result.title, out.images), out, 'markitdown')
     return result.title
 
 
@@ -143,7 +145,7 @@ def read_pdf(source: str, out: Outputs, pages: PageRange | None = None) -> int:
     if pages is not None and pages.last > result.total_pages:
         raise PageOutOfRange(f'page {pages.last} is out of range, the document has {result.total_pages} pages')
     images = {image.id: image for image in result.images}
-    _write(PagedDocument(children=[page_blocks(page, images) for page in result.pages]), source, out, 'liteparse')
+    _write(PagedDocument(children=[page_blocks(page, images) for page in result.pages]), out, 'liteparse')
     return result.total_pages
 
 
@@ -156,7 +158,7 @@ def fence_code(source: str, out: Outputs, language: str) -> None:
     except Exception as e:
         raise ProcessingFailed(f'code decoding failed ({type(e).__name__})') from None
     document = PagedDocument(children=[PageBlock(children=[CodeBlock(content=text, language=language)])])
-    _write(document, source, out, 'code')
+    _write(document, out, 'code')
 
 
 def classify_document(source: str, label: str, pages: PageRange | None = None) -> tuple[bool, str]:
@@ -183,11 +185,11 @@ def _ensure_converter() -> Any:
     return _converter
 
 
-def _write(document: 'PagedDocument', source: str, out: Outputs, reader: str) -> None:
+def _write(document: 'PagedDocument', out: Outputs, reader: str) -> None:
     """The markdown serialized from the blocks, chunked on the same text the offsets point into"""
     from server.blocks.serialize import to_markdown
 
-    markdown = to_markdown(document, sha256_file(source), reader)
+    markdown = to_markdown(document, out.sha256, reader)
     Path(out.markdown).write_text(markdown, encoding='utf-8', newline='')
     if out.document is not None:
         Path(out.document).write_text(document.model_dump_json(), encoding='utf-8')
@@ -226,16 +228,18 @@ class MarkdownService(Service):
         chunks_target: Path | None = None,
         pages: PageRange | None = None,
         *,
+        sha256: str,
         document_target: Path | None = None,
         images: bool = False,
     ) -> Extracted:
         """Writes the text stored in the file to `target`, chunked in the same worker call
 
         `pages` selects PDF pages; the caller rejects it for other formats (adr/liteparse.md, Page Range).
-        `document_target` receives the blocks as JSON (adr/blocks.md), with image bytes when `images` is set.
+        `document_target` receives the blocks as JSON (adr/blocks.md), with image bytes when `images` is set; `sha256`
+        of the source as received keys the block ids.
         """
         value = document.format
-        out = Outputs.of(target, chunking, chunks_target, document_target, images)
+        out = Outputs.of(target, sha256, chunking, chunks_target, document_target, images)
         source = str(document.path)
         with pool_errors():
             # only derived code is fenced; explicit formats grouped as code (ipynb) have a markitdown converter

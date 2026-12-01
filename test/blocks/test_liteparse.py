@@ -84,7 +84,7 @@ def test_consecutive_list_items_are_one_list():
 
 
 def test_figures_embed_extracted_images():
-    image = Fake(format='jpg', bytes=b'\xff\xd8')
+    image = Fake(format='jpg', bytes=b'\xff\xd8', duplicate_of=None)
     page = page_blocks(_page(_layout('figure', id='p3_1')), {'p3_1': image})
     assert page.children[0].image_url == 'data:image/jpeg;base64,/9g='
 
@@ -102,3 +102,14 @@ def test_offsets_on_a_real_pdf():
     for block in blocks:
         text = content[block.offset.lower : block.offset.upper]
         assert text.endswith(block.content) if not isinstance(block, ImageBlock) else text.startswith('![')
+
+
+def test_deduplicated_figures_take_the_bytes_they_repeat():
+    original = Fake(format='png', bytes=b'\x89PNG', duplicate_of=None)
+    repeat = Fake(format='png', bytes=b'', duplicate_of='p1_1')
+    images = {'p1_1': original, 'p2_1': repeat, 'p3_1': Fake(format='png', bytes=b'', duplicate_of=None)}
+
+    page = page_blocks(_page(_layout('figure', id='p2_1'), _layout('figure', id='p3_1')), images)
+
+    assert page.children[0].image_url == 'data:image/png;base64,iVBORw=='
+    assert page.children[1].image_url is None

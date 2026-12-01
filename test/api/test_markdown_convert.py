@@ -99,3 +99,15 @@ def test_extracts_markdown_from_legacy_files(
     assert response.status_code == 200
     assert response.json()['source']['label'] == key
     assert text in response.json()['result']['content']
+
+
+@pytest.mark.full
+def test_block_ids_are_stable_across_conversions(client: TestClient, auth_headers: dict[str, str]):
+    # LibreOffice writes a different file on every conversion, the ids hash the source as received
+    def ids() -> list[str]:
+        files = {'file': ('report.rtf', samples.RTF)}
+        data = {'metadata': '{"options": {"blocks": true}}'}
+        document = client.post('/v1/markdown', headers=auth_headers, files=files, data=data).json()['document']
+        return [document['id'], *(block['id'] for page in document['children'] for block in page['children'])]
+
+    assert ids() == ids()

@@ -44,10 +44,18 @@ def _block(layout: Any, images: Mapping[str, Any]) -> DataBlock | None:
     if kind in ('code', 'grid_fallback'):
         return CodeBlock(content='\n'.join(layout.lines or []), language=layout.lang)
     if kind == 'figure':
-        image = images.get(layout.id) if layout.id else None
+        image = _image(images, layout.id)
         return ImageBlock(image_url=_data_url(image) if image is not None else None)
     # rule
     return None
+
+
+def _image(images: Mapping[str, Any], id: str | None) -> Any:
+    """The extracted image of a figure; one LiteParse deduplicated is followed to the image it repeats"""
+    image = images.get(id) if id else None
+    if image is not None and not image.bytes and image.duplicate_of:
+        image = images.get(image.duplicate_of)
+    return image if image is not None and image.bytes else None
 
 
 def _emphasis(layout: Any) -> str | None:

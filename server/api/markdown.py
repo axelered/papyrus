@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from dataclasses import asdict
 from typing import TYPE_CHECKING
@@ -21,6 +22,7 @@ from server.errors import (
 from server.services.markdown import CHUNKS
 from server.types.common import Encoding, FormatGroup, FormatLabel
 from server.types.markdown import ImageMode, MarkdownRequest, MarkdownResponse, ReadMode
+from server.utils.digest import sha256_file
 from server.utils.timing import stage
 
 if TYPE_CHECKING:
@@ -62,6 +64,9 @@ async def markdown(request: Request) -> Response:
         name = source.path.name
         with stage('detect'):
             original = await services.detect.detect(source.path)
+        # block ids hash the source as received: modernized and converted copies differ on every request
+        with stage('hash'):
+            sha256 = await asyncio.to_thread(sha256_file, original.path)
         # todo: for mode=OCR modernize can be skipped, office files are converted to PDF anyway
         with stage('modernize'):
             document = await services.convert.modernize(original, op.workspace)
@@ -104,6 +109,7 @@ async def markdown(request: Request) -> Response:
                         options.chunking,
                         chunks_target,
                         pages,
+                        sha256=sha256,
                         document_target=document_target,
                         images=images,
                     )
@@ -126,6 +132,7 @@ async def markdown(request: Request) -> Response:
                     options.chunking,
                     chunks_target,
                     pages,
+                    sha256=sha256,
                     document_target=document_target,
                     images=images,
                 )

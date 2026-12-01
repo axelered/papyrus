@@ -25,6 +25,8 @@ from test.fixtures.ocr import FakeAdapter
 
 pytestmark = pytest.mark.anyio
 
+SHA = 'a' * 64
+
 
 class FakeRender:
     """Writes a placeholder JPEG per page; `delay` keeps renders in flight"""
@@ -72,15 +74,12 @@ def _service(
 
 
 def _pdf(tmp_path: Path) -> Document:
-    # rendering is faked, the file is only hashed for the block ids
-    path = tmp_path / 'scan.pdf'
-    path.write_bytes(b'%PDF-1.7')
-    return Document(path, lookup('pdf'))
+    return Document(tmp_path / 'scan.pdf', lookup('pdf'))
 
 
 async def _read(service: OcrService, workspace: Workspace, tmp_path: Path) -> str:
     target = workspace.new_file('scan.md')
-    await service.read(_pdf(tmp_path), workspace, target)
+    await service.read(_pdf(tmp_path), workspace, target, sha256=SHA)
     return target.read_text(encoding='utf-8')
 
 
@@ -108,7 +107,7 @@ async def test_builds_the_document_blocks(workspace: Workspace, tmp_path: Path):
     service = _service(adapter, FakeRender(pages=3))
     target = workspace.new_file('scan.md')
 
-    await service.read(_pdf(tmp_path), workspace, target, pages=PageRange.parse('2-3'), images=True)
+    await service.read(_pdf(tmp_path), workspace, target, pages=PageRange.parse('2-3'), sha256=SHA, images=True)
 
     content = target.read_text(encoding='utf-8')
     assert content.startswith('<!-- Page number: 2 -->\n\n# page-2\n\ntext\n\n<!-- Page number: 3 -->')
@@ -118,7 +117,7 @@ async def test_builds_the_document_blocks(workspace: Workspace, tmp_path: Path):
 async def test_reports_the_page_count(workspace: Workspace, tmp_path: Path):
     service = _service(FakeAdapter(), FakeRender(pages=2))
 
-    result = await service.read(_pdf(tmp_path), workspace, workspace.new_file('scan.md'))
+    result = await service.read(_pdf(tmp_path), workspace, workspace.new_file('scan.md'), sha256=SHA)
 
     assert (result.page_count, result.width, result.title) == (2, None, None)
 

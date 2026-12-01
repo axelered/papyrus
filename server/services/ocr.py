@@ -29,7 +29,6 @@ from server.types.common import FormatGroup, FormatLabel, ImageFormat
 from server.types.convert import ConvertFormat
 from server.types.markdown import ChunkingOptions, Extracted
 from server.types.render import Fit
-from server.utils.digest import sha256_file
 from server.utils.pages import PageRange
 from server.utils.problem import ProblemError
 from server.utils.timing import stage
@@ -119,6 +118,7 @@ class OcrService(Service):
         chunks_target: Path | None = None,
         pages: PageRange | None = None,
         *,
+        sha256: str,
         document_target: Path | None = None,
         images: bool = False,
     ) -> Extracted:
@@ -127,7 +127,7 @@ class OcrService(Service):
         `pages` selects the pages to read: the first selected page is rendered first and tells the page count, the
         selection is checked against it and `max_pages` counts the selected pages (adr/liteparse.md, OCR). The markdown
         is serialized from the page blocks (adr/blocks.md), written as JSON to `document_target`; `images` asks the
-        backend for image bytes.
+        backend for image bytes, `sha256` of the source as received keys the block ids.
         """
         source = await self._pdf(document, workspace)
         start = pages.spans[0][0] if pages is not None else 1
@@ -161,7 +161,7 @@ class OcrService(Service):
         with stage('pages'):
             blocks = PagedDocument(children=await _in_order(read, numbers, self.config.concurrency))
         blocks.unit = 'Slide' if document.format.group == FormatGroup.PRESENTATION else 'Page'
-        markdown = to_markdown(blocks, await asyncio.to_thread(sha256_file, document.path), self.adapter.name)
+        markdown = to_markdown(blocks, sha256, self.adapter.name)
         target.write_text(markdown, encoding='utf-8', newline='')
         if document_target is not None:
             document_target.write_text(blocks.model_dump_json(), encoding='utf-8')
