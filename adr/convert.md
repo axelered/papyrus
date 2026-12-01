@@ -11,7 +11,8 @@ endpoint follows the envelope, output modes and errors of `adr/api.md`.
 - One Python interpreter (3.14 venv), no RPC, no ports, no daemon supervision code.
 - Structure survives conversion: legacy text formats become OOXML, not PDF, so markitdown keeps headings and tables.
 - Untrusted documents can neither run macros nor reach the network or the local filesystem through links, and a
-  document that exploits LibreOffice cannot open a network connection.
+  document that exploits LibreOffice cannot open a network connection. todo: images referenced inside an SVG still
+  read local files (see Security).
 - Gotenberg-like public conversion on the same engine: no new service, pool, dependency or configuration.
 
 ## Decision
@@ -141,7 +142,7 @@ A source converts to the formats of its own family and to PDF, never to its own 
 
 ## Security
 
-LOK enforces these on every load, no profile registry hardening needed:
+LOK enforces these on every load:
 
 - `MacroExecutionMode=NEVER_EXECUTE` and `DisableMacrosExecution` unless `EnableMacrosExecution=true` is passed
   (never).
@@ -162,12 +163,20 @@ Written to the profile `registrymodifications.xcu` (`REGISTRY`), so link paths o
 
 | Key                                                          | Default | Set    | Covers                                |
 |--------------------------------------------------------------|---------|--------|---------------------------------------|
-| `Office.Common/Security/Scripting/BlockUntrustedRefererLinks` | `false` | `true` | remote resources a document links to  |
+| `Office.Common/Security/Scripting/BlockUntrustedRefererLinks` | `false` | `true` | remote and local resources a document links to |
 | `Office.Calc/Content/Update/Link`                            | `2`     | `1`    | external sheet links, never updated   |
 | `Office.Writer/Content/Update/Link`                          | `1`     | `0`    | linked sections, never updated        |
 
 - `BlockUntrustedRefererLinks` alone stops the linked image fetch without `LOK_HOST_ALLOWLIST`: a second, independent
   layer for remote resources.
+- It also covers local paths: the link manager follows no link of a document outside the trusted locations, and the
+  trusted list is empty. Linked images are not external references, so without it an image linked by local path
+  (`file://` URI, absolute or relative path) in HTML, ODT or DOCX (`TargetMode="External"`) is read from the worker's
+  filesystem and embedded in a `pdf` export, through render and convert. Pictures stored in the document (package
+  paths, `data:` URIs) are kept. `full` tests cover the four linked cases and three embedded pictures.
+- Gap: the SVG importer loads `<image href>` without the link manager. An SVG inlined in HTML as a `data:` URI whose `<image>` points to a local file embeds that file in the `pdf`; SVGs inside ODT or DOCX packages are likely affected too. A strict `xfail` test records it. Low risk: only files that decode as images leak (no text, keys or config), workspaces have random `mkdtemp` names so other requests' files are hard to target, and the image holds only icons and LibreOffice's own pictures. It matters when a deployment mounts image data the API user can read (a volume, a `protocol: file` connector). A probe found that `http://` hrefs inside an SVG are not fetched.
+- todo: a filesystem sandbox for the convert workers (Landlock, set up in the worker, no new deployment unit) closes
+  the SVG gap and every other local read, and contains a LibreOffice exploit that runs code.
 - "Never" follows the LibreOffice enums (Calc `ScLkUpdMode` `LM_NEVER = 1`, Writer `linkenum` `NEVER = 0`), each
   default being "on request"; the compiled schema has no descriptions. The update keys have no positive control: in
   LOK with `Batch=true`, Writer linked sections, DDE fields (no DDE on Linux), Calc `WEBSERVICE()` cells, external

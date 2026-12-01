@@ -41,7 +41,8 @@ REGISTRY = (
     + _prop('/org.openoffice.Office.Common/Misc', 'UseDocumentOOoLockFile', 'false')
     + _prop('/org.openoffice.Office.Common/Misc', 'UseDocumentSystemFileLocking', 'false')
     # links stay off where the host allowlist is not checked (adr/convert.md, Security); not DisableActiveContent,
-    # which also drops embedded charts from the output
+    # which also drops embedded charts from the output. It also keeps images linked by local path in HTML, ODT or DOCX
+    # out of the output. todo: images referenced inside an SVG bypass it (adr/convert.md)
     + _prop('/org.openoffice.Office.Common/Security/Scripting', 'BlockUntrustedRefererLinks', 'true')
     # never: Calc ScLkUpdMode LM_NEVER, Writer linkenum NEVER; both defaults are "on request"
     + _prop('/org.openoffice.Office.Calc/Content/Update', 'Link', '1')

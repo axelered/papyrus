@@ -1,3 +1,4 @@
+import base64
 import threading
 import time
 import zipfile
@@ -282,6 +283,102 @@ async def test_does_not_embed_local_files(service: ConvertService, make_document
     await service.convert(source, target, ConvertFormat.DOCX)
 
     assert 'TOPSECRET' not in _entry(target, 'word/document.xml')
+
+
+def _pdf_image_sizes(path: Path) -> list[tuple[int, int]]:
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument(path)
+    try:
+        return [
+            item.get_bitmap().to_pil().size
+            for index in range(len(document))
+            for item in document[index].get_objects()
+            if item.type == pdfium.raw.FPDF_PAGEOBJ_IMAGE
+        ]
+    finally:
+        document.close()
+
+
+@pytest.fixture
+def local_image(tmp_path: Path) -> Path:
+    """An image outside the workspace of the documents, at a path a document can guess"""
+    path = tmp_path / 'private' / 'secret.png'
+    path.parent.mkdir()
+    path.write_bytes(samples.image('PNG', size=(8, 8)))
+    return path
+
+
+def _html_image(src: str) -> bytes:
+    return f'<html><body><p>Report</p><img src="{src}" width="40" height="40"></body></html>'.encode()
+
+
+def _data_uri(content: bytes, mime_type: str) -> str:
+    return f'data:{mime_type};base64,{base64.b64encode(content).decode()}'
+
+
+@pytest.mark.parametrize(
+    ('name', 'build'),
+    [
+        ('absolute.html', lambda uri: _html_image(uri)),
+        # make_document writes into `<tmp_path>/docs`, so this resolves to the `local_image` fixture
+        ('relative.html', lambda _: _html_image('../private/secret.png')),
+        ('linked.odt', lambda uri: samples.odt(samples.ODT_REPORT + samples.odt_linked_image(uri))),
+        ('linked.docx', samples.docx_linked_image),
+    ],
+)
+async def test_does_not_embed_local_linked_images(
+    service: ConvertService, make_document: DocumentFactory, tmp_path: Path, local_image: Path, name: str, build
+):
+    """BlockUntrustedRefererLinks: without it each of these PDFs carries the 8x8 image read from disk"""
+    target = tmp_path / 'out.pdf'
+
+    await service.convert(make_document(name, build(local_image.as_uri())), target, ConvertFormat.PDF)
+
+    assert _pdf_image_sizes(target) == []
+
+
+@pytest.mark.xfail(strict=True, reason='SVG import loads <image href> outside the link manager (adr/convert.md)')
+async def test_does_not_embed_local_images_referenced_by_svg(
+    service: ConvertService, make_document: DocumentFactory, tmp_path: Path, local_image: Path
+):
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="40">'
+        f'<image xlink:href="{local_image.as_uri()}" width="40" height="40"/></svg>'
+    )
+    target = tmp_path / 'out.pdf'
+
+    source = make_document('svg.html', _html_image(_data_uri(svg.encode(), 'image/svg+xml')))
+    await service.convert(source, target, ConvertFormat.PDF)
+
+    assert _pdf_image_sizes(target) == []
+
+
+PICTURE = samples.image('PNG', size=(16, 16))
+_ODT_PICTURE = (
+    '<text:p><draw:frame svg:width="1cm" svg:height="1cm" text:anchor-type="as-char">'
+    '<draw:image xlink:href="Pictures/a.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>'
+    '</draw:frame></text:p>'
+)
+
+
+@pytest.mark.parametrize(
+    ('name', 'content'),
+    [
+        ('deck.pptx', samples.pptx_picture(PICTURE)),
+        ('report.odt', samples.odt(samples.ODT_REPORT + _ODT_PICTURE, {'a.png': PICTURE})),
+        ('page.html', _html_image(_data_uri(PICTURE, 'image/png'))),
+    ],
+)
+async def test_keeps_embedded_images(
+    service: ConvertService, make_document: DocumentFactory, tmp_path: Path, name: str, content: bytes
+):
+    """Pictures stored in the document, by package path or data URI, are not links and stay"""
+    target = tmp_path / 'out.pdf'
+
+    await service.convert(make_document(name, content), target, ConvertFormat.PDF)
+
+    assert _pdf_image_sizes(target) == [(16, 16)]
 
 
 async def test_recycles_libreoffice_in_fresh_workers(make_document: DocumentFactory, tmp_path: Path):

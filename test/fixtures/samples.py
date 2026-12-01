@@ -162,13 +162,21 @@ _ODT_CONTENT = (
 ODT_REPORT = '<text:h text:outline-level="1">Report</text:h><text:p>Revenue grew.</text:p>'
 
 
-def odt(body: str = ODT_REPORT) -> bytes:
-    """`mimetype` must be the first entry and stored uncompressed"""
+def odt(body: str = ODT_REPORT, pictures: dict[str, bytes] | None = None) -> bytes:
+    """`mimetype` must be the first entry and stored uncompressed; `pictures` go to `Pictures/<name>` in the package"""
+    pictures = pictures or {}
+    entries = ''.join(
+        f'<manifest:file-entry manifest:full-path="Pictures/{name}" manifest:media-type="image/png"/>'
+        for name in pictures
+    )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w') as archive:
         archive.writestr('mimetype', 'application/vnd.oasis.opendocument.text', zipfile.ZIP_STORED)
-        archive.writestr('META-INF/manifest.xml', _ODT_MANIFEST, zipfile.ZIP_DEFLATED)
+        manifest = _ODT_MANIFEST.replace('</manifest:manifest>', f'{entries}</manifest:manifest>')
+        archive.writestr('META-INF/manifest.xml', manifest, zipfile.ZIP_DEFLATED)
         archive.writestr('content.xml', _ODT_CONTENT.format(body=body), zipfile.ZIP_DEFLATED)
+        for name, content in pictures.items():
+            archive.writestr(f'Pictures/{name}', content, zipfile.ZIP_STORED)
     return buffer.getvalue()
 
 
@@ -178,6 +186,53 @@ def odt_linked_image(url: str) -> str:
         f'<draw:image xlink:href="{url}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>'
         '</draw:frame></text:p>'
     )
+
+
+def docx_linked_image(url: str) -> bytes:
+    """DOCX whose only picture is an external image relationship to `url`"""
+    pic = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
+    drawing = (
+        '<w:drawing><wp:inline><wp:extent cx="914400" cy="914400"/><wp:docPr id="1" name="p"/>'
+        f'<a:graphic><a:graphicData uri="{pic}"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/>'
+        '</pic:nvPicPr><pic:blipFill><a:blip r:link="rId9"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"/>'
+        '</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>'
+    )
+    document = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        f'xmlns:pic="{pic}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>'
+        f'<w:p><w:r><w:t>Report</w:t></w:r></w:p><w:p><w:r>{drawing}</w:r></w:p></w:body></w:document>'
+    )
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" '
+        f'Target="{url}" TargetMode="External"/></Relationships>'
+    )
+    return _zip(
+        {
+            '[Content_Types].xml': _CONTENT_TYPES,
+            '_rels/.rels': _RELS,
+            'word/document.xml': document,
+            'word/_rels/document.xml.rels': rels,
+        }
+    )
+
+
+def pptx_picture(content: bytes) -> bytes:
+    """PPTX with one slide holding `content` as an embedded picture"""
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    slide.shapes.add_picture(io.BytesIO(content), Inches(1), Inches(1))
+    buffer = io.BytesIO()
+    presentation.save(buffer)
+    return buffer.getvalue()
 
 
 def odt_linked_section(url: str) -> str:
