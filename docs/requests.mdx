@@ -4,7 +4,7 @@ description: The fields every operation takes and the envelope every operation r
 icon: Send
 ---
 
-Markdown, render, thumbnail and screenshot take the same four fields and return the same three-key envelope. Inspect takes only `source` and `options`, and returns no `result`.
+Markdown, render, thumbnail, screenshot and convert take the same four fields and return the same three-key envelope. Inspect takes only `source` and `options`, and returns no `result`.
 
 ## Fields
 
@@ -85,6 +85,6 @@ Operation data such as `chunks` sits next to these three keys. Fields Papyrus do
 | `output: file` | The artifact itself, with its name in `Content-Disposition` |
 | `destination` set | The envelope without `content`; `result.uri` is where the file was written |
 
-Markdown defaults to `json`; render, thumbnail and screenshot default to `file`. When the response carries operation data, such as chunks, `output: file` and `destination` deliver the full JSON document instead of the bare artifact.
+Markdown defaults to `json`; render, thumbnail, screenshot and convert default to `file`. When the response carries operation data, such as chunks, `output: file` and `destination` deliver the full JSON document instead of the bare artifact.
 
 Inspect produces no file. It always returns JSON and rejects `output` and `destination`.

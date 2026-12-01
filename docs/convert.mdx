@@ -1,0 +1,70 @@
+---
+title: Conversion
+description: Convert Office, OpenDocument, text and HTML documents to PDF or to another format of their family
+icon: FileOutput
+---
+
+`POST /v1/convert` converts a document with LibreOffice and keeps its layout, for example a Word file to PDF for archiving or a legacy `.doc` to `.docx`. Set the target with `options.format`. By default the response body is the converted file.
+
+```shell
+curl http://127.0.0.1:8000/v1/convert \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"options": {"format": "pdf"}};type=application/json' \
+  -F file=@report.docx \
+  -o report.pdf
+```
+
+The file is named `<source name>.<target extension>`, here `report.pdf`.
+
+## What converts to what
+
+A document converts to the formats of its own family, or to PDF:
+
+| Family | From | To |
+|---|---|---|
+| Documents | `docx`, `doc`, `odt`, `rtf`, `txt`, `html` | `docx`, `odt`, `txt`, `html`, `pdf` |
+| Spreadsheets | `xlsx`, `xls`, `ods`, `csv` | `xlsx`, `ods`, `csv`, `html`, `pdf` |
+| Presentations | `pptx`, `ppt`, `odp` | `pptx`, `odp`, `pdf` |
+
+Papyrus [detects the format](./formats) from the content, so a mislabeled file converts as what it really is. A pair outside the table, or a target equal to the source format, fails with `415 unsupported_format` before LibreOffice starts. PDFs and images are never a source: LibreOffice opens a PDF as a drawing, and the result is not faithful. To get the text of a PDF, use [Markdown extraction](./markdown).
+
+## Text formats
+
+`txt`, `csv` and `html` are text. With `output: json` they come back as UTF-8 in `result.content`, and the other formats as base64:
+
+```shell
+curl http://127.0.0.1:8000/v1/convert \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"output": "json", "options": {"format": "csv"}};type=application/json' \
+  -F file=@prices.xlsx
+```
+
+```json
+{
+  "source": {"uri": "file://file", "name": "prices.xlsx", "label": "xlsx", "group": "spreadsheet", "...": "..."},
+  "result": {"name": "prices.csv", "mimeType": "text/csv", "encoding": "utf-8", "content": "region,q1,q2\neu,10,11\n", "...": "..."},
+  "options": {"format": "csv"}
+}
+```
+
+- A `csv` target holds the active sheet only, the one that was open when the workbook was last saved.
+- A `csv` source is read as comma separated UTF-8 with `"` quotes. A file separated by semicolons comes out as a single column.
+- A `txt` target starts with a UTF-8 byte order mark, as LibreOffice writes it.
+
+## Store the result
+
+With `destination` the converted file goes to a [storage connector](./storage) and the response carries only `result.uri`, so large files never pass through your app:
+
+```shell
+curl http://127.0.0.1:8000/v1/convert \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{"source": "s3://prod/contracts/lease.docx", "destination": "s3://prod/archive/lease.pdf", "options": {"format": "pdf"}}'
+```
+
+## Limits
+
+- Conversions share the LibreOffice workers with Office renders and legacy Markdown extraction. Large decks and spreadsheets take seconds, and a conversion that runs over 120 seconds fails with `504 processing_timeout`.
+- Encrypted and corrupt files fail with `415 unsupported_format`. Papyrus never asks for passwords.
+- Macros never run and remote links are never fetched. Images linked by a local path are left out, while images stored in the file or inlined as `data:` URIs are kept.
+- Papyrus writes modern formats only: it reads `.doc`, `.xls`, `.ppt` and `.rtf` but never produces them.

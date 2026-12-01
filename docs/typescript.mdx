@@ -69,7 +69,7 @@ Call the global `fetch`. The one exported by `undici` sends uploads as the text 
 
 ## Choose how you send the document
 
-`markdown`, `render`, `thumbnail` and `inspect` take the document as their first argument:
+`markdown`, `render`, `thumbnail`, `convert` and `inspect` take the document as their first argument:
 
 | Value | What the client sends |
 |---|---|
@@ -105,6 +105,13 @@ await writeFile('page.webp', bytes(page.result))
 ```text
 1 800 1133
 { page: 1, width: 800, format: 'webp' }
+```
+
+`convert` has no default target, so `format` is required:
+
+```ts
+const pdf = await client.convert(await openAsBlob('report.docx'), { filename: 'report.docx', format: 'pdf' })
+await writeFile('report.pdf', bytes(pdf.result))
 ```
 
 The same argument takes `timeout` and `signal`. When you abort, the call rejects with the signal's reason.

@@ -47,7 +47,7 @@ Keep `timeout` above the server's `limits.deadline`, 300 seconds by default. The
 
 ## Choose how you send the document
 
-`markdown`, `render`, `thumbnail` and `inspect` take the document in one of three forms:
+`markdown`, `render`, `thumbnail`, `convert` and `inspect` take the document in one of three forms:
 
 | Form | What the client sends |
 |---|---|
@@ -78,6 +78,12 @@ page.result.save('page.webp')
 ```text
 1 800 1133
 page=1 width=800 height=None dpi=None format=<ImageFormat.WEBP: 'webp'>
+```
+
+`convert` has no default target, so `format` is required:
+
+```python
+client.convert(Path('report.docx'), format='pdf').result.save('report.pdf')
 ```
 
 ## Read scans and images

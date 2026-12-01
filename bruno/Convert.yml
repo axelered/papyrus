@@ -1,0 +1,245 @@
+info:
+  name: Convert
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{host}}/v1/convert"
+  body:
+    type: multipart-form
+    data:
+      - name: metadata
+        type: text
+        value: '{"options": {"format": "pdf"}}'
+        contentType: application/json
+      - name: file
+        type: file
+        value:
+          - sample.docx
+        contentType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  content: |-
+    Converts a document to PDF or to another format of its family with LibreOffice, keeping its layout. Documents (`docx`, `doc`, `odt`, `rtf`, `txt`, `html`) convert to `docx`, `odt`, `txt`, `html` and `pdf`; spreadsheets (`xlsx`, `xls`, `ods`, `csv`) to `xlsx`, `ods`, `csv`, `html` and `pdf`; presentations (`pptx`, `ppt`, `odp`) to `pptx`, `odp` and `pdf`. By default the response body is the converted file.
+
+    Any other pair, a target equal to the source format, and PDFs or images as a source fail with `415 unsupported_format`. A `csv` target holds the active sheet only.
+  type: text/markdown
+
+examples:
+  - name: Convert Word to PDF as JSON
+    description: Return the PDF as base64 in `result.content`. The file keeps the name of the source with the new extension.
+    request:
+      url: "{{host}}/v1/convert"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "options": {"format": "pdf"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - sample.docx
+            contentType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "sample.docx",
+              "size": 943,
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "extension": "docx",
+              "label": "docx",
+              "group": "document"
+            },
+            "result": {
+              "name": "sample.pdf",
+              "size": 9625,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "encoding": "base64",
+              "content": "JVBERi0xLjcKJcOkw7zDtsOfCjIgMCBvYmoKPDwv…"
+            },
+            "options": { "format": "pdf" }
+          }
+  - name: Turn a CSV into an Excel sheet
+    description: A CSV is read as comma separated UTF-8 and written as one sheet.
+    request:
+      url: "{{host}}/v1/convert"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "options": {"format": "xlsx"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - sample.csv
+            contentType: text/csv
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "sample.csv",
+              "size": 67,
+              "mimeType": "text/csv",
+              "extension": "csv",
+              "label": "csv",
+              "group": "data"
+            },
+            "result": {
+              "name": "sample.xlsx",
+              "size": 5653,
+              "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "extension": "xlsx",
+              "label": "xlsx",
+              "group": "spreadsheet",
+              "encoding": "base64",
+              "content": "UEsDBBQACAgIAI9egV0AAAAAAAAAAAAAAAAaAAAA…"
+            },
+            "options": { "format": "xlsx" }
+          }
+  - name: Export a sheet as CSV
+    description: Text targets (`txt`, `csv`, `html`) come back as UTF-8 text in `result.content`. The CSV holds the active sheet.
+    request:
+      url: "{{host}}/v1/convert"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "options": {"format": "csv"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - sample.xlsx
+            contentType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "sample.xlsx",
+              "size": 4873,
+              "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "extension": "xlsx",
+              "label": "xlsx",
+              "group": "spreadsheet"
+            },
+            "result": {
+              "name": "sample.csv",
+              "size": 22,
+              "mimeType": "text/csv",
+              "extension": "csv",
+              "label": "csv",
+              "group": "data",
+              "encoding": "utf-8",
+              "content": "region,q1,q2\neu,10,11\n"
+            },
+            "options": { "format": "csv" }
+          }
+  - name: Archive a document in a bucket
+    description: Read the source from a storage connector and write the PDF next to it, here an S3 connector named `demo-s3`. The response omits `content` and `result.uri` is the stored file.
+    request:
+      url: "{{host}}/v1/convert"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "s3://demo-s3/papyrus-test/sample.docx",
+            "destination": "s3://demo-s3/papyrus-test/sample.pdf",
+            "options": { "format": "pdf" }
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "s3://demo-s3/papyrus-test/sample.docx",
+              "name": "sample.docx",
+              "size": 943,
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "extension": "docx",
+              "label": "docx",
+              "group": "document"
+            },
+            "result": {
+              "uri": "s3://demo-s3/papyrus-test/sample.pdf",
+              "name": "sample.pdf",
+              "size": 9625,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document"
+            },
+            "options": { "format": "pdf" }
+          }
+  - name: Convert across families
+    description: A presentation cannot become a Word document; only formats of its own family and `pdf` are accepted.
+    request:
+      url: "{{host}}/v1/convert"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"format": "docx"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - sample.pptx
+            contentType: application/vnd.openxmlformats-officedocument.presentationml.presentation
+    response:
+      status: 415
+      statusText: Unsupported Media Type
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unsupported Media Type",
+            "status": 415,
+            "code": "unsupported_format",
+            "detail": "pptx cannot be converted to docx"
+          }

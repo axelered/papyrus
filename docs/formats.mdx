@@ -29,7 +29,7 @@ Papyrus detects the format of every document from its content, then checks it ag
 
 "As text" means that OCR has no effect on the format: `auto` and `ocr` extract it as `text` mode does, and `options.readMode` in the response says so.
 
-Screenshot takes `http(s)://` URLs only and captures whatever the browser shows.
+Screenshot takes `http(s)://` URLs only and captures whatever the browser shows. [Conversion](./convert) has its own table: a document converts within its family or to PDF.
 
 A format an operation does not accept fails with `415 unsupported_format` before conversion starts. A file that is corrupt or encrypted usually fails with the same code, once Papyrus tries to open it.
 

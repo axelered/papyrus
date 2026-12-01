@@ -5,7 +5,7 @@ icon: BookOpen
 footer: false
 ---
 
-import { Camera, FileText, ImageIcon, ScanText, Scissors } from 'lucide-react'
+import { Camera, FileOutput, FileText, ImageIcon, ScanText, Scissors } from 'lucide-react'
 
 Papyrus is a self-hosted HTTP API that converts documents and web pages into Markdown, chunks and images for LLM and agent pipelines. It reads PDFs, Office files, emails, HTML pages and other formats listed in [File formats](./formats), and returns content in a shape that models and retrieval systems can use directly.
 
@@ -15,6 +15,7 @@ Papyrus is a self-hosted HTTP API that converts documents and web pages into Mar
   <Card icon={<Scissors />} title="RAG chunking" description="Structure-aware chunks with headings, token counts and offsets" href="./chunking" />
   <Card icon={<ImageIcon />} title="Image rendering" description="Page renders and fixed-size thumbnails" href="./images" />
   <Card icon={<Camera />} title="Web screenshots" description="Web page capture in headless Chromium" href="./screenshots" />
+  <Card icon={<FileOutput />} title="Conversion" description="Office, OpenDocument, CSV and HTML to PDF or OOXML" href="./convert" />
 </Cards>
 <br/>
 

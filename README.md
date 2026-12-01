@@ -23,7 +23,7 @@
 
 🔍 **OCR on your own GPUs or through Mistral.** Point Papyrus at a Qwen VL model on vLLM, Ollama or any OpenAI compatible server and page images stay in your network, or use Mistral OCR. Switching backends is a configuration change, and callers keep the same request. Auto mode sends a document to the model only when its text layer is unusable.
 
-The same service renders pages, makes thumbnails of documents and web pages, and takes screenshots in headless Chromium, for previews in your UI.
+The same service renders pages, makes thumbnails of documents and web pages, and takes screenshots in headless Chromium, for previews in your UI. It also converts Office, OpenDocument, CSV and HTML files to PDF or to modern Office formats.
 
 ## 🚀 Quickstart
 
