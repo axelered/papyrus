@@ -189,3 +189,4 @@
 - `workers.processes: auto` uses `os.cpu_count()`, which ignores container CPU limits: a 2 CPU container on a 32 core host starts 32 processes per pool
 - The docs site drops Bruno error examples: `json` bodies map to `application/json`, errors are `application/problem+json`, and statuses covered only by the `4XX` and `5XX` ranges are skipped as not in the contract (axelered/docs `scripts/bruno.ts`)
 - Chunking: a heading directly followed by a table becomes a heading-only chunk, and `overlap` skips the table to the next prose chunk
+- `images: embed` holds every image of the document in memory several times in the API process (worker JSON read back, response model, file output); cap the total or stream it if large documents need it

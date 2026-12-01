@@ -113,7 +113,6 @@ class MarkdownOptions(OptionsModel):
             'the document page numbers'
         ),
     )
-
     blocks: bool = Field(
         default=False,
         description=(
