@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tenacity import AsyncRetrying, RetryCallState, retry_if_exception, stop_after_attempt, wait_random_exponential
 
-from server.blocks.block import PageBlock, PagedDocument, TextBlock
+from server.blocks.block import CodeBlock, PageBlock, PagedDocument, TextBlock
 from server.blocks.markdown import MARKER
 from server.blocks.serialize import to_markdown
 from server.config import MistralConfig, OcrConfig
@@ -233,8 +233,10 @@ class OcrService(Service):
         except TimeoutError:
             raise OcrTimeout(f'the OCR backend exceeded {self._timeout:g}s') from None
         for block in page.children:
-            if isinstance(block, TextBlock) and block.content:
-                block.content = _clean(block.content)
+            # page markers belong to the serializer, one written by the model would corrupt chunk pages; code is
+            # verbatim, spacing and line endings are normalized by the serializer
+            if isinstance(block, TextBlock) and not isinstance(block, CodeBlock) and block.content:
+                block.content = MARKER.sub('', block.content)
         return page
 
     def _wait(self, state: RetryCallState) -> float:
@@ -275,11 +277,6 @@ def _create(config: OcrConfig) -> OcrAdapter:
 
     api_key = config.api_key.get_secret_value() if config.api_key else None
     return QwenAdapter(config.model, config.url, api_key, config.extra_body)
-
-
-def _clean(markdown: str) -> str:
-    """Page markers belong to the serializer, one written by the model would corrupt chunk pages"""
-    return MARKER.sub('', markdown).replace('\r\n', '\n').strip()
 
 
 def _retryable(error: BaseException) -> bool:

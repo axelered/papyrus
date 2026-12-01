@@ -99,7 +99,7 @@ class OcrAdapter(ABC):
 - The adapter normalizes the bbox, only it knows the coordinate space. `index`, `id` and `offset` are set by the service and the serializer.
 - Mistral: idp `_to_block` (unknown blocks validated as text, empty text dropped, title level from the `#` run). `title` is a `HeaderBlock`, `table` a `TableBlock`, `code` a `CodeBlock` (its fence parsed away), `image` an `ImageBlock` from the response image (`image_base64`, `image_annotation`); every other kind (`text`, `list`, `caption`, `equation`, page `header` and `footer`, `aside_text`, `references`, `signature`) a `TextBlock`. No blocks in the answer (older models) falls back to parsing `page.markdown`, image references matched to the response images by id. `_without_images` is removed.
 - Qwen: prompt unchanged, the answer goes through `_clean` and the markdown parser (`markdown_to_page`: one page, markers written by the model dropped).
-- `OcrService._clean` (marker stripping, line endings) runs on each block's `content`; retries, slots, timeouts and errors are unchanged. `join_pages` is replaced by the serializer.
+- `OcrService` strips page markers from each block's `content`, code excepted (verbatim); spacing and line endings are left to the serializer; retries, slots, timeouts and errors are unchanged. `join_pages` is replaced by the serializer.
 
 ## Markdown Parser
 

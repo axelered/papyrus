@@ -26,6 +26,7 @@ from test.fixtures.ocr import FakeAdapter
 pytestmark = pytest.mark.anyio
 
 SHA = 'a' * 64
+CODE = '```yaml\n  key: value\n# <!-- Page number: 2 -->\n```'
 
 
 class FakeRender:
@@ -139,6 +140,8 @@ async def test_too_many_pages_never_reach_the_backend(workspace: Workspace, tmp_
         ('text <!-- Page number: 9 --> more', 'text  more'),
         ('  \n# Title\r\ntext\n ', '# Title\n\ntext'),
         ('<!-- a real comment -->\ntext', '<!-- a real comment -->\n\ntext'),
+        # code is verbatim: indent of the first line and markers inside are kept
+        (CODE, CODE),
     ],
 )
 async def test_normalizes_the_answer(answer: str, page: str, workspace: Workspace, tmp_path: Path):
