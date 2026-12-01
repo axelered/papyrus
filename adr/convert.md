@@ -121,13 +121,14 @@ A source converts to the formats of its own family and to PDF, never to its own 
 - Legacy formats (`doc, xls, ppt`) and `rtf` are sources only, Papyrus never produces them.
 - Not sources: PDF (LibreOffice opens it in Draw, the result is not faithful), images, `markdown`, `tsv`, `epub` and derived text formats; they have no faithful LibreOffice route.
 - `csv` targets export the active sheet only. todo: `options.sheet` (activate the sheet with openpyxl before converting).
-- HTML to `docx`/`odt`: LOK may open `.html` in Writer/Web, which has no OOXML export (the `HTML (StarWriter)` input filter may be needed). The spike keeps the pair with a small fix in the binding or a load option; the pair is dropped from the matrix only as a last resort and with explicit approval.
-- `csv` input: LOK picks the import filter from the extension, detection renames the file to `.csv` so Calc opens it; delimiter and encoding follow LibreOffice detection, no options.
+- HTML to `docx`/`odt` works through LOK as is, no `HTML (StarWriter)` input filter is needed.
+- `csv` input: LOK picks the import filter from the extension and detection keeps or sets `.csv` (in any case), so Calc opens it. Calc splits on semicolons by default, so `.csv` sources load with `CSV_LOAD_OPTIONS` (`44,34,76,1`: comma, `"` quotes, UTF-8, from line 1); LOK passes what follows its own load options to the import filter as `FilterOptions`. todo: semicolon separated CSV loads as one column, sniff the separator if users need it.
+- `txt` output starts with a UTF-8 BOM (LibreOffice text export).
 
 ### Response and Errors
 
 - `result` is `<source stem>.<target extension>`, its facts from the format table (`result_of`).
-- `result.encoding` is `utf-8` for `txt`, `csv` and `html`, `base64` for the rest.
+- `result.encoding` is `utf-8` for `txt`, `csv` and `html`, `base64` for the rest; the text exports are UTF-8 for non-ASCII content.
 - `source` reports the original format; no `pageCount` (LOK does not report it cheaply, as on the render path).
 - A source label outside the matrix, a pair outside it, or the same format in and out fails with `415 unsupported_format` before LibreOffice starts; the engine errors below apply after. No new error code.
 - Shares the convert pool with legacy markdown, office and HTML renders and OCR; admission control and `503 queue_full` bound overload.
@@ -135,7 +136,7 @@ A source converts to the formats of its own family and to PDF, never to its own 
 ### Tests and Delivery
 
 - API tests with a fake service: every output mode and `destination`, a sample of matrix pairs, same format and unsupported source `415`, unknown target `422`, text targets inline as `utf-8`.
-- `full` tests: one conversion per target format, HTML to `docx`, `csv` input, encrypted source `415`.
+- `full` tests: one conversion per target format, HTML to `docx`/`odt`, `csv` input including an uppercase `.CSV`.
 - SDKs: `convert` in `sdk/python` (sync and async) and `sdk/typescript`; Bruno `Convert.yml`, `docs/convert.mdx`, `docs/formats.mdx`. No configuration.
 
 ## Security

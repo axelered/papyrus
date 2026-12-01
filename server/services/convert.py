@@ -23,6 +23,9 @@ MAX_TASKS = 50
 
 # silent dialogs: password prompts fail the load instead of hanging the worker
 LOAD_OPTIONS = 'Batch=true'
+# LOK passes what follows its own options to the import filter as `FilterOptions`; Calc otherwise splits CSV on
+# semicolons. Comma separated, `"` quoted, UTF-8, from line 1. Detection renames sources to their detected extension
+CSV_LOAD_OPTIONS = f'{LOAD_OPTIONS},44,34,76,1'
 # read by lok_init: remote hosts must fully match the reserved `invalid` name, file:// external references are blocked
 ENVIRONMENT = {'LOK_HOST_ALLOWLIST': 'invalid', 'LOK_ALLOWED_EXTREF_PATHS': ''}
 
@@ -74,8 +77,10 @@ def convert_document(
     if page is not None:
         save_options = page_range(page)
     office = _ensure_office(Path(profiles))
+    # detection keeps an extension that matches in any case, `DATA.CSV` stays as it is
+    load_options = CSV_LOAD_OPTIONS if Path(source).suffix.lower() == '.csv' else LOAD_OPTIONS
     try:
-        office.convert(Path(source), Path(target), format, LOAD_OPTIONS, save_options)
+        office.convert(Path(source), Path(target), format, load_options, save_options)
     except lok.LoadError:
         raise UnsupportedFormat('file could not be opened, it may be corrupted, encrypted or mislabeled') from None
     except lok.SaveError:

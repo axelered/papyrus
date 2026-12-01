@@ -104,6 +104,74 @@ async def test_converts_to_pdf(service: ConvertService, make_document: DocumentF
     assert target.read_bytes().startswith(b'%PDF-')
 
 
+# - - - Public targets (adr/convert.md)
+
+
+_TEXT_ENTRIES = {
+    ConvertFormat.DOCX: 'word/document.xml',
+    ConvertFormat.XLSX: 'xl/sharedStrings.xml',
+    ConvertFormat.PPTX: 'ppt/slides/slide1.xml',
+    ConvertFormat.ODT: 'content.xml',
+    ConvertFormat.ODS: 'content.xml',
+    ConvertFormat.ODP: 'content.xml',
+}
+
+
+def _text(path: Path, format: ConvertFormat) -> str:
+    if format == ConvertFormat.PDF:
+        return '\n'.join(_pdf_texts(path))
+    if format in _TEXT_ENTRIES:
+        return _entry(path, _TEXT_ENTRIES[format])
+    return path.read_text(encoding='utf-8-sig')
+
+
+@pytest.mark.parametrize(
+    ('name', 'content', 'format', 'text'),
+    [
+        ('report.html', samples.HTML, ConvertFormat.DOCX, 'Revenue grew'),
+        ('report.html', samples.HTML, ConvertFormat.ODT, 'Revenue grew'),
+        ('report.docx', samples.docx(), ConvertFormat.ODT, 'Revenue grew.'),
+        ('report.docx', samples.docx(), ConvertFormat.HTML, 'Revenue grew.'),
+        ('report.odt', samples.odt(), ConvertFormat.TXT, 'Revenue grew.'),
+        ('notes.txt', b'Revenue grew.\n', ConvertFormat.DOCX, 'Revenue grew.'),
+        ('data.csv', samples.CSV, ConvertFormat.XLSX, 'alpha'),
+        ('data.csv', samples.CSV, ConvertFormat.ODS, 'alpha'),
+        ('data.csv', samples.CSV, ConvertFormat.PDF, 'alpha'),
+        ('sheet.xlsx', samples.xlsx(), ConvertFormat.CSV, 'region,q1,q2'),
+        ('sheet.xlsx', samples.xlsx(), ConvertFormat.HTML, 'region'),
+        ('deck.pptx', samples.pptx(), ConvertFormat.ODP, 'Roadmap'),
+    ],
+)
+async def test_converts_to_public_targets(
+    service: ConvertService,
+    make_document: DocumentFactory,
+    tmp_path: Path,
+    name: str,
+    content: bytes,
+    format: ConvertFormat,
+    text: str,
+):
+    target = tmp_path / f'out.{format}'
+
+    await service.convert(make_document(name, content), target, format)
+
+    assert text in _text(target, format)
+
+
+@pytest.mark.parametrize('name', ['data.csv', 'DATA.CSV'])
+async def test_csv_input_opens_as_a_sheet(
+    service: ConvertService, make_document: DocumentFactory, tmp_path: Path, name: str
+):
+    """LOK picks the import filter from the extension: cells, not one text paragraph per line"""
+    target = tmp_path / 'out.xlsx'
+
+    await service.convert(make_document(name, samples.CSV), target, ConvertFormat.XLSX)
+
+    strings = _entry(target, 'xl/sharedStrings.xml')
+    assert '>alpha<' in strings
+    assert 'alpha,1,eu' not in strings
+
+
 async def test_rejects_truncated_legacy_input(
     service: ConvertService, legacy: dict[str, Path], make_document: DocumentFactory, tmp_path: Path
 ):
