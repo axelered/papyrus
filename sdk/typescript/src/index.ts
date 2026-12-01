@@ -1,4 +1,5 @@
 export {
+  type ConvertParams,
   type DestinationParams,
   type InspectParams,
   type MarkdownParams,
@@ -17,6 +18,9 @@ export type {
   ChunkKind,
   CodeBlock,
   CodeLanguage,
+  ConvertFormat,
+  ConvertOptions,
+  ConvertResponse,
   DataBlock,
   Encoding,
   Fetch,

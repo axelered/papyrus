@@ -1,6 +1,9 @@
 import { APIError, PapyrusError } from './errors.ts'
 import {
   type ChunkingOptions,
+  type ConvertOptions,
+  type ConvertResponse,
+  convertResponse,
   type InspectResponse,
   inspectResponse,
   type Locator,
@@ -48,6 +51,7 @@ export type MarkdownParams = Omit<Partial<MarkdownOptions>, 'chunking'> & {
 export type RenderParams = Partial<RenderOptions> & UploadParams & DestinationParams & RequestParams
 export type ThumbnailParams = Partial<ThumbnailOptions> & UploadParams & DestinationParams & RequestParams
 export type ScreenshotParams = Partial<ScreenshotOptions> & DestinationParams & RequestParams
+export type ConvertParams = ConvertOptions & UploadParams & DestinationParams & RequestParams
 export type InspectParams = UploadParams & RequestParams
 
 /**
@@ -83,6 +87,11 @@ export class Papyrus {
   /** A web page captured in headless Chromium */
   async screenshot(url: string | URL, params: ScreenshotParams = {}): Promise<ScreenshotResponse> {
     return this.#send(wire.operationCall('/v1/screenshot', screenshotResponse, wire.uriOf(url), params), params)
+  }
+
+  /** The document in another format of its family (document, spreadsheet, presentation) or in `pdf` */
+  async convert(input: wire.Input, params: ConvertParams): Promise<ConvertResponse> {
+    return this.#send(wire.operationCall('/v1/convert', convertResponse, input, params), params)
   }
 
   /** Detected format and checks of a document, without processing it */

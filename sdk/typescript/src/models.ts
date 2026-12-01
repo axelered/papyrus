@@ -5,6 +5,7 @@ import * as z from 'zod/mini'
 // - - - Enums
 
 export const imageFormat = z.enum(['png', 'jpeg', 'webp'])
+export const convertFormat = z.enum(['pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'html', 'txt', 'csv'])
 export const fit = z.enum(['contain', 'cover'])
 export const waitUntil = z.enum(['load', 'domcontentloaded', 'networkidle'])
 export const readMode = z.enum(['text', 'auto', 'ocr'])
@@ -57,6 +58,8 @@ export const codeLanguage = z.enum([
 export type ImageFormat = z.infer<typeof imageFormat>
 /** How a page fills the thumbnail box */
 export type Fit = z.infer<typeof fit>
+/** Conversion target: a format of the source family (document, spreadsheet, presentation) or `pdf` */
+export type ConvertFormat = z.infer<typeof convertFormat>
 /** Page event awaited before a screenshot */
 export type WaitUntil = z.infer<typeof waitUntil>
 /** Where the Markdown comes from: the text stored in the file, or page images read by a vision model */
@@ -189,6 +192,8 @@ export const screenshotOptions = z.object({
   format: imageFormat,
 })
 
+export const convertOptions = z.object({ format: convertFormat })
+
 export const inspectOptions = z.object({})
 
 /** Token budget of every chunk, tokens of overlap between prose chunks, and the tokenizer counting them */
@@ -203,6 +208,7 @@ export type ThumbnailOptions = z.infer<typeof thumbnailOptions>
 export type RenderOptions = z.infer<typeof renderOptions>
 /** `width` and `height` are the viewport, `delay` is in milliseconds */
 export type ScreenshotOptions = z.infer<typeof screenshotOptions>
+export type ConvertOptions = z.infer<typeof convertOptions>
 export type InspectOptions = z.infer<typeof inspectOptions>
 
 // - - - Responses
@@ -301,6 +307,7 @@ export const markdownResponse = z.object({
 export const thumbnailResponse = z.object({ source, result, options: thumbnailOptions })
 export const renderResponse = z.object({ source, result, options: renderOptions })
 export const screenshotResponse = z.object({ source, result, options: screenshotOptions })
+export const convertResponse = z.object({ source, result, options: convertOptions })
 export const inspectResponse = z.object({ source, options: inspectOptions, checks: inspectChecks })
 export const statusResponse = z.object({ status: z.literal('ok') })
 
@@ -321,6 +328,7 @@ export type MarkdownResponse = z.infer<typeof markdownResponse> & Traced
 export type ThumbnailResponse = z.infer<typeof thumbnailResponse> & Traced
 export type RenderResponse = z.infer<typeof renderResponse> & Traced
 export type ScreenshotResponse = z.infer<typeof screenshotResponse> & Traced
+export type ConvertResponse = z.infer<typeof convertResponse> & Traced
 export type InspectResponse = z.infer<typeof inspectResponse> & Traced
 export type StatusResponse = z.infer<typeof statusResponse>
 

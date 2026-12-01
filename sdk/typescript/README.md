@@ -32,10 +32,11 @@ await writeFile('page.png', bytes(page.result))
 | `render` | One page or image frame at a readable size |
 | `thumbnail` | One page, image or web page fitted into a box |
 | `screenshot` | A web page captured in headless Chromium |
+| `convert` | The document in another format of its family (document, spreadsheet, presentation) or in `pdf` |
 | `inspect` | Detected format and checks of a document |
 | `health`, `ready` | Server probes; they do not verify the API key |
 
-Responses are plain, typed objects with `source`, `options` and, except for `inspect`, `result`. Read the artifact with `text(result)` (Markdown) or `bytes(result)` (`Uint8Array`). With `destination` the server writes it to storage and only `result.uri` is set.
+Responses are plain, typed objects with `source`, `options` and, except for `inspect`, `result`. Read the artifact with `text(result)` (Markdown and text formats) or `bytes(result)` (`Uint8Array`). With `destination` the server writes it to storage and only `result.uri` is set.
 
 ## Input
 

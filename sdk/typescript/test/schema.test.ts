@@ -124,7 +124,7 @@ type Operation = Exclude<keyof Papyrus, 'health' | 'ready'>
 /** Whether the parameters take a destination, checked against the client by the compiler */
 const DESTINATION: {
   [K in Operation]: 'destination' extends keyof NonNullable<Parameters<Papyrus[K]>[1]> ? true : false
-} = { markdown: true, render: true, thumbnail: true, screenshot: true, inspect: false }
+} = { markdown: true, render: true, thumbnail: true, screenshot: true, convert: true, inspect: false }
 
 // what the client keeps for itself among the parameters of an operation
 const CLIENT_FIELDS = ['filename', 'destination', 'timeout', 'signal']

@@ -129,6 +129,21 @@ describe('operations', () => {
     assert.equal(magic(bytes(thumb.result)), '\x89PNG')
   })
 
+  test('convert of a Blob to a binary format', async () => {
+    const sheet = await client.convert(CSV, { filename: 'prices.csv', format: 'xlsx' })
+
+    assert.deepEqual([sheet.result.name, sheet.result.label, sheet.result.encoding], ['prices.xlsx', 'xlsx', 'base64'])
+    assert.deepEqual(sheet.options, { format: 'xlsx' })
+    assert.equal(magic(bytes(sheet.result)), 'PK\x03\x04')
+  })
+
+  test('convert to a text format', async () => {
+    const page = await client.convert(HTML, { filename: 'a.html', format: 'txt' })
+
+    assert.equal(page.result.encoding, 'utf-8')
+    assert.match(text(page.result), /Hello/)
+  })
+
   test('inspect of a file on disk', async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'papyrus-'))
     t.after(() => rm(dir, { recursive: true }))
@@ -153,6 +168,12 @@ describe('errors', () => {
       () => client.inspect(CSV, { destination: 's3://a/b' } as object),
       422,
       'validation_error',
+    ],
+    [
+      'a conversion outside the family',
+      () => client.convert(CSV, { filename: 'a.csv', format: 'docx' }),
+      415,
+      'unsupported_format',
     ],
     ['an unknown connector', () => client.markdown('s3://nope/bucket/a.pdf'), 422, 'unknown_connector'],
     [
