@@ -31,6 +31,21 @@ class WaitUntil(StrEnum):
     NETWORKIDLE = 'networkidle'
 
 
+class ConvertFormat(StrEnum):
+    """Conversion targets: a format of the source family (document, spreadsheet, presentation) or `pdf`"""
+
+    PDF = 'pdf'
+    DOCX = 'docx'
+    XLSX = 'xlsx'
+    PPTX = 'pptx'
+    ODT = 'odt'
+    ODS = 'ods'
+    ODP = 'odp'
+    HTML = 'html'
+    TXT = 'txt'
+    CSV = 'csv'
+
+
 class ReadMode(StrEnum):
     """Where the Markdown comes from: the text stored in the file, page images read by a vision model, or `auto`,
     which picks one per document"""
@@ -274,6 +289,10 @@ class ScreenshotOptions(ApiModel):
     format: ImageFormat = ImageFormat.PNG
 
 
+class ConvertOptions(ApiModel):
+    format: ConvertFormat
+
+
 class InspectOptions(ApiModel):
     pass
 
@@ -407,6 +426,10 @@ class RenderResponse(OpResponse):
 
 class ScreenshotResponse(OpResponse):
     options: ScreenshotOptions
+
+
+class ConvertResponse(OpResponse):
+    options: ConvertOptions
 
 
 class InspectResponse(OpModel):

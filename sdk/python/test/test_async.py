@@ -29,12 +29,14 @@ async def test_operations(async_sdk: AsyncPapyrus):
     rendered = await async_sdk.render(pdf(PAGE), page=1, width=100, format='jpeg')
     thumbnail = await async_sdk.thumbnail(file=pdf(PAGE), width=64, fit='cover')
     inspected = await async_sdk.inspect(CSV, filename='data.csv')
+    converted = await async_sdk.convert(HTML, filename='report.html', format='pdf')
 
     assert markdown.result.text.startswith('# Report') and markdown.source.name == 'rapporto è.html'
     assert (rendered.result.width, rendered.result.mime_type) == (100, 'image/jpeg')
     assert rendered.result.data.startswith(JPEG)
     assert thumbnail.result.width == 64 and thumbnail.result.data.startswith(WEBP)
     assert inspected.source.label == 'csv' and inspected.request_id
+    assert converted.result.name == 'report.pdf' and converted.result.data.startswith(b'%PDF-')
 
 
 async def test_problems_become_api_errors(async_sdk: AsyncPapyrus):

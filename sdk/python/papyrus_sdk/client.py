@@ -10,6 +10,8 @@ from papyrus_sdk.errors import APIError, PapyrusError
 from papyrus_sdk.models import (
     ApiModel,
     ChunkingOptions,
+    ConvertFormat,
+    ConvertResponse,
     Fit,
     ImageFormat,
     ImageMode,
@@ -30,6 +32,7 @@ ImageFormatName = ImageFormat | Literal['png', 'jpeg', 'webp']
 ReadModeName = ReadMode | Literal['text', 'auto', 'ocr']
 ImageModeName = ImageMode | Literal['omit', 'embed']
 FitName = Fit | Literal['contain', 'cover']
+ConvertFormatName = ConvertFormat | Literal['pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'html', 'txt', 'csv']
 WaitUntilName = WaitUntil | Literal['load', 'domcontentloaded', 'networkidle']
 Timeout = float | httpx.Timeout
 
@@ -176,6 +179,23 @@ class Papyrus:
             'format': format,
         }
         return self._send(wire.op_call('/v1/screenshot', ScreenshotResponse, url, options, destination), timeout)
+
+    def convert(
+        self,
+        document: wire.File | Locator | None = None,
+        /,
+        *,
+        source: str | Locator | None = None,
+        file: wire.File | None = None,
+        filename: str | None = None,
+        format: ConvertFormatName,
+        destination: str | Locator | None = None,
+        timeout: Timeout | None = None,
+    ) -> ConvertResponse:
+        """The document in another format of its family (document, spreadsheet, presentation) or in `pdf`"""
+        target = wire.resolve_input(document, source, file, filename, disk=True)
+        options = {'format': format}
+        return self._send(wire.op_call('/v1/convert', ConvertResponse, target, options, destination), timeout)
 
     def inspect(
         self,
@@ -367,6 +387,23 @@ class AsyncPapyrus:
             'format': format,
         }
         return await self._send(wire.op_call('/v1/screenshot', ScreenshotResponse, url, options, destination), timeout)
+
+    async def convert(
+        self,
+        document: str | bytes | Locator | None = None,
+        /,
+        *,
+        source: str | Locator | None = None,
+        file: bytes | None = None,
+        filename: str | None = None,
+        format: ConvertFormatName,
+        destination: str | Locator | None = None,
+        timeout: Timeout | None = None,
+    ) -> ConvertResponse:
+        """The document in another format of its family (document, spreadsheet, presentation) or in `pdf`"""
+        target = wire.resolve_input(document, source, file, filename, disk=False)
+        options = {'format': format}
+        return await self._send(wire.op_call('/v1/convert', ConvertResponse, target, options, destination), timeout)
 
     async def inspect(
         self,

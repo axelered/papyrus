@@ -10,6 +10,7 @@ from papyrus_sdk import (
     APIError,
     ChunkingOptions,
     ChunkKind,
+    ConvertFormat,
     Encoding,
     Fit,
     FormatGroup,
@@ -163,6 +164,33 @@ def test_thumbnail(sdk: Papyrus, tmp_path: Path):
 
 def test_thumbnail_through_chromium(sdk: Papyrus):
     assert sdk.thumbnail(HTML, filename='a.html', format='png').result.data.startswith(PNG)
+
+
+def test_convert(sdk: Papyrus, tmp_path: Path):
+    response = sdk.convert(CSV, filename='data.csv', format='xlsx')
+
+    assert (response.result.name, response.result.label, response.result.encoding) == (
+        'data.xlsx',
+        'xlsx',
+        Encoding.BASE64,
+    )
+    assert response.options.format is ConvertFormat.XLSX
+    assert response.source.label == 'csv'
+    assert response.result.save(tmp_path / 'data.xlsx').read_bytes().startswith(b'PK')
+
+
+def test_convert_to_text_is_utf8(sdk: Papyrus):
+    response = sdk.convert(HTML, filename='report.html', format=ConvertFormat.TXT)
+
+    assert response.result.encoding is Encoding.UTF8
+    assert 'Revenue grew.' in response.result.text
+
+
+def test_convert_outside_the_family_is_unsupported(sdk: Papyrus):
+    with pytest.raises(APIError) as error:
+        sdk.convert(CSV, filename='data.csv', format='docx')
+
+    assert (error.value.status, error.value.code) == (415, 'unsupported_format')
 
 
 def test_inspect(sdk: Papyrus):
