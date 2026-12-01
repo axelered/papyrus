@@ -40,7 +40,8 @@ def to_markdown(document: PagedDocument, sha256: str, reader: str) -> str:
     source = f'{sha256}:{reader}'
     document.id = uuid5(NAMESPACE, source)
     for position, page in enumerate(document.children):
-        key = f'{source}:{page.index if page.index is not None else position}'
+        # pages without index are keyed apart, a cover before the first marker must not take the id of page 1
+        key = f'{source}:{page.index}' if page.index is not None else f'{source}:-{position}'
         page.id = uuid5(NAMESPACE, key)
         start = None
         if page.index is not None:
@@ -62,7 +63,8 @@ def _normalize(block: DataBlock) -> bool:
         return True
     content = (block.content or '').replace('\r\n', '\n')
     if isinstance(block, HeaderBlock):
-        content = ' '.join(content.lstrip('#').split())
+        # readers give the heading text without its `#` run, a leading `#` is text (`#1 Priority`)
+        content = ' '.join(content.split())
     else:
         # the indent of the first line is kept: it is code, or a nested list item written by a reader
         content = content.strip('\n').rstrip()

@@ -33,7 +33,7 @@ def test_writes_markers_and_blocks():
         PageBlock(
             index=0,
             children=[
-                HeaderBlock(level=2, content='## Title\n'),
+                HeaderBlock(level=2, content='Title\n'),
                 TextBlock(content='\r\nbody\r\nline  \n'),
                 TableBlock(content='| a |\n|---|'),
                 ImageBlock(annotation='Logo [1]', image_url='data:image/png;base64,AA'),
@@ -62,7 +62,7 @@ def test_page_without_index_has_no_marker():
 
 
 def test_empty_blocks_are_dropped_and_empty_pages_have_no_offset():
-    document = _document(PageBlock(children=[TextBlock(content=' \n '), HeaderBlock(content='#')]))
+    document = _document(PageBlock(children=[TextBlock(content=' \n '), HeaderBlock(content=' ')]))
     assert to_markdown(document, SHA, 'markitdown') == ''
     assert document.children[0].children == [] and document.children[0].offset is None
 
@@ -70,6 +70,19 @@ def test_empty_blocks_are_dropped_and_empty_pages_have_no_offset():
 def test_empty_code_is_written():
     document = _document(PageBlock(children=[CodeBlock(content='', language='python')]))
     assert to_markdown(document, SHA, 'markitdown') == '```python\n```'
+
+
+def test_header_keeps_a_leading_hash_of_its_text():
+    document = _document(PageBlock(children=[HeaderBlock(level=2, content='#1 Priority')]))
+    assert to_markdown(document, SHA, 'markitdown') == '## #1 Priority'
+
+
+def test_pages_without_index_do_not_take_the_ids_of_numbered_pages():
+    document = markdown_to_document('cover\n\n<!-- Page number: 1 -->\n\nbody\n')
+    to_markdown(document, SHA, 'markitdown')
+    cover, first = document.children
+    assert (cover.index, first.index) == (None, 0)
+    assert cover.id != first.id and cover.children[0].id != first.children[0].id
 
 
 def test_header_level_zero_is_written_as_one():

@@ -15,7 +15,10 @@ from server.blocks.block import (
     TextBlock,
 )
 
-_MARKER = re.compile(r'<!--\s*(Page|Slide) number:\s*(\d+)\s*-->')
+# page markers (adr/ocr.md, Page Markers): the unit and the page number from 1
+MARKER = re.compile(r'<!--\s*(Page|Slide) number:\s*(\d+)\s*-->')
+# line breaks as markdown-it reads them, so its line numbers index our lines
+_NEWLINE = re.compile(r'\r\n?')
 _TEXT = frozenset({'paragraph_open', 'bullet_list_open', 'ordered_list_open', 'blockquote_open', 'html_block'})
 
 
@@ -30,7 +33,7 @@ def markdown_to_document(markdown: str, title: str | None = None, images: bool =
     Page markers split the pages; without markers the document is one page without `index`. Lines no token covers
     (link reference definitions) become text blocks, so no source text is lost. `images` keeps `data:` image URLs.
     """
-    lines = markdown.replace('\r\n', '\n').split('\n')
+    lines = _NEWLINE.sub('\n', markdown).split('\n')
     document = PagedDocument(title=title)
     page = PageBlock()
     cursor = 0
@@ -64,7 +67,7 @@ def markdown_to_document(markdown: str, title: str | None = None, images: bool =
 
 
 def _marker(token: Token) -> tuple[str, int] | None:
-    match = _MARKER.fullmatch(token.content.strip()) if token.type == 'html_block' else None
+    match = MARKER.fullmatch(token.content.strip()) if token.type == 'html_block' else None
     return None if match is None else (match.group(1), int(match.group(2)))
 
 

@@ -1,7 +1,7 @@
 from typing import Annotated, Any, Literal, NamedTuple
 from uuid import UUID, uuid4
 
-from pydantic import ConfigDict, Discriminator, Field, PrivateAttr, Tag, TypeAdapter
+from pydantic import ConfigDict, Discriminator, Field, PrivateAttr, Tag
 
 from server.types.common import ApiModel
 
@@ -77,8 +77,6 @@ DataBlock = Annotated[
     | Annotated[ImageBlock, Tag('img')],
     Discriminator('type'),
 ]
-
-DataBlockAdapter = TypeAdapter(DataBlock)
 
 
 class PageBlock(_BlockBase):

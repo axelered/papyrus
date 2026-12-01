@@ -1,12 +1,12 @@
 import asyncio
 import logging
-import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from tenacity import AsyncRetrying, RetryCallState, retry_if_exception, stop_after_attempt, wait_random_exponential
 
 from server.blocks.block import PageBlock, PagedDocument, TextBlock
+from server.blocks.markdown import MARKER
 from server.blocks.serialize import to_markdown
 from server.config import MistralConfig, OcrConfig
 from server.errors import (
@@ -58,8 +58,6 @@ FORMATS = CONVERSIONS | IMAGES | {FormatLabel.PDF}
 SINGLE_PAGE = IMAGES - {FormatLabel.TIFF}
 
 logger = logging.getLogger('papyrus.ocr')
-
-_MARKER = re.compile(r'<!--\s*(?:Page|Slide) number:\s*\d+\s*-->')
 
 
 class OcrService(Service):
@@ -281,7 +279,7 @@ def _create(config: OcrConfig) -> OcrAdapter:
 
 def _clean(markdown: str) -> str:
     """Page markers belong to the serializer, one written by the model would corrupt chunk pages"""
-    return _MARKER.sub('', markdown).replace('\r\n', '\n').strip()
+    return MARKER.sub('', markdown).replace('\r\n', '\n').strip()
 
 
 def _retryable(error: BaseException) -> bool:

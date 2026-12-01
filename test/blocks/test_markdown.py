@@ -32,6 +32,11 @@ def test_one_block_per_top_level_token():
     assert blocks[8].language is None and blocks[8].content == 'indented\n'
 
 
+def test_lone_carriage_returns_are_line_breaks():
+    blocks = _blocks('a\rb\r\n# Title\r\rc')
+    assert [(block.type, block.content) for block in blocks] == [('text', 'a\nb'), ('header', 'Title'), ('text', 'c')]
+
+
 def test_setext_heading_level():
     [block] = _blocks('Title\n-----\n')
     assert isinstance(block, HeaderBlock) and block.level == 2 and block.content == 'Title'
