@@ -6,9 +6,9 @@ icon: Gauge
 
 One Papyrus container processes as many documents in parallel as it has worker processes, and accepts up to `workers.max_queue` requests at once. Size it by CPU, give it memory for its pools, and add replicas behind a load balancer for more throughput.
 
-## Set `processes` to your CPU limit
+## Match `processes` to your CPU limit
 
-`workers.processes: auto` counts the CPUs the container sees, and that is the host's CPU count even when you set a CPU limit: a container limited to 2 CPUs on a 32-core host starts 32 processes per pool. Set it explicitly whenever the container has a CPU limit:
+`workers.processes: auto` starts one process per CPU the container may use: its CPU limit when it has one, rounded down, otherwise the CPUs of the host. A container limited to 2 CPUs on a 32-core host starts 2 processes per pool. Docker and Kubernetes expose the limit through cgroup v2; on older hosts with cgroup v1, `auto` counts the host's CPUs, so set the value explicitly:
 
 ```yaml
 workers:

@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 import pytest
@@ -6,6 +5,7 @@ import yaml
 from pydantic import ValidationError
 
 from server.config import Config, ConfigError, MistralConfig, QwenConfig, Settings
+from server.utils.cpu import available_cpus
 
 
 def _parse(content: str) -> Config:
@@ -42,10 +42,10 @@ def test_locations_default_to_backward_compatible():
     assert (locations.connector_uris, locations.objects) == (True, False)
 
 
-def test_auto_processes_resolves_to_cpu_count():
+def test_auto_processes_resolves_to_available_cpus():
     config = _parse('workers: { processes: auto }')
 
-    assert config.workers.processes == (os.cpu_count() or 1)
+    assert config.workers.processes == available_cpus()
 
 
 @pytest.mark.parametrize('locale', ['en-US', 'de', 'pt-BR', 'zh-Hant-TW', 'es-419', None])

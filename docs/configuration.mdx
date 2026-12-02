@@ -46,7 +46,7 @@ connectors: {}
 
 | Key | Default | Meaning |
 |---|---|---|
-| `processes` | `auto` | Worker processes per pool. `auto` is one per CPU the container sees; set it to your CPU limit, see [sizing](./sizing) |
+| `processes` | `auto` | Worker processes per pool. `auto` is one per CPU the container may use, its CPU limit included; see [sizing](./sizing) |
 | `max_queue` | `64` | Requests one container handles at once. Beyond it requests fail with `503 queue_full` and `/ready` reports `not_ready` |
 | `warmup` | `true` | Start every worker and the browser at startup, so the first requests do not wait. Startup fails if a component cannot start |
 

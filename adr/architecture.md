@@ -95,7 +95,7 @@ Rules:
   dataclasses next to their service; the coordinator builds the wire result from them.
 - **Registry** (`factory.py`): a `Services` dataclass built from `workers` config that enters, warms and closes
   every service.
-- **Sizing:** YAML sets only `workers.processes` (default `os.cpu_count()`). Per-service sizes are derived by
+- **Sizing:** YAML sets only `workers.processes` (default and `auto`: `utils/cpu.py` `available_cpus()`, the process CPU affinity capped by the cgroup v2 `cpu.max` quota, rounded down; an oversubscribed pool turns contention into `file_too_complex`). Per-service sizes are derived by
   heuristics in code: markdown = render = `processes`, convert = `max(1, processes // 2)` (LibreOffice RAM).
   todo: make per-service sizes, timeouts and `max_tasks` configurable in YAML.
 - **Daemon services** own their instance supervision: health checks, restart on crash, restart of the leased instance
@@ -402,7 +402,7 @@ todo: generic `POST /v1/pipeline` with a step DSL, built on the same services.
 
 ```yaml
 workers:
-  processes: auto          # os.cpu_count()
+  processes: auto          # available_cpus(): CPU limit or host CPUs
   max_queue: 64            # in-flight requests per container
 
 limits:

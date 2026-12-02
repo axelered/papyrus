@@ -1,4 +1,3 @@
-import os
 import re
 import tempfile
 from pathlib import Path
@@ -17,6 +16,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from server.types.storage import S3Connection
+from server.utils.cpu import available_cpus
 from server.utils.logs import LogFormat
 
 DEFAULT_CONFIG_PATH = Path('/etc/papyrus/config.yml')
@@ -36,14 +36,14 @@ class _Section(BaseModel):
 
 
 class WorkersConfig(_Section):
-    processes: PositiveInt = Field(default_factory=lambda: os.cpu_count() or 1)
+    processes: PositiveInt = Field(default_factory=available_cpus)
     max_queue: PositiveInt = 64
     warmup: bool = True
 
     @field_validator('processes', mode='before')
     @classmethod
     def _resolve_auto(cls, value: Any) -> Any:
-        return (os.cpu_count() or 1) if value == 'auto' else value
+        return available_cpus() if value == 'auto' else value
 
 
 class LimitsConfig(_Section):

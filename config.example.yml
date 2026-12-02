@@ -16,7 +16,8 @@
 #   PAPYRUS_LOG_FORMAT     text (default) or json, one object per line for log pipelines that parse them.
 
 workers:
-  # Number of worker processes. "auto" uses one per CPU.
+  # Number of worker processes. "auto" uses one per CPU the container may use: its CPU limit
+  # (cgroup v2, rounded down) or the host's CPUs without one. Set a number on cgroup v1 hosts.
   # LibreOffice conversion uses half as many, at least one, and each needs about 330 MB of RAM.
   processes: auto
   # How many requests a container handles at once. Extra requests get a 503 and should retry later.
