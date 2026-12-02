@@ -12,7 +12,7 @@ export function ok(body: unknown = INSPECTED, headers: Record<string, string> = 
 }
 
 export function problem(status: number, code: string, headers: Record<string, string> = {}): Response {
-  const body = JSON.stringify({ title: 'Error', status, code, detail: 'why' })
+  const body = JSON.stringify({ title: 'Error', status, code, retryable: status >= 500, detail: 'why' })
   return new Response(body, { status, headers: { ...headers, 'content-type': 'application/problem+json' } })
 }
 

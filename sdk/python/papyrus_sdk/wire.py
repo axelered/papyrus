@@ -232,6 +232,7 @@ def _api_error(response: httpx.Response, request_id: str | None) -> APIError:
         problem.errors if problem else None,
         request_id,
         _retry_after(response.headers.get('retry-after')),
+        problem.retryable if problem else None,
     )
 
 

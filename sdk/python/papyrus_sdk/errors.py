@@ -18,7 +18,11 @@ class InvalidResponse(PapyrusError):
 
 
 class APIError(PapyrusError):
-    """Error response; branch on `code`, which is None when the body is not a Papyrus problem (e.g. from a proxy)"""
+    """Error response; branch on `code`, which is None when the body is not a Papyrus problem (e.g. from a proxy)
+
+    `retryable` says whether the same request, unchanged, can succeed later; None without a Papyrus problem. The
+    client retries on its own only where the server did no work, see `max_retries`.
+    """
 
     def __init__(
         self,
@@ -28,15 +32,17 @@ class APIError(PapyrusError):
         errors: list[ProblemIssue] | None = None,
         request_id: str | None = None,
         retry_after: float | None = None,
+        retryable: bool | None = None,
     ):
         # positional args only, so the error survives pickling across process pools
-        super().__init__(status, code, detail, errors, request_id, retry_after)
+        super().__init__(status, code, detail, errors, request_id, retry_after, retryable)
         self.status = status
         self.code = code
         self.detail = detail
         self.errors = errors or []
         self.request_id = request_id
         self.retry_after = retry_after
+        self.retryable = retryable
 
     def __str__(self) -> str:
         text = f'{self.status} {self.code or "error"}'

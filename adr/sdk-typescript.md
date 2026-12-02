@@ -135,10 +135,11 @@ Responses are plain objects, unlike Python: class instances lose their methods i
 
 ## Errors
 
-Same tree and meaning as Python: `PapyrusError`, `ConnectionFailed`, `TimedOut`, `InvalidResponse`, `APIError(status, code, detail, errors, requestId, retryAfter)`. The original error is `cause`.
+Same tree and meaning as Python: `PapyrusError`, `ConnectionFailed`, `TimedOut`, `InvalidResponse`, `APIError(status, code, detail, errors, requestId, retryAfter, retryable)`. The original error is `cause`.
 
 - `code` is `ProblemCode | (string & {}) | undefined`: known codes are suggested, new ones are not rejected.
 - `retryAfter` is in seconds, as the header.
+- `retryable` is the problem's flag, `undefined` with `code`; informative only, as in Python.
 - A redirect is an `APIError` with its status; browsers hide it, the status is `0`.
 
 ## Retries

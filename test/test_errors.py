@@ -2,7 +2,7 @@ import pickle
 
 from fastapi.testclient import TestClient
 
-from server.errors import QueueFull, SourceTooLarge, UnsupportedFormat
+from server.errors import DeadlineExceeded, ProcessingTimeout, QueueFull, SourceTooLarge, UnsupportedFormat
 from server.utils.problem import PayloadTooLarge
 
 
@@ -19,6 +19,17 @@ def test_source_too_large_refines_payload_too_large():
 
     assert isinstance(error, PayloadTooLarge)
     assert (error.status, error.code) == (413, 'source_too_large')
+
+
+def test_retryable_follows_status_except_deadline():
+    assert not UnsupportedFormat().retryable
+    assert QueueFull().retryable
+    assert ProcessingTimeout().retryable
+    assert not DeadlineExceeded().retryable
+
+
+def test_retryable_survives_pickling():
+    assert not pickle.loads(pickle.dumps(DeadlineExceeded('late'))).retryable
 
 
 def test_queue_full_sets_retry_after():

@@ -136,7 +136,7 @@ Example, `/v1/render` with `destination`:
 
 The problem+json shape of `adr/architecture.md` is unchanged except for camelCase `loc` in `errors`.
 
-- `Problem` component (`utils/problem.py`): `type`, `title`, `status`, `detail?`, `code`,
+- `Problem` component (`utils/problem.py`): `type`, `title`, `status`, `detail?`, `code`, `retryable`,
   `errors?: [{loc, msg, type}]`.
 - `code` is an enum generated from the `ProblemError` catalog plus the handler codes of `utils/problem.py`
   (`not_found`, `method_not_allowed`, `not_ready`, `internal_error`), so new errors appear without doc edits.
@@ -155,6 +155,16 @@ The problem+json shape of `adr/architecture.md` is unchanged except for camelCas
   shared headers (`WWW-Authenticate` on `401`, `Retry-After` on `503`) are documented in the guides.
 - Framework rejections and `/ready` have catalog classes too (`BadRequest`, `NotReady`) so they are documented;
   `/ready` renders `NotReady` without raising it, so busy replicas do not log a warning on every probe.
+
+### Retryable
+
+Aligned with the codes of the idp error catalog (`unreadable_file`, `file_too_complex`), so idp maps a Papyrus failure to its Job codes without parsing `detail`.
+
+- `retryable: boolean` is required on every problem and means the same request, unchanged, can succeed later. It is a fact about the cause, not a retry policy.
+- It is fixed per code, never per request, so clients can keep a table: `ProblemError.retryable` is a property defaulting to `status >= 500` (`default_retryable`); `DeadlineExceeded` overrides it to `false`. `problem()` applies the same default to handler codes without a class (`not_found`, `http_error`).
+- `true`: every 5xx (`internal_error`, `processing_failed`, `source_fetch_failed`, `destination_failed`, `ocr_failed`, `ocr_rate_limited`, `queue_full`, `not_ready`, `processing_timeout`). `false`: every 4xx and `deadline_exceeded`.
+- `processing_failed` is `true` because a crash cannot be told apart from a cause in the file; a crash proven deterministic gets its own `4xx` code instead.
+- SDKs expose it as `APIError.retryable` (`None`/`undefined` when the body is not a Papyrus problem, never guessed from the status). Their automatic retries are unchanged (`adr/sdk-python.md`, Retries): documents are expensive to process twice.
 
 ## OpenAPI
 

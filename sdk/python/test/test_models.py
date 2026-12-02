@@ -85,10 +85,11 @@ def test_chunking_options_accept_python_names():
 
 def test_api_error_is_readable_and_picklable():
     issue = ProblemIssue(loc=['options', 'page'], msg='too small', type='greater_than_equal')
-    error = APIError(422, 'validation_error', 'request validation failed', [issue], 'req-1', 2.0)
+    error = APIError(422, 'validation_error', 'request validation failed', [issue], 'req-1', 2.0, False)
 
     copy = pickle.loads(pickle.dumps(error))
 
     assert str(copy) == '422 validation_error: request validation failed (options.page: too small)'
     assert (copy.code, copy.errors, copy.request_id, copy.retry_after) == ('validation_error', [issue], 'req-1', 2.0)
+    assert copy.retryable is False
     assert str(APIError(413)) == '413 error'

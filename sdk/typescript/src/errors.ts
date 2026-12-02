@@ -36,6 +36,7 @@ export interface APIErrorInit {
   errors?: readonly ProblemIssue[] | undefined
   requestId?: string | undefined
   retryAfter?: number | undefined
+  retryable?: boolean | undefined
 }
 
 /** Error response; branch on `code`, undefined when the body is not a Papyrus problem (e.g. from a proxy) */
@@ -52,8 +53,13 @@ export class APIError extends PapyrusError {
   readonly requestId: string | undefined
   /** Seconds */
   readonly retryAfter: number | undefined
+  /**
+   * Whether the same request, unchanged, can succeed later; undefined without a Papyrus problem. The client retries
+   * on its own only where the server did no work, see `maxRetries`
+   */
+  readonly retryable: boolean | undefined
 
-  constructor({ status, code, detail, errors = [], requestId, retryAfter }: APIErrorInit) {
+  constructor({ status, code, detail, errors = [], requestId, retryAfter, retryable }: APIErrorInit) {
     const issues = errors.map((issue) => `${issue.loc.join('.')}: ${issue.msg}`).join('; ')
     super(`${status} ${code ?? 'error'}${detail ? `: ${detail}` : ''}${issues ? ` (${issues})` : ''}`)
     this.status = status
@@ -62,5 +68,6 @@ export class APIError extends PapyrusError {
     this.errors = errors
     this.requestId = requestId
     this.retryAfter = retryAfter
+    this.retryable = retryable
   }
 }

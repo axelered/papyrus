@@ -380,6 +380,7 @@ export const problem = z.object({
   detail: z.nullish(z.string()),
   // open, so that new codes are not rejected
   code: z.string(),
+  retryable: z.boolean(),
   errors: z.nullish(z.array(problemIssue)),
 })
 

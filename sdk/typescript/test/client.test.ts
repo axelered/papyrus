@@ -281,8 +281,8 @@ describe('errors', () => {
     const error = await apiError(new FakeServer(response).client().inspect(URI))
 
     assert.deepEqual(
-      [error.status, error.code, error.detail, error.requestId, error.retryAfter, error.errors],
-      [503, 'not_ready', 'why', 'req-1', 2, []],
+      [error.status, error.code, error.detail, error.requestId, error.retryAfter, error.retryable, error.errors],
+      [503, 'not_ready', 'why', 'req-1', 2, true, []],
     )
   })
 
@@ -295,9 +295,15 @@ describe('errors', () => {
     test(`that are not Papyrus problems have no code (${i})`, async () => {
       const error = await apiError(new FakeServer(response).client().inspect(URI))
 
-      assert.deepEqual([error.status, error.code, error.errors], [413, undefined, []])
+      assert.deepEqual([error.status, error.code, error.retryable, error.errors], [413, undefined, undefined, []])
     })
   }
+
+  test('that the file causes are not retryable', async () => {
+    const error = await apiError(new FakeServer(problem(422, 'unreadable_file')).client().inspect(URI))
+
+    assert.deepEqual([error.code, error.retryable], ['unreadable_file', false])
+  })
 
   const unexpected = [
     new Response('<html>login</html>'),

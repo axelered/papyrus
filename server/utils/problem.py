@@ -23,8 +23,18 @@ class ProblemError(Exception):
         super().__init__(detail)
         self.detail = detail
 
+    @property
+    def retryable(self) -> bool:
+        """The same request can succeed later unchanged; fixed per code (adr/api.md, Retryable)"""
+        return default_retryable(self.status)
+
     def headers(self) -> dict[str, str]:
         return {}
+
+
+def default_retryable(status: int) -> bool:
+    """Default of every code: 4xx is the request or the file, 5xx is us or a dependency"""
+    return status >= 500
 
 
 class BadRequest(ProblemError):
@@ -85,6 +95,7 @@ class Problem(BaseModel):
     status: int = Field(description='HTTP status code')
     detail: str | None = Field(default=None, description='Human readable explanation, not stable: do not parse it')
     code: str = Field(description='Stable machine readable error code, part of the public contract')
+    retryable: bool = Field(description='The same request, unchanged, can succeed later; fixed per `code`')
     errors: list[ProblemIssue] | None = Field(default=None, description='Present for `validation_error`')
 
 
@@ -94,12 +105,24 @@ def validation_errors(errors: Any) -> list[dict[str, Any]]:
 
 
 def problem(
-    status: int, code: str, detail: str | None = None, headers: dict[str, str] | None = None, **extra: Any
+    status: int,
+    code: str,
+    detail: str | None = None,
+    headers: dict[str, str] | None = None,
+    retryable: bool | None = None,
+    **extra: Any,
 ) -> JSONResponse:
+    """`retryable` defaults to the rule of the status, for codes without a `ProblemError` class"""
     from fastapi.encoders import jsonable_encoder
     from fastapi.responses import JSONResponse
 
-    body = {'type': 'about:blank', 'title': HTTPStatus(status).phrase, 'status': status, 'code': code}
+    body = {
+        'type': 'about:blank',
+        'title': HTTPStatus(status).phrase,
+        'status': status,
+        'code': code,
+        'retryable': default_retryable(status) if retryable is None else retryable,
+    }
     if detail:
         body['detail'] = detail
     body.update(extra)
@@ -114,7 +137,7 @@ def install_problem_handlers(app: FastAPI, logger: logging.Logger) -> None:
     async def problem_error(_: Request, exc: ProblemError) -> JSONResponse:
         if exc.status >= 500:
             logger.warning('request failed: %s %s', exc.code, exc.detail)
-        return problem(exc.status, exc.code, exc.detail, exc.headers())
+        return problem(exc.status, exc.code, exc.detail, exc.headers(), exc.retryable)
 
     async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         return problem(422, ValidationFailed.code, 'request validation failed', errors=validation_errors(exc.errors()))

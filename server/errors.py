@@ -144,3 +144,8 @@ class DeadlineExceeded(ProblemError):
     """The whole request exceeded limits.deadline"""
 
     status, code = 504, 'deadline_exceeded'
+
+    @property
+    def retryable(self) -> bool:
+        # the request budget is spent on the input: the same request runs out again
+        return False

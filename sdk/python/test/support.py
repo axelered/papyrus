@@ -46,5 +46,5 @@ class Server:
 
 
 def problem(status: int, code: str, **headers: str) -> httpx.Response:
-    body = {'title': 'Error', 'status': status, 'code': code, 'detail': 'why'}
+    body = {'title': 'Error', 'status': status, 'code': code, 'retryable': status >= 500, 'detail': 'why'}
     return httpx.Response(status, json=body, headers={**headers, 'content-type': 'application/problem+json'})

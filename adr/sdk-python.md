@@ -140,10 +140,11 @@ PapyrusError
   ConnectionFailed     server unreachable, or connection lost
     TimedOut           client side timeout
   InvalidResponse      2xx that is not the expected model
-  APIError             status, code, detail, errors, request_id, retry_after
+  APIError             status, code, detail, errors, request_id, retry_after, retryable
 ```
 
 - One `APIError` for every problem: `code` is the stable contract, a class per code would add about 20 classes to keep aligned. `code` is `None` when the response is not `problem+json` (e.g. a proxy `413`).
+- `retryable` is the problem's flag (adr/api.md, Retryable), `None` with `code`. It is informative: the Retries table below decides what the client repeats on its own.
 - `httpx` exceptions never escape, they are the `__cause__`.
 - Misuse raises built-ins: `TypeError`, `ValueError`, `NotImplementedError`, `FileNotFoundError`.
 

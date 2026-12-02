@@ -221,6 +221,7 @@ function apiError(response: Response, content: string, requestId: string | undef
     errors: parsed?.data?.errors ?? undefined,
     requestId,
     retryAfter: retryAfterOf(response.headers.get('retry-after')),
+    retryable: parsed?.data?.retryable,
   })
 }
 

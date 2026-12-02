@@ -426,6 +426,21 @@ def test_work_is_never_repeated(failure: httpx.Response | Exception, kind: type[
         assert error.value.__cause__ is failure
 
 
+@pytest.mark.parametrize(
+    ('response', 'retryable'),
+    [
+        (problem(422, 'unreadable_file'), False),
+        (problem(502, 'ocr_failed'), True),
+        (httpx.Response(502, text='bad gateway'), None),
+    ],
+)
+def test_api_error_carries_retryable(response: httpx.Response, retryable: bool | None):
+    with pytest.raises(APIError) as error:
+        _papyrus(Server(response)).inspect(URL)
+
+    assert error.value.retryable is retryable
+
+
 def test_retries_give_up(sleeps: list[float]):
     server = Server(problem(503, 'queue_full'))
 

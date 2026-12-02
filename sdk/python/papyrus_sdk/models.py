@@ -457,4 +457,5 @@ class Problem(ApiModel):
     status: int
     detail: str | None = None
     code: str
+    retryable: bool
     errors: list[ProblemIssue] | None = None
