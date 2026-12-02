@@ -461,3 +461,102 @@ async def test_frame_spy_sees_embedded_content(
     await browser.screenshot(DOCUMENT, tmp_path / 'p.png', options, document=_document(tmp_path, html))
 
     assert any(SECRET in text for text in frame_texts)
+
+
+# - - - HTML to PDF (adr/browser.md)
+
+A4 = (595, 842)
+A5 = (420, 595)
+
+
+def _pdf_pages(path: Path) -> list[tuple[float, float, str]]:
+    """Size in points and text of every page; Chromium rounds page sizes to its own units, compare within 1 pt"""
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument(path)
+    try:
+        pages = []
+        for page in document:
+            width, height = page.get_size()
+            pages.append((width, height, page.get_textpage().get_text_range()))
+        return pages
+    finally:
+        document.close()
+
+
+def _pdf_center_color(path: Path) -> tuple[int, int, int]:
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument(path)
+    try:
+        image = document[0].render(scale=0.5).to_pil().convert('RGB')
+        return image.getpixel((image.width // 2, image.height // 2))
+    finally:
+        document.close()
+
+
+async def test_pdf_prints_a4_with_backgrounds_and_scripts(browser: BrowserService, tmp_path: Path):
+    html = (
+        '<html><body style="background:#c00"><p id="out"></p>'
+        '<script>document.getElementById("out").textContent = "SCRIPT-MARKER"</script></body></html>'
+    )
+    target = tmp_path / 'page.pdf'
+
+    printed = await browser.pdf(DOCUMENT, target, document=_document(tmp_path, html))
+
+    assert (printed.url, printed.status) == (DOCUMENT, 200)
+    [(width, height, text)] = _pdf_pages(target)
+    assert (width, height) == pytest.approx(A4, abs=1)
+    assert 'SCRIPT-MARKER' in text
+    red, green, blue = _pdf_center_color(target)
+    assert red > 150 and green < 80 and blue < 80
+
+
+async def test_pdf_prints_every_page(browser: BrowserService, tmp_path: Path):
+    html = (
+        '<html><body>'
+        + ''.join(f'<p style="page-break-after:always">PAGE-{n}</p>' for n in range(1, 4))
+        + '</body></html>'
+    )
+    target = tmp_path / 'long.pdf'
+
+    await browser.pdf(DOCUMENT, target, document=_document(tmp_path, html))
+
+    pages = _pdf_pages(target)
+    assert [text.strip() for *_, text in pages] == ['PAGE-1', 'PAGE-2', 'PAGE-3']
+
+
+async def test_pdf_css_page_size_wins(browser: BrowserService, tmp_path: Path):
+    html = '<html><head><style>@page { size: A5 }</style></head><body>small</body></html>'
+    target = tmp_path / 'a5.pdf'
+
+    await browser.pdf(DOCUMENT, target, document=_document(tmp_path, html))
+
+    [(width, height, _)] = _pdf_pages(target)
+    assert (width, height) == pytest.approx(A5, abs=1)
+
+
+async def test_pdf_of_a_url_goes_through_the_proxy(browser: BrowserService, site: Site, tmp_path: Path):
+    target = tmp_path / 'site.pdf'
+
+    printed = await browser.pdf(site.url('/'), target)
+
+    assert (printed.url, printed.status) == (site.url('/'), 200)
+    assert 'papyrus' in _pdf_pages(target)[0][2]
+    assert site.hosts() == {'site.test'}
+
+
+async def test_pdf_denied_source_never_reaches_the_browser(browser: BrowserService, tmp_path: Path):
+    with pytest.raises(SourceForbidden):
+        await browser.pdf('http://evil.test:1/', tmp_path / 'x.pdf')
+    assert browser._current is None
+
+
+async def test_pdf_infinite_loop_times_out(site: Site, tmp_path: Path):
+    service = _service(timeout=3)
+    try:
+        with pytest.raises(ProcessingTimeout, match='pdf exceeded'):
+            await service.pdf(site.url('/loop'), tmp_path / 'l.pdf')
+        await service.pdf(site.url('/'), tmp_path / 'ok.pdf')
+    finally:
+        await service.aclose()

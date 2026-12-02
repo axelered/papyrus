@@ -2,6 +2,7 @@ import asyncio
 import base64
 import contextlib
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -11,7 +12,7 @@ from server.config import BrowserConfig, HttpConfig
 from server.errors import ProcessingFailed, ProcessingTimeout, SourceFetchFailed, SourceForbidden, UnsupportedUri
 from server.services.base import Service
 from server.types.common import MAX_IMAGE_SIDE, ImageFormat
-from server.types.screenshot import ScreenshotOptions
+from server.types.screenshot import ScreenshotOptions, WaitUntil
 from server.utils.net import HostPolicy, Resolver, resolve_host
 from server.utils.proxy import PinningProxy
 from server.utils.timing import stage
@@ -48,6 +49,12 @@ ARGS = (
 class Capture:
     width: int
     height: int
+    url: str
+    status: int | None
+
+
+@dataclass(frozen=True)
+class Printed:
     url: str
     status: int | None
 
@@ -111,21 +118,24 @@ class BrowserService(Service):
 
         The source check is then skipped: the fetcher already applied the policy, or `url` is a synthetic origin.
         """
-        if document is None:
-            await self._check_source(url)
-            body = None
-        else:
-            body = await asyncio.to_thread(document.read_bytes)
-        async with self._semaphore:
-            with stage('browser.acquire'):
-                instance = await self._acquire()
-            try:
-                async with asyncio.timeout(self._timeout):
-                    return await self._capture(instance.browser, url, target, options, body)
-            except TimeoutError:
-                raise ProcessingTimeout(f'screenshot exceeded {self._timeout:g}s') from None
-            finally:
-                await self._release(instance)
+        viewport = {'width': options.width, 'height': options.height}
+        context_options = {'viewport': viewport, 'device_scale_factor': options.scale}
+
+        async def shoot(context: 'BrowserContext', page: 'Page', navigation: _Navigation) -> Capture:
+            return await self._shoot(context, page, navigation, target, options)
+
+        return await self._run('screenshot', url, document, context_options, shoot)
+
+    async def pdf(self, url: str, target: Path, document: Path | None = None) -> Printed:
+        """Prints the whole page as A4 with backgrounds, a CSS `@page` size wins (adr/browser.md, HTML to PDF)
+
+        `document` serves the page as for `screenshot`.
+        """
+
+        async def print_(_: 'BrowserContext', page: 'Page', navigation: _Navigation) -> Printed:
+            return await self._print(page, navigation, target)
+
+        return await self._run('pdf', url, document, {}, print_)
 
     async def warm(self) -> None:
         """Launches Chromium; costs one context of the recycle budget"""
@@ -226,11 +236,32 @@ class BrowserService(Service):
                 await self._playwright.stop()
             self._playwright = None
 
-    # - - - Capture
+    # - - - Request
 
-    async def _capture(
-        self, browser: 'Browser', url: str, target: Path, options: ScreenshotOptions, body: bytes | None
-    ) -> Capture:
+    async def _run[T](
+        self, action: str, url: str, document: Path | None, context_options: dict[str, Any], operate: '_Operate[T]'
+    ) -> T:
+        """Source check or document read, then one context under the semaphore and the request timeout"""
+        if document is None:
+            await self._check_source(url)
+            body = None
+        else:
+            body = await asyncio.to_thread(document.read_bytes)
+        async with self._semaphore:
+            with stage('browser.acquire'):
+                instance = await self._acquire()
+            try:
+                async with asyncio.timeout(self._timeout):
+                    return await self._open(instance.browser, url, body, context_options, operate)
+            except TimeoutError:
+                raise ProcessingTimeout(f'{action} exceeded {self._timeout:g}s') from None
+            finally:
+                await self._release(instance)
+
+    async def _open[T](
+        self, browser: 'Browser', url: str, body: bytes | None, context_options: dict[str, Any], operate: '_Operate[T]'
+    ) -> T:
+        """Fresh context behind a per-request proxy; Playwright and crash failures become processing_failed"""
         from playwright.async_api import Error
 
         navigation = _Navigation(url)
@@ -238,8 +269,7 @@ class BrowserService(Service):
             try:
                 with stage('browser.context'):
                     context = await browser.new_context(
-                        viewport={'width': options.width, 'height': options.height},
-                        device_scale_factor=options.scale,
+                        **context_options,
                         service_workers='block',
                         accept_downloads=False,
                         locale=self._locale,
@@ -248,10 +278,14 @@ class BrowserService(Service):
             except Error as e:
                 raise ProcessingFailed(f'browser failed ({_first_line(e)})') from None
             try:
+                # the asyncio timeout around the request fires first; this only stops Playwright from waiting forever
+                context.set_default_timeout((self._timeout + _CLOSE_TIMEOUT) * 1000)
                 page = await context.new_page()
+                page.on('crash', lambda _: setattr(navigation, 'crashed', True))
+                page.on('request', lambda request: _track(navigation, page, request))
                 if body is not None:
                     await context.route(_any_url, _DocumentRoute(page, body).handle)
-                return await self._shoot(context, page, navigation, target, options)
+                return await operate(context, page, navigation)
             except Error as e:
                 if navigation.crashed:
                     raise ProcessingFailed('page crashed') from None
@@ -261,18 +295,13 @@ class BrowserService(Service):
                     async with asyncio.timeout(_CLOSE_TIMEOUT):
                         await context.close()
 
-    async def _shoot(
-        self, context: 'BrowserContext', page: 'Page', navigation: _Navigation, target: Path, options: ScreenshotOptions
-    ) -> Capture:
+    async def _navigate(self, page: 'Page', navigation: _Navigation, wait_until: WaitUntil) -> int | None:
+        """Main document status; proxy rejections and failed navigations map to source errors"""
         from playwright.async_api import Error
 
-        # the asyncio timeout around the capture fires first; this only stops Playwright from waiting forever
-        context.set_default_timeout((self._timeout + _CLOSE_TIMEOUT) * 1000)
-        page.on('crash', lambda _: setattr(navigation, 'crashed', True))
-        page.on('request', lambda request: _track(navigation, page, request))
         try:
             with stage('browser.goto'):
-                response = await page.goto(navigation.url, wait_until=options.wait_until.value)
+                response = await page.goto(navigation.url, wait_until=wait_until.value)
         except Error as e:
             _raise_rejected(navigation)
             if navigation.crashed or page.is_closed():
@@ -283,6 +312,19 @@ class BrowserService(Service):
         if status in (403, 502):
             # a plain http navigation the proxy rejected arrives as the proxy's own response
             _raise_rejected(navigation)
+        return status
+
+    async def _print(self, page: 'Page', navigation: _Navigation, target: Path) -> Printed:
+        status = await self._navigate(page, navigation, WaitUntil.LOAD)
+        # print media is the page.pdf() default; Chromium's default margins
+        with stage('browser.pdf'):
+            await page.pdf(path=target, format='A4', print_background=True, prefer_css_page_size=True)
+        return Printed(url=page.url, status=status)
+
+    async def _shoot(
+        self, context: 'BrowserContext', page: 'Page', navigation: _Navigation, target: Path, options: ScreenshotOptions
+    ) -> Capture:
+        status = await self._navigate(page, navigation, options.wait_until)
         if options.delay:
             await asyncio.sleep(options.delay / 1000)
         # a capture before the compositor produced a frame fails with "Unable to capture screenshot" on loaded hosts;
@@ -306,6 +348,9 @@ class BrowserService(Service):
             shot = await session.send('Page.captureScreenshot', params)
         target.write_bytes(base64.b64decode(shot['data']))
         return Capture(width=width * options.scale, height=height * options.scale, url=page.url, status=status)
+
+
+type _Operate[T] = Callable[['BrowserContext', 'Page', _Navigation], Awaitable[T]]
 
 
 def _any_url(_: str) -> bool:
