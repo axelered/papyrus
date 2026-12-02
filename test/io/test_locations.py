@@ -6,7 +6,14 @@ import pytest
 from fsspec import AbstractFileSystem
 
 from server.errors import DestinationFailed, SourceFetchFailed, SourceNotFound, SourceTooLarge
-from server.io.locations import HttpLocation, PartLocation, S3Location, S3PresignedLocation, s3_filesystem
+from server.io.locations import (
+    HttpLocation,
+    PartLocation,
+    S3Location,
+    S3PresignedLocation,
+    SizeLimit,
+    s3_filesystem,
+)
 from server.io.workspace import Workspace
 from server.types.storage import S3Connection
 from test.fixtures.http import FetcherFactory
@@ -62,6 +69,29 @@ async def test_s3_oversized_source_is_rejected(s3_fs: AbstractFileSystem, worksp
 
     with pytest.raises(SourceTooLarge):
         await _s3(s3_fs, 'bucket/big.txt').get(workspace)
+
+
+@pytest.mark.parametrize('size', [None, 1])
+async def test_s3_understated_size_stops_the_download(
+    s3_fs: AbstractFileSystem, workspace: Workspace, monkeypatch: pytest.MonkeyPatch, size: int | None
+):
+    s3_fs.pipe('bucket/big.txt', b'x' * 11)
+    info = s3_fs.info
+    monkeypatch.setattr(s3_fs, 'info', lambda path, **kwargs: {**info(path, **kwargs), 'size': size})
+
+    with pytest.raises(SourceTooLarge):
+        await _s3(s3_fs, 'bucket/big.txt').get(workspace)
+
+    assert all(path.stat().st_size == 0 for path in workspace.path.rglob('*') if path.is_file())
+
+
+def test_size_limit_stops_a_stream_without_length():
+    limit = SizeLimit(10)
+    limit.set_size(None)
+    limit.relative_update(10)
+
+    with pytest.raises(SourceTooLarge):
+        limit.relative_update(1)
 
 
 async def test_s3_put(s3_fs: AbstractFileSystem, tmp_path: Path):

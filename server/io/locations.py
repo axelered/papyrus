@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 from fsspec import AbstractFileSystem
 from fsspec.asyn import sync
+from fsspec.callbacks import Callback
 from s3fs import S3FileSystem
 
 from server.config import HttpConfig
@@ -160,7 +161,7 @@ class S3Location(Location):
                 raise SourceNotFound(f'{self.display!r} is not a file')
             if (info.get('size') or 0) > self._max_file_size:
                 raise SourceTooLarge(f'source exceeds {self._max_file_size} bytes')
-            self._filesystem.get_file(self._path, str(local))
+            self._filesystem.get_file(self._path, str(local), callback=SizeLimit(self._max_file_size))
         except ProblemError:
             raise
         except FileNotFoundError as e:
@@ -170,6 +171,20 @@ class S3Location(Location):
             raise SourceFetchFailed(f'download of {self.display!r} failed ({type(e).__name__})') from e
         if local.stat().st_size > self._max_file_size:
             raise SourceTooLarge(f'source exceeds {self._max_file_size} bytes')
+
+
+class SizeLimit(Callback):
+    """Stops an fsspec download past `limit` bytes: s3fs reports the GET's Content-Length with `set_size`, then every
+    chunk written with `relative_update`, so a size `info()` hid or understated never fills the workspace
+    """
+
+    def __init__(self, limit: int):
+        super().__init__()
+        self._limit = limit
+
+    def call(self, *args: Any, **kwargs: Any) -> None:
+        if max(self.size or 0, self.value) > self._limit:
+            raise SourceTooLarge(f'source exceeds {self._limit} bytes')
 
 
 _UPLOAD_CHUNK = 1024 * 1024
