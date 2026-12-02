@@ -58,11 +58,14 @@ http:
   # It does not translate content. Set null to send no language and let each site decide.
   locale: en-US
 
-# Headless Chromium used for screenshots.
+# Headless Chromium used for screenshots, HTML thumbnails, HTML render and HTML to PDF conversion.
 browser:
   # Run Chromium inside its sandbox. Needs a container runtime that allows unprivileged user namespaces,
-  # which the default Docker seccomp profile blocks. With true and no support, screenshots fail with a 500.
+  # which the default Docker seccomp profile blocks. With true and no support, browser requests fail with a 500.
   sandbox: false
+  # Run the scripts of pages and HTML documents, in every browser route. false gives static output and removes the
+  # JavaScript engine from the attack surface, but pages drawn by JavaScript come out blank or incomplete.
+  javascript: true
 
 # Reading page images with a vision model, for Markdown requests. With it, the default readMode auto sends scans,
 # images and presentations to the backend, also from clients that never asked for OCR, and readMode ocr every page.

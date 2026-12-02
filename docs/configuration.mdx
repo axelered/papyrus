@@ -27,6 +27,7 @@ http:
 
 browser:
   sandbox: false
+  javascript: true
 
 cors:
   allow_origins: []
@@ -77,6 +78,7 @@ These settings apply to URL sources and to everything a screenshot page loads.
 | Key | Default | Meaning |
 |---|---|---|
 | `sandbox` | `false` | Run Chromium in its sandbox. Needs a runtime that allows unprivileged user namespaces; see [security](./security) |
+| `javascript` | `true` | Run the scripts of web pages and HTML documents in screenshots, HTML thumbnails, HTML render and HTML to PDF. `false` gives static output: pages that draw their content with JavaScript come out blank or incomplete |
 
 ## OCR
 

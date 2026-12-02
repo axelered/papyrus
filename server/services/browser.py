@@ -102,6 +102,7 @@ class BrowserService(Service):
         self._locale = http.locale
         self._policy = HostPolicy(http.allowed_hosts, http.allow_private, resolver)
         self._sandbox = config.sandbox
+        self._javascript = config.javascript
         self._timeout = timeout
         self._recycle_after = recycle_after
         self._semaphore = asyncio.Semaphore(concurrency)
@@ -270,6 +271,7 @@ class BrowserService(Service):
                 with stage('browser.context'):
                     context = await browser.new_context(
                         **context_options,
+                        java_script_enabled=self._javascript,
                         service_workers='block',
                         accept_downloads=False,
                         locale=self._locale,
@@ -330,8 +332,10 @@ class BrowserService(Service):
         # a capture before the compositor produced a frame fails with "Unable to capture screenshot" on loaded hosts;
         # a page overriding requestAnimationFrame can stall this, bounded by the capture timeout
         # todo: retry the capture once on "Unable to capture screenshot" if CI or production still hit it
-        with stage('browser.frames'):
-            await page.evaluate(_TWO_FRAMES)
+        # without JavaScript requestAnimationFrame never resolves, so the capture goes without the frame wait
+        if self._javascript:
+            with stage('browser.frames'):
+                await page.evaluate(_TWO_FRAMES)
 
         # raw CDP because Playwright cannot encode webp; the capture resets Playwright's device metrics emulation,
         # so the clip carries the scale (layout already ran at the emulated ratio) and the page is discarded after

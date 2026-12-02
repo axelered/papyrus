@@ -107,10 +107,12 @@ async def _loopback_dns(host: str, _: int) -> list[str]:
     raise OSError(f'unknown host {host}')
 
 
-def _service(timeout: float = 20, recycle_after: int = 200, **http: object) -> BrowserService:
+def _service(
+    timeout: float = 20, recycle_after: int = 200, browser: BrowserConfig | None = None, **http: object
+) -> BrowserService:
     config = HttpConfig.model_validate({'allowed_hosts': ['site.test'], 'allow_private': True, **http})
     return BrowserService(
-        config, BrowserConfig(), 2, timeout=timeout, recycle_after=recycle_after, resolver=_loopback_dns
+        config, browser or BrowserConfig(), 2, timeout=timeout, recycle_after=recycle_after, resolver=_loopback_dns
     )
 
 
@@ -560,3 +562,18 @@ async def test_pdf_infinite_loop_times_out(site: Site, tmp_path: Path):
         await service.pdf(site.url('/'), tmp_path / 'ok.pdf')
     finally:
         await service.aclose()
+
+
+async def test_javascript_off_prints_and_shoots_static_pages(site: Site, tmp_path: Path):
+    html = '<html><body><p>STATIC-MARKER</p><script>document.body.append("SCRIPT-MARKER")</script></body></html>'
+    service = _service(browser=BrowserConfig(javascript=False))
+    try:
+        await service.pdf(DOCUMENT, tmp_path / 'static.pdf', document=_document(tmp_path, html))
+        capture = await service.screenshot(site.url('/lang'), tmp_path / 'static.png', ScreenshotOptions(delay=300))
+    finally:
+        await service.aclose()
+
+    [(*_, text)] = _pdf_pages(tmp_path / 'static.pdf')
+    assert 'STATIC-MARKER' in text and 'SCRIPT-MARKER' not in text
+    assert capture.status == 200
+    assert not any(path.startswith('/nav/') for path in site.paths())

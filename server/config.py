@@ -71,6 +71,8 @@ class HttpConfig(_Section):
 class BrowserConfig(_Section):
     # off by default: the Chromium sandbox needs user namespaces, which default seccomp profiles block (adr/browser.md)
     sandbox: bool = False
+    # page scripts in every browser route; off gives static output and drops the V8 attack surface
+    javascript: bool = True
 
 
 class _OcrConfig(_Section):

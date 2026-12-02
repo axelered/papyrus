@@ -193,7 +193,7 @@ class BrowserService:
 - Fixed print settings, no API options: `format='A4'`, `print_background=True`, `prefer_css_page_size=True` (a page's `@page` size wins), Chromium's default margins, `print` media (the `page.pdf()` default).
 - The whole document is printed: the render worker picks the page with pdfium and knows the page count. todo: `page_ranges` if long pages turn out slow.
 - The viewport is the context default (1280x720); print layout follows the A4 page width, not the viewport.
-- Behaviour change for the callers: JavaScript runs and remote assets load through the per-request proxy under the `http.*` policy, where LibreOffice loaded neither.
+- Behaviour change for the callers: JavaScript runs (unless `browser.javascript: false`, see Configuration) and remote assets load through the per-request proxy under the `http.*` policy, where LibreOffice loaded neither.
 
 ## Errors
 
@@ -212,7 +212,10 @@ No new codes.
 ```yaml
 browser:
   sandbox: false           # true only where the runtime allows unprivileged user namespaces
+  javascript: true         # page scripts in every browser route
 ```
+
+`javascript: false` sets `java_script_enabled=False` on every context: screenshots, HTML thumbnails, HTML render and HTML to PDF alike, since a per-route switch would leave the V8 surface reachable through the others. Output becomes static (no client-side rendering), CSS and remote assets still load. `requestAnimationFrame` never resolves without JavaScript, so screenshots then skip the two-frame wait before the capture.
 
 Concurrency, timeout and recycle count are code heuristics like the other services.
 
