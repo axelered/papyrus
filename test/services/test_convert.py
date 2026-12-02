@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from server.errors import PageOutOfRange, UnsupportedFormat
+from server.errors import PageOutOfRange, UnreadableFile
 from server.services.convert import REGISTRY, ConvertService
 from server.types.convert import ConvertFormat
 from server.utils.pool import PoolTimeout, ProcessPool
@@ -179,7 +179,7 @@ async def test_rejects_truncated_legacy_input(
     content = legacy['doc'].read_bytes()
     target = tmp_path / 'out.docx'
 
-    with pytest.raises(UnsupportedFormat):
+    with pytest.raises(UnreadableFile):
         await service.convert(make_document('broken.doc', content[: len(content) // 2]), target, ConvertFormat.DOCX)
 
     assert not target.exists()
@@ -201,7 +201,7 @@ async def test_rejects_encrypted_input_without_hanging(
 ):
     started = time.monotonic()
 
-    with pytest.raises(UnsupportedFormat):
+    with pytest.raises(UnreadableFile):
         await service.convert(legacy['encrypted'], tmp_path / 'out.docx', ConvertFormat.DOCX)
 
     assert time.monotonic() - started < 10
@@ -210,7 +210,8 @@ async def test_rejects_encrypted_input_without_hanging(
 async def test_rejects_target_without_export_filter(
     service: ConvertService, make_document: DocumentFactory, tmp_path: Path
 ):
-    with pytest.raises(UnsupportedFormat, match='cannot be converted to pptx'):
+    # the API checks pairs first (api/convert.py): a failed export behind it is the content, not the format
+    with pytest.raises(UnreadableFile, match='could not be exported as pptx'):
         await service.convert(make_document('sheet.xlsx', samples.xlsx()), tmp_path / 'out.pptx', ConvertFormat.PPTX)
 
 

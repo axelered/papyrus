@@ -9,7 +9,7 @@ from pathlib import Path
 import pebble
 import pytest
 
-from server.errors import ProcessingFailed, ProcessingTimeout, UnsupportedFormat
+from server.errors import FileTooComplex, ProcessingFailed, UnsupportedFormat
 from server.services.base import pool_errors
 from server.utils.pool import PoolFailed, PoolTimeout, ProcessPool
 from test.utils import workers
@@ -145,7 +145,7 @@ async def test_aclose_is_idempotent():
 
 
 def test_pool_errors_map_to_problems():
-    with pytest.raises(ProcessingTimeout, match='slow'), pool_errors():
+    with pytest.raises(FileTooComplex, match='slow'), pool_errors():
         raise PoolTimeout('slow')
     with pytest.raises(ProcessingFailed, match='died'), pool_errors():
         raise PoolFailed('died')

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from server.errors import UnsupportedFormat
+from server.errors import UnreadableFile, UnsupportedFormat
 from server.services.detect import Document, lookup
 from server.services.markdown import MarkdownService
 from test.fixtures.documents import BINARY, CSV, HTML, DocumentFactory
@@ -56,7 +56,7 @@ async def test_reads_pdf_pages_with_markers(service: MarkdownService, make_docum
 
 async def test_rejects_broken_pdf(service: MarkdownService, make_document: DocumentFactory, tmp_path: Path):
     broken = _document(make_document('broken.pdf', pdf()[:60] + bytes(2000)), 'pdf')
-    with pytest.raises(UnsupportedFormat):
+    with pytest.raises(UnreadableFile):
         await service.read(broken, tmp_path / 'o.md', sha256=SHA)
 
 

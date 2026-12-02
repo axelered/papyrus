@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from server.errors import ImageTooLarge, PageOutOfRange, ProcessingFailed, UnsupportedFormat
+from server.errors import ImageTooLarge, PageOutOfRange, ProcessingFailed, UnreadableFile
 from server.services.base import Service, pool_errors
 from server.types.common import MAX_IMAGE_SIDE, ImageFormat
 from server.types.render import DEFAULT_DPI, Fit
@@ -115,7 +115,7 @@ def _render_pdf(source: Path, spec: RenderSpec) -> tuple['Image', int]:
     try:
         document = pdfium.PdfDocument(source)
     except pdfium.PdfiumError:
-        raise UnsupportedFormat('PDF could not be opened, it may be corrupted or encrypted') from None
+        raise UnreadableFile('PDF could not be opened, it may be corrupted or encrypted') from None
     try:
         count = len(document)
         _check_page(spec.page, count)
@@ -156,7 +156,7 @@ def _render_image(source: Path, spec: RenderSpec) -> tuple['Image', int, tuple[i
         except (Image.DecompressionBombError, Image.DecompressionBombWarning):
             raise ImageTooLarge(f'image exceeds {Image.MAX_IMAGE_PIXELS} pixels') from None
         except (UnidentifiedImageError, OSError, SyntaxError, EOFError):
-            raise UnsupportedFormat('image could not be decoded, it may be corrupted or mislabeled') from None
+            raise UnreadableFile('image could not be decoded, it may be corrupted or mislabeled') from None
 
 
 def _check_page(page: int, count: int) -> None:

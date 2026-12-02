@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from server.errors import ImageTooLarge, PageOutOfRange, UnsupportedFormat
+from server.errors import ImageTooLarge, PageOutOfRange, UnreadableFile
 from server.services.render import RenderService, RenderSpec, plan
 from server.types.common import MAX_IMAGE_SIDE, ImageFormat
 from server.types.render import Fit
@@ -141,8 +141,8 @@ async def test_pdf_page_out_of_range(service: RenderService, make_document: Docu
         await service.page(make_document('doc.pdf', pdf_pages(A4)), tmp_path / 'o.png', _spec(page=2))
 
 
-async def test_corrupt_pdf_is_unsupported(service: RenderService, make_document: DocumentFactory, tmp_path: Path):
-    with pytest.raises(UnsupportedFormat):
+async def test_corrupt_pdf_is_unreadable(service: RenderService, make_document: DocumentFactory, tmp_path: Path):
+    with pytest.raises(UnreadableFile):
         await service.page(make_document('doc.pdf', b'%PDF-1.7 broken'), tmp_path / 'o.png', _spec())
 
 
@@ -215,6 +215,6 @@ async def test_bomb_guard(service: RenderService, make_document: DocumentFactory
         await service.page(make_document('bomb.png', png_header(30_000, 30_000)), tmp_path / 'o.png', _spec())
 
 
-async def test_corrupt_image_is_unsupported(service: RenderService, make_document: DocumentFactory, tmp_path: Path):
-    with pytest.raises(UnsupportedFormat):
+async def test_corrupt_image_is_unreadable(service: RenderService, make_document: DocumentFactory, tmp_path: Path):
+    with pytest.raises(UnreadableFile):
         await service.page(make_document('x.png', b'\x89PNG broken'), tmp_path / 'o.png', _spec())

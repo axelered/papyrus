@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from server.errors import PageOutOfRange, ProcessingFailed, UnsupportedFormat
+from server.errors import PageOutOfRange, ProcessingFailed, UnreadableFile
 from server.io.workspace import Workspace
 from server.services import lok
 from server.services.base import Service, pool_errors
@@ -83,12 +83,13 @@ def convert_document(
     try:
         office.convert(Path(source), Path(target), format, load_options, save_options)
     except lok.LoadError:
-        raise UnsupportedFormat('file could not be opened, it may be corrupted, encrypted or mislabeled') from None
+        raise UnreadableFile('file could not be opened, it may be corrupted, encrypted or mislabeled') from None
     except lok.SaveError:
         # a page range past the end fails the save without telling the page count; every document exports page 1
         if page is not None and page > 1:
             raise PageOutOfRange(f'page {page} is out of range') from None
-        raise UnsupportedFormat(f'document cannot be converted to {format}') from None
+        # routes only send pairs LibreOffice exports (api/convert.py checks them): a failed save is the content
+        raise UnreadableFile(f'document could not be exported as {format}') from None
     except lok.LokError as e:
         raise ProcessingFailed(f'conversion failed ({e})') from None
     if not Path(target).is_file():

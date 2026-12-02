@@ -15,7 +15,7 @@ OP_STATUSES = {
     '/v1/render': {'200', '413', '415', '422', '4XX', '5XX'},
     '/v1/screenshot': {'200', '4XX', '5XX'},
     '/v1/inspect': {'200', '4XX', '5XX'},
-    '/v1/convert': {'200', '415', '4XX', '5XX'},
+    '/v1/convert': {'200', '415', '422', '4XX', '5XX'},
 }
 
 

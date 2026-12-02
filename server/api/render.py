@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from server.api.output import IMAGE_FILES, check_shared_file, op_responses, respond, result_of, source_of
 from server.api.request import Op, op_context, openapi_body
 from server.auth import require_api_key
-from server.errors import ImageTooLarge, PageOutOfRange, UnsupportedFormat
+from server.errors import ImageTooLarge, PageOutOfRange, UnreadableFile, UnsupportedFormat
 from server.io.locations import HttpLocation
 from server.services.browser import BrowserService
 from server.services.convert import ConvertService
@@ -56,7 +56,7 @@ VIEWPORT_HEIGHTS = (400, 2160)
 # reserved name that never resolves, so relative references of uploaded HTML fail at the proxy
 DOCUMENT_ORIGIN = 'http://document.invalid'
 
-RENDER_ERRORS = (UnsupportedFormat, ImageTooLarge, PageOutOfRange)
+RENDER_ERRORS = (UnsupportedFormat, UnreadableFile, ImageTooLarge, PageOutOfRange)
 
 router = APIRouter(prefix='/v1', tags=['render'], dependencies=[Depends(require_api_key)])
 

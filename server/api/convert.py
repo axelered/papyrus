@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from server.api.output import check_shared_file, op_responses, respond, result_of, source_of
 from server.api.request import op_context, openapi_body
 from server.auth import require_api_key
-from server.errors import UnsupportedFormat
+from server.errors import UnreadableFile, UnsupportedFormat
 from server.services.detect import Format, lookup
 from server.types.common import Encoding, FormatLabel
 from server.types.convert import ConvertFormat, ConvertRequest, ConvertResponse
@@ -47,7 +47,7 @@ router = APIRouter(prefix='/v1', tags=['convert'], dependencies=[Depends(require
     summary='Convert a document to another format of its family or to PDF',
     openapi_extra=openapi_body(ConvertRequest),
     response_model=ConvertResponse,
-    responses=op_responses(CONVERT_FILES, UnsupportedFormat),
+    responses=op_responses(CONVERT_FILES, UnsupportedFormat, UnreadableFile),
 )
 async def convert(request: Request) -> Response:
     services = request.app.state.services

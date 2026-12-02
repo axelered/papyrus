@@ -86,7 +86,7 @@ Rules:
   OCR SDKs load in the API process, only the one of the configured backend.
 - **Pool helper** (`utils/pool.py`): wraps `pool.schedule(fn, args, timeout)` with `asyncio.wrap_future`, gated by an `asyncio.Semaphore(processes)`, raises
   `PoolTimeout` and `PoolFailed` (worker crash), and cancels the future on `CancelledError`; `services/base.py`
-  `pool_errors()` maps them to `504 processing_timeout` and `500 processing_failed`. See Worker Hardening for the
+  `pool_errors()` maps them to `422 file_too_complex` (local work on the file, it fails again unchanged) and `500 processing_failed`. See Worker Hardening for the
   worker lifecycle.
 - **Worker errors:** worker functions translate library exceptions into `ProblemError` subclasses (raised
   `from None`) so the parent never unpickles library exception types; anything else surfaces as `processing_failed`.
@@ -465,12 +465,12 @@ RFC 9457 problem+json with a stable `code` extension. Codes are part of the publ
 | 404    | `source_not_found`, `not_found` (unknown route)                                    |
 | 405    | `method_not_allowed`                                                               |
 | 413    | `payload_too_large` (request body, upload), `source_too_large` (http, connector), `image_too_large` (pixel bomb guard), `too_many_pages` (OCR) |
-| 415    | `unsupported_format` (document not accepted, corrupt or encrypted), `unsupported_media_type` (request body) |
-| 422    | `validation_error`, `unsupported_uri`, `unknown_connector`, `page_out_of_range`, `page_range_unsupported`, `ocr_not_configured` |
+| 415 | `unsupported_format` (detected format not accepted by the operation), `unsupported_media_type` (request body) |
+| 422 | `validation_error`, `unsupported_uri`, `unknown_connector`, `page_out_of_range`, `page_range_unsupported`, `ocr_not_configured`, `unreadable_file` (corrupt, encrypted or empty document), `file_too_complex` (local pool timeout) |
 | 500    | `processing_failed`, `internal_error` (unhandled, details only in logs)            |
 | 502    | `source_fetch_failed`, `destination_failed`, `ocr_failed`                          |
 | 503    | `queue_full` (with `Retry-After`), `not_ready` (`/ready`), `ocr_rate_limited` (with `Retry-After`) |
-| 504    | `processing_timeout`, `deadline_exceeded`                                          |
+| 504 | `processing_timeout` (OCR call, browser capture), `deadline_exceeded` |
 
 ## Conventions
 

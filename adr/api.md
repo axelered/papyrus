@@ -142,14 +142,14 @@ The problem+json shape of `adr/architecture.md` is unchanged except for camelCas
   (`not_found`, `method_not_allowed`, `not_ready`, `internal_error`), so new errors appear without doc edits.
 - Every `/v1` route can return a shared base set (`OP_ERRORS`): `400 bad_request`, `401 unauthorized`,
   `403 source_forbidden | location_forbidden`, `404 source_not_found`, `413 payload_too_large | source_too_large`,
-  `415 unsupported_media_type`, `422 validation_error | unsupported_uri | unknown_connector`,
+  `415 unsupported_media_type`, `422 validation_error | unsupported_uri | unknown_connector | file_too_complex`,
   `500 processing_failed | internal_error`, `502 source_fetch_failed | destination_failed`, `503 queue_full`,
   `504 processing_timeout | deadline_exceeded`. It is documented once, in the Error codes guide, and covered on every
   operation by `4XX` and `5XX` Problem responses (OpenAPI status ranges; explicit statuses take precedence) instead
   of being repeated per route, so each reference page shows the errors that matter for it.
-- Routes list only their own errors, as error classes: markdown `UnsupportedFormat`,
+- Routes list only their own errors, as error classes: markdown `UnsupportedFormat`, `UnreadableFile`,
   `ImageTooLarge`, `TooManyPages`, `OcrNotConfigured`, `OcrFailed`, `OcrRateLimited`; thumbnail and render
-  `UnsupportedFormat`, `ImageTooLarge`, `PageOutOfRange`; screenshot none.
+  `UnsupportedFormat`, `UnreadableFile`, `ImageTooLarge`, `PageOutOfRange`; convert `UnsupportedFormat`, `UnreadableFile`; screenshot none.
 - A listed status carries every code it can return, shared ones included (render `422`: `page_out_of_range`,
   `validation_error`, `unsupported_uri`, `unknown_connector`). Headers come from the error classes' `headers()`;
   shared headers (`WWW-Authenticate` on `401`, `Retry-After` on `503`) are documented in the guides.
@@ -165,6 +165,22 @@ Aligned with the codes of the idp error catalog (`unreadable_file`, `file_too_co
 - `true`: every 5xx (`internal_error`, `processing_failed`, `source_fetch_failed`, `destination_failed`, `ocr_failed`, `ocr_rate_limited`, `queue_full`, `not_ready`, `processing_timeout`). `false`: every 4xx and `deadline_exceeded`.
 - `processing_failed` is `true` because a crash cannot be told apart from a cause in the file; a crash proven deterministic gets its own `4xx` code instead.
 - SDKs expose it as `APIError.retryable` (`None`/`undefined` when the body is not a Papyrus problem, never guessed from the status). Their automatic retries are unchanged (`adr/sdk-python.md`, Retries): documents are expensive to process twice.
+
+### Format and Timeout Codes
+
+- `415 unsupported_format`: the detected format is not accepted by the operation (route allowlists, convert pair matrix, markitdown `UnsupportedFormatException`).
+- `422 unreadable_file`: the format is accepted but the content cannot be read: corrupt, encrypted (passwords are never asked) or without pages. Raised where a reader opens the file: LibreOffice load and export (`services/convert.py`, an export failure counts as the content because `api/convert.py` checks the pair first), pdfium and Pillow (`services/render.py`), markitdown `FileConversionException` and the PDF reader (`services/markdown.py`), a document with no pages (`services/ocr.py`).
+- `422 file_too_complex`: local work on the file exceeded the step timeout of its pool (`pool_errors()` on `PoolTimeout`: convert, markdown, render, classifier). The same input fails again; the fix is a smaller input or a `pageRange`. A CPU-starved host can push a borderline file over the limit: accepted.
+- `504 processing_timeout`: an external dependency was too slow and may be faster later: an OCR backend call, a browser capture.
+- `504 deadline_exceeded`: unchanged, the request budget of `limits.deadline`.
+- Breaking change, shipped in the next minor release (the changelog is the commit subjects, `adr/development.md`): corrupt and encrypted files move from `415 unsupported_format` to `422 unreadable_file`, local timeouts from `504 processing_timeout` to `422 file_too_complex`.
+
+### Surfaces
+
+- OpenAPI: `retryable` required in `Problem`, the `code` enum picks up the new classes from the catalog.
+- SDKs: `retryable` on `APIError` and the problem schema, new codes in the code lists.
+- Docs: `retryable` column in `docs/errors.mdx`, the two new codes in its fix-the-request table, `processing_timeout` narrowed; `formats`, `markdown`, `convert`, `ocr`, `security` and `screenshots` guides updated.
+- Bruno: an `unreadable_file` example on `/v1/convert` and `/v1/markdown`, a `file_too_complex` example on `/v1/convert`.
 
 ## OpenAPI
 

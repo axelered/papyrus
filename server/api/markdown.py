@@ -17,6 +17,7 @@ from server.errors import (
     PageOutOfRange,
     PageRangeUnsupported,
     TooManyPages,
+    UnreadableFile,
     UnsupportedFormat,
 )
 from server.services.markdown import CHUNKS
@@ -46,6 +47,7 @@ router = APIRouter(prefix='/v1', tags=['markdown'], dependencies=[Depends(requir
     responses=op_responses(
         {'text/markdown': {'schema': {'type': 'string'}}},
         UnsupportedFormat,
+        UnreadableFile,
         ImageTooLarge,
         TooManyPages,
         PageOutOfRange,

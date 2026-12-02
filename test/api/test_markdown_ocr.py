@@ -420,7 +420,7 @@ def test_rate_limit_asks_to_retry_later(client: TestClient, auth_headers: dict[s
     [
         ('huge.png', samples.png_header(20_000, 20_000), 413, 'image_too_large'),
         ('broken.pdf', samples.pdf()[:60] + bytes(2000), 415, 'unsupported_format'),
-        ('empty.pdf', samples.pdf_pages(), 415, 'unsupported_format'),
+        ('empty.pdf', samples.pdf_pages(), 422, 'unreadable_file'),
     ],
 )
 def test_unreadable_sources(

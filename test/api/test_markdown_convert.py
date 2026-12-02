@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from server.errors import UnsupportedFormat
+from server.errors import FileTooComplex, UnreadableFile
 from server.services.convert import ConvertService
 from server.types.convert import ConvertFormat
 from test.fixtures import samples
@@ -71,13 +71,24 @@ def test_skips_conversion_for_readable_formats(client: TestClient, auth_headers:
 def test_conversion_error_is_returned_and_workspace_removed(
     client: TestClient, auth_headers: dict[str, str], work_dir: Path
 ):
-    _install(client, FakeConvert(UnsupportedFormat('file could not be opened')))
+    _install(client, FakeConvert(UnreadableFile('file could not be opened')))
 
     response = client.post('/v1/markdown', headers=auth_headers, files={'file': ('report.odt', samples.odt())})
 
-    assert response.status_code == 415
-    assert response.json()['code'] == 'unsupported_format'
+    assert response.status_code == 422
+    assert response.json()['code'] == 'unreadable_file'
+    assert response.json()['retryable'] is False
     assert _leftovers(work_dir) == []
+
+
+def test_conversion_timeout_is_file_too_complex(client: TestClient, auth_headers: dict[str, str]):
+    _install(client, FakeConvert(FileTooComplex('convert exceeded 120s')))
+
+    response = client.post('/v1/markdown', headers=auth_headers, files={'file': ('report.odt', samples.odt())})
+
+    assert response.status_code == 422
+    assert response.json()['code'] == 'file_too_complex'
+    assert response.json()['retryable'] is False
 
 
 @pytest.mark.full

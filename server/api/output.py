@@ -10,6 +10,7 @@ from server.api.request import Op
 from server.errors import (
     DeadlineExceeded,
     DestinationFailed,
+    FileTooComplex,
     LocationForbidden,
     ProcessingFailed,
     ProcessingTimeout,
@@ -52,6 +53,7 @@ OP_ERRORS: tuple[type[ProblemError], ...] = (
     ValidationFailed,
     UnsupportedUri,
     UnknownConnector,
+    FileTooComplex,
     ProcessingFailed,
     ProblemError,
     SourceFetchFailed,

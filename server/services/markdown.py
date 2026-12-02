@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import TypeAdapter
 
-from server.errors import PageOutOfRange, ProcessingFailed, UnsupportedFormat
+from server.errors import PageOutOfRange, ProcessingFailed, UnreadableFile, UnsupportedFormat
 from server.services.base import Service, pool_errors
 from server.types.common import FormatGroup, FormatLabel
 from server.types.markdown import Chunk, ChunkingOptions, Extracted
@@ -109,7 +109,7 @@ def convert_to_markdown(source: str, out: Outputs) -> str | None:
     except UnsupportedFormatException:
         raise UnsupportedFormat('file format is not supported for markdown extraction') from None
     except FileConversionException:
-        raise UnsupportedFormat('file could not be converted, it may be corrupted or mislabeled') from None
+        raise UnreadableFile('file could not be converted, it may be corrupted or mislabeled') from None
     except Exception as e:
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
     _write(markdown_to_document(result.markdown, result.title, out.images), out, 'markitdown')
@@ -139,7 +139,7 @@ def read_pdf(source: str, out: Outputs, pages: PageRange | None = None) -> int:
     try:
         result = parser.parse(source)
     except ParseError:
-        raise UnsupportedFormat('file could not be read as PDF, it may be corrupted, encrypted or mislabeled') from None
+        raise UnreadableFile('file could not be read as PDF, it may be corrupted, encrypted or mislabeled') from None
     except Exception as e:
         raise ProcessingFailed(f'markdown extraction failed ({type(e).__name__})') from None
     if pages is not None and pages.last > result.total_pages:

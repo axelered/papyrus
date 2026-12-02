@@ -16,7 +16,7 @@ from server.errors import (
     PageOutOfRange,
     ProcessingTimeout,
     TooManyPages,
-    UnsupportedFormat,
+    UnreadableFile,
 )
 from server.io.workspace import Workspace
 from server.ocr.base import OcrAdapter, OcrError, OcrThrottled, OcrTimeout, OcrTransient
@@ -136,7 +136,7 @@ class OcrService(Service):
                 first, raster = await self._render_page(source, workspace, start)
             except PageOutOfRange:
                 if start == 1:
-                    raise UnsupportedFormat('the document has no pages') from None
+                    raise UnreadableFile('the document has no pages') from None
                 raise PageOutOfRange(f'page {start} is out of range') from None
         count = 1 if document.format.label in SINGLE_PAGE else raster.page_count or 1
         try:

@@ -54,6 +54,18 @@ class UnsupportedFormat(ProblemError):
     status, code = 415, 'unsupported_format'
 
 
+class UnreadableFile(ProblemError):
+    """The format is accepted but the content cannot be read: corrupt, encrypted or without pages"""
+
+    status, code = 422, 'unreadable_file'
+
+
+class FileTooComplex(ProblemError):
+    """Local work on the file exceeded the step timeout of its pool: the same input fails again"""
+
+    status, code = 422, 'file_too_complex'
+
+
 class UnsupportedUri(ProblemError):
     """URI is malformed or its scheme cannot be used where it appears"""
 
@@ -135,7 +147,7 @@ class NotReady(ProblemError):
 
 
 class ProcessingTimeout(ProblemError):
-    """A single service task exceeded its timeout"""
+    """An external dependency was too slow (OCR backend call, browser capture) and may be faster later"""
 
     status, code = 504, 'processing_timeout'
 

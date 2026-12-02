@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Self
 
-from server.errors import ProcessingFailed, ProcessingTimeout
+from server.errors import FileTooComplex, ProcessingFailed
 from server.utils.pool import PoolFailed, PoolTimeout
 
 
@@ -28,6 +28,6 @@ def pool_errors() -> Iterator[None]:
     try:
         yield
     except PoolTimeout as e:
-        raise ProcessingTimeout(str(e)) from e
+        raise FileTooComplex(str(e)) from e
     except PoolFailed as e:
         raise ProcessingFailed(str(e)) from e
