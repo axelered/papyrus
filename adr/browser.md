@@ -13,8 +13,8 @@ HTML rendering later. Extends the service kinds of `adr/architecture.md`; image 
 - No TCP debug port, no runtime downloads. Chromium launches at boot with `workers.warmup`, lazily without it
   (`adr/performance.md`, Warm services).
 - HTML thumbnails (`adr/render.md`, HTML Thumbnails) screenshot materialized HTML through the Documents mechanism.
-- todo: HTML in `/v1/render` through Chromium (`pdf()` print to PDF, then pdfium); uploaded HTML for
-  `/v1/screenshot`.
+- HTML to PDF for `/v1/render` and `/v1/convert` prints materialized HTML with Chromium (see HTML to PDF).
+- todo: uploaded HTML for `/v1/screenshot`.
 
 ## Decision
 
@@ -26,7 +26,7 @@ Async Playwright driven from the API process, one supervised browser, one `Brows
 | Pebble pool, sync Playwright per worker | Rejected: killing a worker on timeout can orphan the driver and Chromium, N browsers cost N x 150 MB+ |
 | Raw CDP to Debian `chromium`            | Rejected: reimplements Playwright                                           |
 | Sidecar (browserless, Gotenberg)        | Rejected: second container and deployment unit (same as `adr/convert.md`)   |
-| LibreOffice HTML import                 | Kept for HTML in `/v1/render` until it moves to Chromium                    |
+| LibreOffice HTML import                 | Kept for HTML to `docx` and `odt` in `/v1/convert`, which Chromium cannot write |
 
 The model mirrors Gotenberg (one supervised Chromium, context per conversion, restart after N conversions, internal
 DNS pinning proxy), which validates the egress design below.
@@ -178,11 +178,22 @@ class BrowserService:
     async def screenshot(
         self, url: str, target: Path, options: ScreenshotOptions, document: Path | None = None
     ) -> Capture  # width, height, url, status
+    async def pdf(self, url: str, target: Path, document: Path | None = None) -> Printed  # url, status
     async def aclose(self) -> None
 ```
 
 - The capture clip carries `scale`: `Page.captureScreenshot` from a second CDP session resets Playwright's device
   metrics emulation, so the layout runs at the emulated ratio and the clip renders at it; the page is discarded after.
+
+## HTML to PDF
+
+`pdf(url, target, document=None)` prints a page to a PDF file with Playwright's `page.pdf()`. It serves HTML in `/v1/render` (`adr/render.md`) and HTML to `pdf` in `/v1/convert` (`adr/convert.md`), so the same HTML gives the same PDF on both routes.
+
+- Same request path as `screenshot`: semaphore, per-request context and proxy, Documents routing, `load` wait, 30s timeout, error mapping. The callers pass the origin of HTML Thumbnails (`adr/render.md`): the source URL for http(s) sources, `http://document.invalid/<name>` for uploads and connectors.
+- Fixed print settings, no API options: `format='A4'`, `print_background=True`, `prefer_css_page_size=True` (a page's `@page` size wins), Chromium's default margins, `print` media (the `page.pdf()` default).
+- The whole document is printed: the render worker picks the page with pdfium and knows the page count. todo: `page_ranges` if long pages turn out slow.
+- The viewport is the context default (1280x720); print layout follows the A4 page width, not the viewport.
+- Behaviour change for the callers: JavaScript runs and remote assets load through the per-request proxy under the `http.*` policy, where LibreOffice loaded neither.
 
 ## Errors
 
@@ -241,7 +252,7 @@ Run as `full` tests in the image (`test/services/test_browser.py`):
 
 ## Out of Scope
 
-- HTML to PDF as a public route, uploaded HTML for `/v1/screenshot`, cookies, custom headers, authentication,
+- A dedicated HTML to PDF route and print options (page size, margins, headers and footers), uploaded HTML for `/v1/screenshot`, cookies, custom headers, authentication,
   element clips, JS injection, ad or cookie banner blocking.
 - Firefox and WebKit engines.
 - Playwright on a Windows host (needs the Proactor loop, `--reload` uses Selector): browser work runs in the dev

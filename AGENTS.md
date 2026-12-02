@@ -90,7 +90,8 @@
 - [ ] Security: enable the Chromium sandbox by default, ship a seccomp profile allowing user namespaces
 - [x] `BrowserService` and `POST /v1/screenshot`
 - [x] HTML thumbnails as browser screenshots: routed document origin, scheme guard, security spike tests
-- [!] HTML in `/v1/render` through Chromium (HTML > PDF > image), uploaded HTML for `/v1/screenshot`
+- [ ] HTML to PDF through Chromium for `/v1/render` and `/v1/convert` (spec: `adr/browser.md` HTML to PDF): `BrowserService.pdf()`, routing, tests, docs, Bruno, SDK notes
+- [!] Uploaded HTML for `/v1/screenshot`
 - [x] Pin the validated IP in the httpx transport via `utils/net.py`
 
 ### OCR (spec: `adr/ocr.md`)

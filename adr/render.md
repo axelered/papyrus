@@ -2,8 +2,8 @@
 
 Rasterize one page of a document or image: `POST /v1/thumbnail` for fixed-size tiles in grids and lists,
 `POST /v1/render` for readable pages in a viewer. Both share one coordinator and one pool service. Plugs into the
-Pool service kind of `adr/architecture.md`, routes on the format labels of `adr/mime.md` and reaches office and HTML
-input through `adr/convert.md`; HTML thumbnails are browser screenshots (`adr/browser.md`).
+Pool service kind of `adr/architecture.md`, routes on the format labels of `adr/mime.md` and reaches office input
+through `adr/convert.md`; HTML goes through Chromium (`adr/browser.md`): screenshots for thumbnails, PDF for render.
 
 ## Goals
 
@@ -20,7 +20,8 @@ input through `adr/convert.md`; HTML thumbnails are browser screenshots (`adr/br
 |-----------|-----------------------------------------------------------------------------------------|
 | PDF       | pypdfium2 (wheel bundles pdfium, no apt packages); PyMuPDF rejected: AGPL                |
 | Images    | Pillow                                                                                  |
-| Office, HTML | `ConvertService` to `pdf` with the `PageRange` export option, then pdfium (LibreOffice already in the image) |
+| Office    | `ConvertService` to `pdf` with the `PageRange` export option, then pdfium (LibreOffice already in the image) |
+| HTML      | `BrowserService`: `pdf()` for render, `screenshot()` for thumbnails, then the render worker |
 | Service   | `RenderService`, pool kind, processes = `workers.processes`, timeout 60s, `max_tasks` 200 |
 
 - pypdfium2 and Pillow are explicit main dependencies (already locked through markitdown), imported only inside
@@ -94,7 +95,7 @@ and, for image input, `source.width`/`height`; `options` echoes the resolved opt
 | `pdf`                                                              | pdfium                                 |
 | `png`, `jpeg`, `webp`, `gif`, `bmp`, `tiff`, `avif`                | Pillow                                 |
 | `docx`, `pptx`, `xlsx`, `doc`, `ppt`, `xls`, `odt`, `odp`, `ods`, `rtf` | `convert.convert(source, pdf, ConvertFormat.PDF, page=<page>)`, then pdfium page 1 |
-| `html` in `/v1/render`                                             | as office, through LibreOffice         |
+| `html` in `/v1/render`                                             | `browser.pdf(origin, pdf, document=path)` prints the whole document (`adr/browser.md`, HTML to PDF), then pdfium page `<page>` like a PDF |
 | `html` in `/v1/thumbnail`                                          | browser screenshot of a box shaped viewport to a workspace PNG, then the render worker as an image |
 
 - Allowlist is a `frozenset[FormatLabel]` plus a `PDF_CONVERSIONS` set in `api/render.py`; anything else is
@@ -104,8 +105,7 @@ and, for image input, `source.width`/`height`; `options` echoes the resolved opt
 - Multi-frame images (`tiff`, `gif`, animated `webp`): `page` selects the frame (`Image.seek`), so `page` means the
   same for every input.
 - Spreadsheets render as LibreOffice paginates them (wide sheets split across pages); accepted quality caveat.
-- `/v1/render` HTML goes through LibreOffice: no JS, basic CSS, remote images never load (`LOK_HOST_ALLOWLIST`, by
-  design). todo: replace with an HTML > PDF > image pipeline on Chromium.
+- `/v1/render` HTML is Chromium print layout: A4, backgrounds, `print` media, JS and remote assets under the `http.*` policy. `pageCount` is known and `page` past the end is `422 page_out_of_range` with the count, as for PDFs. The origin is the one of HTML Thumbnails.
 
 ### HTML Thumbnails
 
@@ -123,15 +123,14 @@ paginating it. The coordinator composes the services (the render pool cannot rea
 
 - `origin` is the source URL for http(s) sources, so a URL serving HTML yields a site preview with JS and relative
   assets; uploads and connector files get `http://document.invalid/<name>`.
-- The same HTML thus looks like the screen in `/v1/thumbnail` and like LibreOffice print pages in `/v1/render`, until
-  the render route moves to Chromium.
+- The same HTML thus looks like the screen in `/v1/thumbnail` and like Chrome's print preview in `/v1/render`.
 - `waitUntil` stays `load`; no new thumbnail options. todo: a `viewport` option if mobile previews are needed.
 
 ### Execution
 
 All decoding, rasterizing, resizing and encoding run in the `RenderService` pool worker; the API process only
-materializes, detects, routes, builds the spec and responds. Office and HTML input first passes through the convert
-pool, which writes a one-page PDF into the workspace.
+materializes, detects, routes, builds the spec and responds. Office input first passes through the convert pool,
+which writes a one-page PDF into the workspace; HTML through the browser, which writes the whole document as PDF.
 
 - Pool, not threads or inline: pypdfium2 serializes all calls behind one global lock, the work is CPU bound, hostile
   files can crash pdfium or image codecs (one worker dies, `500`), and pebble bounds time (60s) and leaks
@@ -156,7 +155,7 @@ class Raster:                  # worker result; the coordinator maps it onto sou
     width: int
     height: int
     page: int
-    page_count: int | None     # None after a single-page office or HTML export
+    page_count: int | None     # None after a single-page office export
 ```
 
 ### Image Handling
@@ -174,8 +173,8 @@ class Raster:                  # worker result; the coordinator maps it onto sou
 | Format not in the allowlist                                 | `415 unsupported_format`    |
 | Corrupt or encrypted PDF, unreadable image                  | `415 unsupported_format`    |
 | Image trips the decompression bomb guard                    | `413 image_too_large` (`ImageTooLarge(SourceTooLarge)`), pixel size in `detail` |
-| `page` beyond the last page or frame                        | `422 page_out_of_range`, page count in `detail` for PDF, images and HTML thumbnails, none for office and render HTML |
-| HTML thumbnail browser failures                             | as `/v1/screenshot` (`adr/browser.md`, Errors) |
+| `page` beyond the last page or frame                        | `422 page_out_of_range`, page count in `detail` for PDF, images and HTML, none for office |
+| HTML browser failures (thumbnail and render)                | as `/v1/screenshot` (`adr/browser.md`, Errors) |
 | `dpi` combined with `width` or `height`, size out of bounds | `422 validation_error`      |
 | Exceeds 60s                                                 | `504 processing_timeout`    |
 
@@ -187,7 +186,7 @@ Passed, covered by `full` tests in `test/services/test_convert.py` and `test/api
 2. A `PageRange` past the last page fails the save without reporting the page count. A save failure with `page > 1`
    maps to `422 page_out_of_range` (no count in `detail`); at `page == 1` it stays `415 unsupported_format`, since
    every LibreOffice document exports its first page.
-3. HTML loaded through Writer paginates into A4 pages; no import filter override is needed.
+3. HTML loaded through Writer paginates into A4 pages; no import filter override is needed. Superseded: render HTML moved to Chromium (`adr/browser.md`, HTML to PDF).
 
 ## Tests
 
@@ -195,8 +194,9 @@ Passed, covered by `full` tests in `test/services/test_convert.py` and `test/api
   with EXIF orientation, multi-frame tiff, avif, oversized image header for the bomb guard.
 - Covered: the pure sizing function for every option combination (`contain`, `cover`, no upscaling, `dpi` ignored
   for images, 4096 clamp), frame selection, out of range, JSON and file outputs.
-- Office and HTML end to end tests carry the `full` mark; API tests replace `ConvertService` with a fake writing a
-  sample PDF.
+- Office and HTML end to end tests carry the `full` mark; API tests replace `ConvertService` and `BrowserService.pdf`
+  with fakes writing a sample PDF.
+- HTML render: page count, out of range with the count, a CSS background and a JS-written marker in the rendered page.
 - `mime` label pins gain one fixture per image format.
 
 ## Out of Scope

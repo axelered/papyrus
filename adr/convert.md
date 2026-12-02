@@ -1,7 +1,8 @@
 # Document Conversion
 
 Conversion of office, OpenDocument, text and HTML documents with LibreOffice: internally, so existing operations can
-accept them (`doc` -> `docx` -> markdown, office and HTML -> `pdf` -> render), and publicly through `POST /v1/convert`.
+accept them (`doc` -> `docx` -> markdown, office -> `pdf` -> render), and publicly through `POST /v1/convert`. HTML to
+`pdf` is printed by Chromium instead (`adr/browser.md`, HTML to PDF).
 Plugs into the Pool service kind of `adr/architecture.md`; routing uses the format labels of `adr/mime.md`, the
 endpoint follows the envelope, output modes and errors of `adr/api.md`.
 
@@ -88,8 +89,8 @@ binding inside a pebble pool worker.
 - Without LibreOffice (host development) legacy requests fail with `500 processing_failed`; API tests replace the
   service with a fake writing OOXML samples, end to end tests carry the `full` mark and run only in the image
   (`adr/development.md`).
-- The render routes convert office and HTML to `pdf` with the `PageRange=<page>` export option so only the
-  requested page is exported (`adr/render.md`).
+- The render routes convert office to `pdf` with the `PageRange=<page>` export option so only the requested page is
+  exported (`adr/render.md`); HTML renders go through the browser.
 
 ## Public Endpoint
 
@@ -122,6 +123,7 @@ A source converts to the formats of its own family and to PDF, never to its own 
 - Legacy formats (`doc, xls, ppt`) and `rtf` are sources only, Papyrus never produces them.
 - Not sources: PDF (LibreOffice opens it in Draw, the result is not faithful), images, `markdown`, `tsv`, `epub` and derived text formats; they have no faithful LibreOffice route.
 - `csv` targets export the active sheet only. todo: `options.sheet` (activate the sheet with openpyxl before converting).
+- HTML to `pdf` goes to `BrowserService.pdf()` (`adr/browser.md`, HTML to PDF), with the origin of HTML Thumbnails (`adr/render.md`): Chrome's print layout with JS and remote assets, the same PDF as `/v1/render` uses. Browser failures map as `/v1/screenshot`. The other HTML targets stay on LibreOffice.
 - HTML to `docx`/`odt` works through LOK as is, no `HTML (StarWriter)` input filter is needed.
 - `csv` input: LOK picks the import filter from the extension and detection keeps or sets `.csv` (in any case), so Calc opens it. Calc splits on semicolons by default, so `.csv` sources load with `CSV_LOAD_OPTIONS` (`44,34,76,1`: comma, `"` quotes, UTF-8, from line 1); LOK passes what follows its own load options to the import filter as `FilterOptions`. todo: semicolon separated CSV loads as one column, sniff the separator if users need it.
 - `txt` output starts with a UTF-8 BOM (LibreOffice text export).
@@ -132,12 +134,12 @@ A source converts to the formats of its own family and to PDF, never to its own 
 - `result.encoding` is `utf-8` for `txt`, `csv` and `html`, `base64` for the rest; the text exports are UTF-8 for non-ASCII content.
 - `source` reports the original format; no `pageCount` (LOK does not report it cheaply, as on the render path).
 - A source label outside the matrix, a pair outside it, or the same format in and out fails with `415 unsupported_format` before LibreOffice starts; the engine errors below apply after. No new error code.
-- Shares the convert pool with legacy markdown, office and HTML renders and OCR; admission control and `503 queue_full` bound overload.
+- Shares the convert pool with legacy markdown, office renders and OCR (HTML to `pdf` uses the browser instead); admission control and `503 queue_full` bound overload.
 
 ### Tests and Delivery
 
 - API tests with a fake service: every output mode and `destination`, a sample of matrix pairs, same format and unsupported source `415`, unknown target `422`, text targets inline as `utf-8`.
-- `full` tests: one conversion per target format, HTML to `docx`/`odt`, `csv` input including an uppercase `.CSV`.
+- `full` tests: one conversion per target format, HTML to `docx`/`odt`, HTML to `pdf` through the browser (A4, CSS background, JS marker), `csv` input including an uppercase `.CSV`.
 - SDKs: `convert` in `sdk/python` (sync and async) and `sdk/typescript`; Bruno `Convert.yml`, `docs/convert.mdx`, `docs/formats.mdx`. No configuration.
 
 ## Security
@@ -174,7 +176,7 @@ Written to the profile `registrymodifications.xcu` (`REGISTRY`), so link paths o
   (`file://` URI, absolute or relative path) in HTML, ODT or DOCX (`TargetMode="External"`) is read from the worker's
   filesystem and embedded in a `pdf` export, through render and convert. Pictures stored in the document (package
   paths, `data:` URIs) are kept. `full` tests cover the four linked cases and three embedded pictures.
-- Gap: the SVG importer loads `<image href>` without the link manager. An SVG inlined in HTML as a `data:` URI whose `<image>` points to a local file embeds that file in the `pdf`; SVGs inside ODT or DOCX packages are likely affected too. A strict `xfail` test records it. Low risk: only files that decode as images leak (no text, keys or config), workspaces have random `mkdtemp` names so other requests' files are hard to target, and the image holds only icons and LibreOffice's own pictures. It matters when a deployment mounts image data the API user can read (a volume, a `protocol: file` connector). A probe found that `http://` hrefs inside an SVG are not fetched.
+- Gap: the SVG importer loads `<image href>` without the link manager. An SVG inlined in HTML as a `data:` URI whose `<image>` points to a local file embeds that file in the `pdf`; SVGs inside ODT, DOCX and PPTX packages leak the same way (probe on 2026-12-02, with a `data:` image control per format); HTML to `pdf` no longer goes through LibreOffice, office files still do. A strict `xfail` test records it. Low risk: only files that decode as images leak (no text, keys or config), workspaces have random `mkdtemp` names so other requests' files are hard to target, and the image holds only icons and LibreOffice's own pictures. It matters when a deployment mounts image data the API user can read (a volume, a `protocol: file` connector). A probe found that `http://` hrefs inside an SVG are not fetched.
 - todo: a filesystem sandbox for the convert workers (Landlock, set up in the worker, no new deployment unit) closes
   the SVG gap and every other local read, and contains a LibreOffice exploit that runs code.
 - "Never" follows the LibreOffice enums (Calc `ScLkUpdMode` `LM_NEVER = 1`, Writer `linkenum` `NEVER = 0`), each
