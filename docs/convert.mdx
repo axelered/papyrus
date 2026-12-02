@@ -64,7 +64,7 @@ curl http://127.0.0.1:8000/v1/convert \
 
 ## Limits
 
-- Conversions share the LibreOffice workers with Office renders and legacy Markdown extraction. Large decks and spreadsheets take seconds, and a conversion that runs over 120 seconds fails with `504 processing_timeout`.
-- Encrypted and corrupt files fail with `415 unsupported_format`. Papyrus never asks for passwords.
+- Conversions share the LibreOffice workers with Office renders and legacy Markdown extraction. Large decks and spreadsheets take seconds, and a conversion that runs over 120 seconds fails with `422 file_too_complex`.
+- Encrypted and corrupt files fail with `422 unreadable_file`. Papyrus never asks for passwords.
 - Macros never run and remote links are never fetched. Images linked by a local path are left out, while images stored in the file or inlined as `data:` URIs are kept.
 - Papyrus writes modern formats only: it reads `.doc`, `.xls`, `.ppt` and `.rtf` but never produces them.

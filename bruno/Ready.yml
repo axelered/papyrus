@@ -56,5 +56,6 @@ examples:
             "title": "Service Unavailable",
             "status": 503,
             "code": "not_ready",
+            "retryable": true,
             "detail": "64 requests in flight"
           }

@@ -241,5 +241,74 @@ examples:
             "title": "Unsupported Media Type",
             "status": 415,
             "code": "unsupported_format",
+            "retryable": false,
             "detail": "pptx cannot be converted to docx"
+          }
+  - name: Reject a corrupt file
+    description: LibreOffice cannot open this Word file because it was cut off halfway, so the request fails with `unreadable_file` and `retryable` false. Password-protected files fail the same way.
+    request:
+      url: "{{host}}/v1/convert"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"format": "pdf"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - broken.docx
+            contentType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "unreadable_file",
+            "retryable": false,
+            "detail": "file could not be opened, it may be corrupted, encrypted or mislabeled"
+          }
+  - name: Give up on a file that takes too long
+    description: LibreOffice stops after 120 seconds and the request fails with `file_too_complex`. The same file would time out again; split it into smaller files first.
+    request:
+      url: "{{host}}/v1/convert"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"options": {"format": "pdf"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - huge.docx
+            contentType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "file_too_complex",
+            "retryable": false,
+            "detail": "convert exceeded 120s"
           }

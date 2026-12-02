@@ -200,6 +200,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "page_out_of_range",
+            "retryable": false,
             "detail": "page 5 is out of range, the document has 1"
           }
   - name: Combine dpi with a size
@@ -233,6 +234,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "validation_error",
+            "retryable": false,
             "detail": "request validation failed",
             "errors": [
               { "loc": ["options"], "msg": "Value error, dpi cannot be combined with width or height", "type": "value_error" }

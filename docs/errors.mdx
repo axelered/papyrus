@@ -12,9 +12,12 @@ Every error is an `application/problem+json` body with a stable `code`. Branch o
   "title": "Unprocessable Content",
   "status": 422,
   "code": "page_out_of_range",
+  "retryable": false,
   "detail": "page 5 is out of range, the document has 1"
 }
 ```
+
+`retryable` says whether the same request, sent again unchanged, can succeed later. Each `code` always has the same value: `false` for the codes under [Fix the request](#fix-the-request) and [Fix access](#fix-access), `true` for those under [Retry later](#retry-later) and [Report it](#report-it). Use it to decide whether a failed document goes back in your queue or to a person. The [SDKs](./python) expose it on `APIError` and retry on their own only when the server did no work.
 
 Validation errors add `errors`, one entry per invalid field, with `loc` as the path in your request:
 
@@ -24,6 +27,7 @@ Validation errors add `errors`, one entry per invalid field, with `loc` as the p
   "title": "Unprocessable Content",
   "status": 422,
   "code": "validation_error",
+  "retryable": false,
   "detail": "request validation failed",
   "errors": [
     {"loc": ["options", "chunking", "max_tokens"], "msg": "Extra inputs are not permitted", "type": "extra_forbidden"}
@@ -45,13 +49,16 @@ Retrying these returns the same error.
 | 413 | `too_many_pages` | With `readMode: ocr`, the document or its `pageRange` has more pages than `ocr.max_pages` (100 by default); `auto` reads it as text instead. Read it in slices with `pageRange`, or use `readMode: auto` or `text` |
 | 413 | `image_too_large` | The image has more pixels than the decompression guard allows |
 | 415 | `unsupported_media_type` | The request is neither `application/json` nor `multipart/form-data` |
-| 415 | `unsupported_format` | The operation does not accept the detected format, or the file is corrupt or encrypted. See [file formats](./formats) |
+| 415 | `unsupported_format` | The operation does not accept the detected format. See [file formats](./formats) |
 | 422 | `validation_error` | The body or `metadata` is not a JSON object, or a field is missing, unknown or out of range; see `errors` |
 | 422 | `unsupported_uri` | The URI is malformed or has an unknown scheme, `file://` is used in a JSON request, or a [share link](./uris#share-links) points to a folder |
 | 422 | `unknown_connector` | The storage URI names a connector the server does not have |
 | 422 | `ocr_not_configured` | `readMode: ocr` on a server without an OCR backend. Ask the operator to [configure one](./configuration#ocr) |
 | 422 | `page_out_of_range` | `page`, or a page in `pageRange`, is past the end of the document |
+| 422 | `unreadable_file` | The format is accepted but the file cannot be read: it is corrupt, encrypted, or has no pages. Papyrus never asks for passwords |
+| 422 | `file_too_complex` | Papyrus stopped working on the file at its time limit: 120 s for LibreOffice conversion or text extraction, 60 s for rendering a page. Send a smaller file, or select fewer pages with `pageRange` where the endpoint takes one |
 | 422 | `page_range_unsupported` | `pageRange` on a format without pages, or on a Word document outside `readMode: ocr`. See [Read selected pages](./markdown#read-selected-pages) |
+| 504 | `deadline_exceeded` | The whole request exceeded `limits.deadline` (300 s by default). Send a smaller input, or ask the operator to raise the deadline |
 
 ## Fix access
 
@@ -71,8 +78,7 @@ Retrying these returns the same error.
 | 502 | `ocr_failed` | The OCR backend failed or rejected a page, or its answer was cut off (`qwen` only); `detail` names the page | once, with backoff; a page that fails again needs `readMode: text` or a different model |
 | 503 | `ocr_rate_limited` | The OCR backend is still at its rate limit after several attempts | after the `Retry-After` seconds |
 | 503 | `queue_full` | The server is at capacity | after the `Retry-After` seconds |
-| 504 | `processing_timeout` | One step took too long: 120 s for LibreOffice conversion, text extraction or an OCR call, 60 s for rendering a page, 30 s for a browser capture | with a smaller input or simpler options |
-| 504 | `deadline_exceeded` | The whole request exceeded `limits.deadline` (300 s by default) | with a smaller input, or ask the operator to raise the deadline |
+| 504 | `processing_timeout` | An OCR call took over 120 s, or a web page over 30 s to capture | with backoff |
 
 ## Report it
 

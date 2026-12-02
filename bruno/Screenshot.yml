@@ -145,6 +145,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "validation_error",
+            "retryable": false,
             "detail": "request validation failed",
             "errors": [
               { "loc": ["options"], "msg": "Value error, viewport times scale must not exceed 4096 px per side", "type": "value_error" }
@@ -177,5 +178,6 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "unsupported_uri",
+            "retryable": false,
             "detail": "'file://file' is not an http(s) URL"
           }

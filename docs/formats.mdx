@@ -31,7 +31,7 @@ Papyrus detects the format of every document from its content, then checks it ag
 
 Screenshot takes `http(s)://` URLs only and captures whatever the browser shows. [Conversion](./convert) has its own table: a document converts within its family or to PDF.
 
-A format an operation does not accept fails with `415 unsupported_format` before conversion starts. A file that is corrupt or encrypted usually fails with the same code, once Papyrus tries to open it.
+A format an operation does not accept fails with `415 unsupported_format` before conversion starts, and so does a file too damaged for its format to be detected. A corrupt or encrypted file in an accepted format fails later, with `422 unreadable_file`, when Papyrus tries to open it.
 
 ## What to expect per format
 

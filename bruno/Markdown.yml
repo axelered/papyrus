@@ -1091,6 +1091,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "unknown_connector",
+            "retryable": false,
             "detail": "connector 'demo-s3' is not configured"
           }
   - name: Send a location object to a server without objects
@@ -1121,6 +1122,7 @@ examples:
             "title": "Forbidden",
             "status": 403,
             "code": "location_forbidden",
+            "retryable": false,
             "detail": "location objects are disabled on this server, 's3presigned' is not allowed"
           }
   - name: Mix a connector with credentials
@@ -1154,6 +1156,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "validation_error",
+            "retryable": false,
             "detail": "request validation failed",
             "errors": [
               {
@@ -1188,7 +1191,38 @@ examples:
             "title": "Unsupported Media Type",
             "status": 415,
             "code": "unsupported_format",
+            "retryable": false,
             "detail": "image/png (png) is not supported for markdown extraction, set readMode to ocr to read images"
+          }
+  - name: Reject a corrupt PDF
+    description: The PDF reader cannot open a truncated, corrupt or encrypted PDF, so the request fails with `unreadable_file` and `retryable` false.
+    request:
+      url: "{{host}}/v1/markdown"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: file
+            type: file
+            value:
+              - broken.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "unreadable_file",
+            "retryable": false,
+            "detail": "file could not be read as PDF, it may be corrupted, encrypted or mislabeled"
           }
   - name: Use OCR without a backend
     description: Servers without an `ocr` section in their configuration reject `ocr` mode. The default `auto` mode reads the document as text instead.
@@ -1216,6 +1250,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "ocr_not_configured",
+            "retryable": false,
             "detail": "readMode ocr needs an OCR backend, this server has none"
           }
   - name: Exceed the page limit
@@ -1244,6 +1279,7 @@ examples:
             "title": "Content Too Large",
             "status": 413,
             "code": "too_many_pages",
+            "retryable": false,
             "detail": "the document has 4 pages, at most 3 can be read"
           }
   - name: Select a page past the end
@@ -1277,6 +1313,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "page_out_of_range",
+            "retryable": false,
             "detail": "page 40 is out of range, the document has 17 pages"
           }
   - name: Select pages of a format without pages
@@ -1310,6 +1347,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "page_range_unsupported",
+            "retryable": false,
             "detail": "pageRange needs a format with pages, csv has none here"
           }
   - name: Reject snake_case keys
@@ -1338,6 +1376,7 @@ examples:
             "title": "Unprocessable Content",
             "status": 422,
             "code": "validation_error",
+            "retryable": false,
             "detail": "request validation failed",
             "errors": [
               { "loc": ["options", "chunking", "max_tokens"], "msg": "Extra inputs are not permitted", "type": "extra_forbidden" }
@@ -1368,6 +1407,7 @@ examples:
             "title": "Forbidden",
             "status": 403,
             "code": "source_forbidden",
+            "retryable": false,
             "detail": "host '127.0.0.1' resolves to a non-public address"
           }
   - name: Reject a private share link
@@ -1395,5 +1435,6 @@ examples:
             "title": "Forbidden",
             "status": 403,
             "code": "source_forbidden",
+            "retryable": false,
             "detail": "google-drive link did not return a file, check that the file is shared publicly"
           }

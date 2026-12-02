@@ -179,8 +179,8 @@ Aligned with the codes of the idp error catalog (`unreadable_file`, `file_too_co
 
 - OpenAPI: `retryable` required in `Problem`, the `code` enum picks up the new classes from the catalog.
 - SDKs: `retryable` on `APIError` and the problem schema, new codes in the code lists.
-- Docs: `retryable` column in `docs/errors.mdx`, the two new codes in its fix-the-request table, `processing_timeout` narrowed; `formats`, `markdown`, `convert`, `ocr`, `security` and `screenshots` guides updated.
-- Bruno: an `unreadable_file` example on `/v1/convert` and `/v1/markdown`, a `file_too_complex` example on `/v1/convert`.
+- Docs: `docs/errors.mdx` maps `retryable` to its sections (false under Fix the request and Fix access, true under Retry later and Report it, `deadline_exceeded` moved to Fix the request), the two new codes in Fix the request, `processing_timeout` narrowed; `formats`, `markdown`, `convert`, `ocr`, `security` and `screenshots` guides updated.
+- Bruno: `retryable` in every error example, an `unreadable_file` example on `/v1/convert` and `/v1/markdown`, a `file_too_complex` example on `/v1/convert`.
 
 ## OpenAPI
 

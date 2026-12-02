@@ -164,6 +164,7 @@
 - [ ] Tag `v0.3.0` and announce the breaking change in the release notes
 - [!] Metadata for `output=file` responses, opt-in data URI content
 - [ ] `sha256` in `FileInfo`, filled for `source` and `result` by every operation
+- [x] Error codes aligned with idp: `retryable` on every problem, `422 unreadable_file` split from `unsupported_format`, `422 file_too_complex` for local pool timeouts; SDKs, docs, Bruno
 
 ### Python SDK (spec: `adr/sdk-python.md`)
 

@@ -151,10 +151,11 @@ The full list is in [file formats](./formats).
 
 ## Handle failures
 
-- `415 unsupported_format`: the detected format cannot become Markdown, for example a video, or an image read as text: in `text` mode, or in `auto` when the server has no OCR model. Corrupt and encrypted files fail the same way. Use [Inspect](./inspect) to check the format first.
+- `415 unsupported_format`: the detected format cannot become Markdown, for example a video, or an image read as text: in `text` mode, or in `auto` when the server has no OCR model. Use [Inspect](./inspect) to check the format first.
+- `422 unreadable_file`: the format is supported but the file is corrupt, encrypted or has no pages.
 - `413 too_many_pages`, `502 ocr_failed` or `503 ocr_rate_limited`: OCR errors, see [OCR](./ocr#handle-failures).
 - `422 page_out_of_range`: a page in `pageRange` is past the end of the document; `detail` has the page count.
 - `422 page_range_unsupported`: `pageRange` on a format without pages, or on a Word document outside `readMode: ocr`; `detail` says which.
 - `413 payload_too_large` or `source_too_large`: the document exceeds the server limit, 100 MiB by default.
-- `504 processing_timeout`: one step took too long. LibreOffice conversion and text extraction each stop after 120 seconds.
+- `422 file_too_complex`: LibreOffice conversion or text extraction ran past its 120 second limit. Send a smaller file, or fewer pages with `pageRange`.
 - `504 deadline_exceeded`: the conversion took longer than the server deadline, 300 seconds by default.

@@ -40,7 +40,7 @@ With presigned URLs the container holds no storage credentials at all: a comprom
 
 ## Untrusted documents
 
-- Every converter runs in a separate worker process. A document that crashes or hangs a worker fails its own request with `500 processing_failed` or `504 processing_timeout`, and the worker is replaced.
+- Every converter runs in a separate worker process. A document that crashes or hangs a worker fails its own request with `500 processing_failed` or `422 file_too_complex`, and the worker is replaced.
 - Image files are checked against a pixel limit before decoding. The limit does not cover images inside a PDF, which can expand to gigabytes, and worker processes have no memory limit of their own. Set a memory limit on the container.
 - Error responses never include stack traces or internal paths.
 - Every request works in its own temporary folder, removed when the response is sent.

@@ -116,6 +116,9 @@ ocr:
 - `413 image_too_large`: the image has more pixels than the decompression guard allows.
 - `502 ocr_failed`: the backend failed after retries, rejected the page or cut it off; `detail` names the page. Retry once; a page that fails again needs `readMode: text` or a different model.
 - `503 ocr_rate_limited`: the backend is at capacity after Papyrus retried. Wait for `Retry-After`.
-- `504 processing_timeout` or `deadline_exceeded`: a page or the whole document took too long.
+- `422 unreadable_file`: the document is corrupt, encrypted or has no pages.
+- `422 file_too_complex`: rendering a page for the backend took longer than 60 seconds.
+- `504 processing_timeout`: the backend took longer than 120 seconds on a page. Retry later, when it may be less busy.
+- `504 deadline_exceeded`: the whole document took longer than the server deadline.
 
 [Error codes](./errors) lists how your client should react to each one.
