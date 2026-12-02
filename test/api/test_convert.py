@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from fsspec import AbstractFileSystem
 
 from server.types.convert import ConvertFormat
+from test.api.test_thumbnail_html import FakeBrowser
 from test.fixtures import samples
 
 PDF = samples.pdf_pages((595, 842))
@@ -161,7 +162,19 @@ def test_requires_a_known_target(client: TestClient, auth_headers: dict[str, str
     assert fake.calls == []
 
 
-# - - - End to end with LibreOffice
+def test_html_to_pdf_is_printed_by_the_browser(client: TestClient, auth_headers: dict[str, str], fake: FakeConvert):
+    browser = client.app.state.services.browser = FakeBrowser()
+
+    response = _upload(client, auth_headers, 'page.html', samples.HTML, {'options': {'format': 'pdf'}})
+
+    assert response.status_code == 200, response.text
+    assert 'filename="page.pdf"' in response.headers['content-disposition']
+    assert response.content.startswith(b'%PDF')
+    assert browser.prints == [('http://document.invalid/page.html', samples.HTML)]
+    assert fake.calls == []
+
+
+# - - - End to end with LibreOffice and Chromium
 
 
 @pytest.mark.full
@@ -172,3 +185,17 @@ def test_converts_real_documents(client: TestClient, auth_headers: dict[str, str
     result = response.json()['result']
     assert (result['name'], result['encoding']) == ('data.html', 'utf-8')
     assert 'alpha' in result['content']
+
+
+@pytest.mark.full
+def test_converts_real_html_to_pdf(client: TestClient, auth_headers: dict[str, str]):
+    import pypdfium2 as pdfium
+
+    response = _upload(client, auth_headers, 'page.html', samples.HTML, {'options': {'format': 'pdf'}})
+
+    assert response.status_code == 200, response.text
+    document = pdfium.PdfDocument(response.content)
+    assert document[0].get_size() == pytest.approx((595, 842), abs=1)
+    # no print header: the <title> would show there
+    assert 'Quarterly' not in document[0].get_textpage().get_text_range()
+    assert 'Revenue grew' in document[0].get_textpage().get_text_range()

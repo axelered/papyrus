@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Request, Response
 
 from server.api.output import check_shared_file, op_responses, respond, result_of, source_of
+from server.api.render import document_origin
 from server.api.request import op_context, openapi_body
 from server.auth import require_api_key
 from server.errors import UnreadableFile, UnsupportedFormat
@@ -61,8 +62,13 @@ async def convert(request: Request) -> Response:
         format = op.model.options.format
         check_pair(document.format, format)
         target = op.workspace.new_file(f'{document.path.stem}.{format}')
-        with stage('convert'):
-            await services.convert.convert(document.path, target, format)
+        if document.format.label == FormatLabel.HTML and format == ConvertFormat.PDF:
+            # Chromium prints HTML, the same PDF as /v1/render uses (adr/browser.md, HTML to PDF)
+            with stage('print'):
+                await services.browser.pdf(document_origin(op, document), target, document=document.path)
+        else:
+            with stage('convert'):
+                await services.convert.convert(document.path, target, format)
         reply = ConvertResponse(
             source=source_of(name, document, source),
             options=op.model.options,
