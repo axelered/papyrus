@@ -46,7 +46,6 @@ PDF_CONVERSIONS = frozenset(
         FormatLabel.ODP,
         FormatLabel.ODS,
         FormatLabel.RTF,
-        FormatLabel.HTML,
     }
 )
 
@@ -101,7 +100,7 @@ async def _render[M: ThumbnailRequest | RenderRequest](
 ) -> Response:
     """Shared coordinator: materialize, detect, route, render one page, respond
 
-    `html_screenshot` renders HTML as a browser screenshot instead of LibreOffice pages (adr/render.md).
+    `html_screenshot` renders HTML as a browser screenshot instead of printed pages (adr/render.md).
     """
     services = request.app.state.services
     async with op_context(request, model) as op:
@@ -111,7 +110,7 @@ async def _render[M: ThumbnailRequest | RenderRequest](
         with stage('detect'):
             document = await services.detect.detect(source.path)
         check_shared_file(source, document)
-        if document.format.label not in RENDER_FORMATS | PDF_CONVERSIONS:
+        if document.format.label not in RENDER_FORMATS | PDF_CONVERSIONS | {FormatLabel.HTML}:
             raise UnsupportedFormat(
                 f'{document.format.mime_type} ({document.format.label}) is not supported for rendering'
             )
@@ -119,6 +118,8 @@ async def _render[M: ThumbnailRequest | RenderRequest](
         target = op.workspace.new_file(f'{name_of(document.path.stem, spec.page)}.{spec.format.extension}')
         if html_screenshot and document.format.label == FormatLabel.HTML:
             raster = await _screenshot_html(services.browser, services.render, op, document, target, spec)
+        elif document.format.label == FormatLabel.HTML:
+            raster = await _print_html(services.browser, services.render, op, document, target, spec)
         elif document.format.label in PDF_CONVERSIONS:
             raster = await _convert_page(services.convert, services.render, op, document, target, spec)
         else:
@@ -133,6 +134,13 @@ async def _render[M: ThumbnailRequest | RenderRequest](
         return await respond(op, reply, target, Encoding.BASE64)
 
 
+def document_origin(op: Op, document: Document) -> str:
+    """A fetched page keeps its URL so relative links resolve, anything else gets the synthetic document origin"""
+    if isinstance(op.source, HttpLocation):
+        return op.source.url
+    return f'{DOCUMENT_ORIGIN}/{quote(document.path.name)}'
+
+
 def thumbnail_viewport(spec: RenderSpec) -> ScreenshotOptions:
     """Desktop width, height from the box aspect: the capture fills the box without cropping the sides"""
     width, height = spec.width or VIEWPORT_WIDTH, spec.height or VIEWPORT_WIDTH
@@ -143,7 +151,7 @@ def thumbnail_viewport(spec: RenderSpec) -> ScreenshotOptions:
 async def _convert_page(
     convert: ConvertService, render: RenderService, op: Op, document: Document, target: Path, spec: RenderSpec
 ) -> Raster:
-    """Office and HTML through a one-page PDF export; the page count is unknown afterwards"""
+    """Office through a one-page PDF export; the page count is unknown afterwards"""
     pdf = op.workspace.new_file(f'{document.path.stem}.pdf')
     with stage('convert'):
         await convert.convert(document.path, pdf, ConvertFormat.PDF, page=spec.page)
@@ -158,11 +166,20 @@ async def _screenshot_html(
     """The page as it looks on screen; the PNG then takes the image path of the render worker"""
     if spec.page > 1:
         raise PageOutOfRange(f'page {spec.page} is out of range, the document has 1')
-    # a fetched page keeps its URL so relative links resolve, anything else gets the synthetic document origin
-    origin = op.source.url if isinstance(op.source, HttpLocation) else f'{DOCUMENT_ORIGIN}/{quote(document.path.name)}'
     shot = op.workspace.new_file(f'{document.path.stem}.png')
     with stage('screenshot'):
-        await browser.screenshot(origin, shot, thumbnail_viewport(spec), document=document.path)
+        await browser.screenshot(document_origin(op, document), shot, thumbnail_viewport(spec), document=document.path)
     with stage('render'):
         raster = await render.page(shot, target, spec)
     return replace(raster, page_count=1, source_size=None)
+
+
+async def _print_html(
+    browser: BrowserService, render: RenderService, op: Op, document: Document, target: Path, spec: RenderSpec
+) -> Raster:
+    """Chromium prints the whole document, the render worker picks the page and counts them like a PDF"""
+    pdf = op.workspace.new_file(f'{document.path.stem}.pdf')
+    with stage('print'):
+        await browser.pdf(document_origin(op, document), pdf, document=document.path)
+    with stage('render'):
+        return await render.page(pdf, target, spec)

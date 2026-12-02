@@ -196,7 +196,7 @@ Passed, covered by `full` tests in `test/services/test_convert.py` and `test/api
   for images, 4096 clamp), frame selection, out of range, JSON and file outputs.
 - Office and HTML end to end tests carry the `full` mark; API tests replace `ConvertService` and `BrowserService.pdf`
   with fakes writing a sample PDF.
-- HTML render: page count, out of range with the count, a CSS background and a JS-written marker in the rendered page.
+- HTML render: page count and out of range with the count against a fake browser, a real multi-page print in the image; A4, backgrounds, scripts and `@page` are covered by the browser service tests (`adr/browser.md`).
 - `mime` label pins gain one fixture per image format.
 
 ## Out of Scope

@@ -8,19 +8,21 @@ from fsspec import AbstractFileSystem
 from PIL import Image
 
 from server.io.http import Fetched
-from server.services.browser import Capture
+from server.services.browser import Capture, Printed
 from server.types.screenshot import ScreenshotOptions
-from test.api.test_render_convert import FakePdfConvert
+from test.api.test_render_convert import A4, FakePdfConvert
+from test.fixtures import samples
 from test.fixtures.samples import image
 
 HTML = b'<html><head><title>Page</title></head><body><h1>Hello</h1></body></html>'
 
 
 class FakeBrowser:
-    """Writes a viewport sized PNG like the real screenshot would"""
+    """Writes a viewport sized PNG like the real screenshot would, and a three-page A4 PDF for prints"""
 
     def __init__(self):
         self.calls: list[tuple[str, ScreenshotOptions, bytes | None]] = []
+        self.prints: list[tuple[str, bytes | None]] = []
 
     async def screenshot(
         self, url: str, target: Path, options: ScreenshotOptions, document: Path | None = None
@@ -28,6 +30,11 @@ class FakeBrowser:
         self.calls.append((url, options, document.read_bytes() if document else None))
         target.write_bytes(image('PNG', size=(options.width, options.height)))
         return Capture(width=options.width, height=options.height, url=url, status=200)
+
+    async def pdf(self, url: str, target: Path, document: Path | None = None) -> Printed:
+        self.prints.append((url, document.read_bytes() if document else None))
+        target.write_bytes(samples.pdf_pages(A4, A4, A4))
+        return Printed(url=url, status=200)
 
     async def aclose(self) -> None:
         pass
@@ -128,17 +135,45 @@ def test_html_has_one_page(client: TestClient, auth_headers: dict[str, str]):
     assert browser.calls == []
 
 
-def test_render_route_keeps_libreoffice_for_html(client: TestClient, auth_headers: dict[str, str]):
+def test_render_route_prints_html(client: TestClient, auth_headers: dict[str, str]):
     browser, convert = _install(client)
 
-    response = _upload(client, 'render', auth_headers)
+    response = _upload(client, 'render', auth_headers, '{"output": "json", "options": {"page": 2}}')
 
     assert response.status_code == 200, response.text
-    assert browser.calls == []
-    assert len(convert.calls) == 1
+    body = response.json()
+    assert browser.prints == [('http://document.invalid/page.html', HTML)]
+    assert (browser.calls, convert.calls) == ([], [])
+    assert (body['source']['label'], body['source']['pageCount'], body['options']['page']) == ('html', 3, 2)
+    assert (body['result']['width'], body['result']['height']) == (1240, 1755)
+
+
+def test_render_route_html_page_past_the_end(client: TestClient, auth_headers: dict[str, str]):
+    _install(client)
+
+    response = _upload(client, 'render', auth_headers, '{"options": {"page": 5}}')
+
+    assert (response.status_code, response.json()['code']) == (422, 'page_out_of_range')
+    assert 'has 3' in response.json()['detail']
 
 
 # - - - End to end with Chromium
+
+
+@pytest.mark.full
+def test_real_html_render(client: TestClient, auth_headers: dict[str, str]):
+    content = samples.LONG_HTML
+    response = client.post(
+        '/v1/render',
+        files={'file': ('long.html', content)},
+        data={'metadata': '{"output": "json", "options": {"page": 2, "width": 595}}'},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['source']['pageCount'] >= 2
+    assert (body['result']['width'], body['result']['height']) == (595, 842)
 
 
 @pytest.mark.full

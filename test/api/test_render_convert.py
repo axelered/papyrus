@@ -43,11 +43,10 @@ def _upload(client: TestClient, route: str, headers: dict[str, str], name: str, 
     ('name', 'content', 'suffix'),
     [
         ('report.docx', samples.docx(), '.docx'),
-        ('page.html', samples.LONG_HTML, '.html'),
         ('deck.pptx', samples.pptx(), '.pptx'),
     ],
 )
-def test_office_and_html_render_through_a_single_page_pdf(
+def test_office_renders_through_a_single_page_pdf(
     client: TestClient, auth_headers: dict[str, str], name: str, content: bytes, suffix: str
 ):
     fake = _install(client, FakePdfConvert())
@@ -89,7 +88,6 @@ def test_out_of_range_from_conversion(client: TestClient, auth_headers: dict[str
         ('report.docx', samples.docx_pages(3)),
         ('deck.pptx', samples.pptx_slides(3)),
         ('sheet.xlsx', samples.xlsx()),
-        ('page.html', samples.LONG_HTML),
     ],
 )
 def test_renders_real_office_pages(client: TestClient, auth_headers: dict[str, str], name: str, content: bytes):
