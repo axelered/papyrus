@@ -4,7 +4,7 @@ description: Convert Office, OpenDocument, text and HTML documents to PDF or to 
 icon: FileOutput
 ---
 
-`POST /v1/convert` converts a document with LibreOffice and keeps its layout, for example a Word file to PDF for archiving or a legacy `.doc` to `.docx`. Set the target with `options.format`. By default the response body is the converted file.
+`POST /v1/convert` converts a document and keeps its layout, for example a Word file to PDF for archiving or a legacy `.doc` to `.docx`. LibreOffice does the conversion, except for HTML to PDF, which headless Chromium prints. Set the target with `options.format`. By default the response body is the converted file.
 
 ```shell
 curl http://127.0.0.1:8000/v1/convert \
@@ -26,7 +26,26 @@ A document converts to the formats of its own family, or to PDF:
 | Spreadsheets | `xlsx`, `xls`, `ods`, `csv` | `xlsx`, `ods`, `csv`, `html`, `pdf` |
 | Presentations | `pptx`, `ppt`, `odp` | `pptx`, `odp`, `pdf` |
 
-Papyrus [detects the format](./formats) from the content, so a mislabeled file converts as what it really is. A pair outside the table, or a target equal to the source format, fails with `415 unsupported_format` before LibreOffice starts. PDFs and images are never a source: LibreOffice opens a PDF as a drawing, and the result is not faithful. To get the text of a PDF, use [Markdown extraction](./markdown).
+Papyrus [detects the format](./formats) from the content, so a mislabeled file converts as what it really is. A pair outside the table, or a target equal to the source format, fails with `415 unsupported_format` before the conversion starts. PDFs and images are never a source: LibreOffice opens a PDF as a drawing, and the result is not faithful. To get the text of a PDF, use [Markdown extraction](./markdown).
+
+## HTML to PDF
+
+A URL or an HTML file converts to PDF in headless Chromium, with the result you would get from the browser's print to PDF:
+
+```shell
+curl http://127.0.0.1:8000/v1/convert \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{"source": "https://axelered.com", "options": {"format": "pdf"}}' \
+  -o axelered.pdf
+```
+
+- Pages are A4 with background colors and images, and the page's print stylesheet applies. A CSS `@page` size takes precedence over A4.
+- Scripts run, and the images, stylesheets and fonts the page links are downloaded under the server's [URL checks](./security#fetching-urls). An operator can turn scripts off with `browser.javascript: false`.
+- For a URL, relative links resolve against it. An uploaded HTML file has no site to load relative links from, so those images and stylesheets are missing.
+- HTML to `docx`, `odt`, `txt` and `html` goes through LibreOffice, which runs no scripts and loads no remote images.
+
+The same HTML gives the same pages in [render](./images#web-pages).
 
 ## Text formats
 
@@ -65,6 +84,7 @@ curl http://127.0.0.1:8000/v1/convert \
 ## Limits
 
 - Conversions share the LibreOffice workers with Office renders and legacy Markdown extraction. Large decks and spreadsheets take seconds, and a conversion that runs over 120 seconds fails with `422 file_too_complex`.
+- HTML to PDF shares the browser with screenshots and thumbnails. A page that takes more than 30 seconds to load and print fails with `504 processing_timeout`.
 - Encrypted and corrupt files fail with `422 unreadable_file`. Papyrus never asks for passwords.
-- Macros never run and remote links are never fetched. Images linked by a local path are left out, while images stored in the file or inlined as `data:` URIs are kept.
+- In LibreOffice conversions, macros never run and remote links are never fetched. Images linked by a local path are left out, while images stored in the file or inlined as `data:` URIs are kept.
 - Papyrus writes modern formats only: it reads `.doc`, `.xls`, `.ppt` and `.rtf` but never produces them.

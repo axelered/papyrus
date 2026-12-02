@@ -27,6 +27,8 @@ docs:
   content: |-
     Renders one page of a document, or one frame of an image, at a readable size for vision models and document viewers. Size it with `dpi` or with `width` and `height`, never both; by default the response body is the image file.
 
+    HTML is printed in headless Chromium on A4 pages first, so `page` and `source.pageCount` work as for a PDF.
+
     Use thumbnail for fixed size previews, and screenshot for web pages as a browser shows them.
   type: text/markdown
 
@@ -124,6 +126,51 @@ examples:
               "height": 1036,
               "encoding": "base64",
               "content": "UklGRiDdAQBXRUJQVlA4IBTdAQDwZASdASogAwwE…"
+            },
+            "options": { "page": 1, "width": 800, "format": "webp" }
+          }
+  - name: Render a page of a website
+    description: HTML is printed in headless Chromium on A4 pages, scripts and linked resources included, and the page you ask for is rendered like a PDF page. `source.pageCount` is the number of printed pages and `source.fetch` reports the download.
+    request:
+      url: "{{host}}/v1/render"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "https://axelered.com",
+            "output": "json",
+            "options": { "width": 800, "format": "webp" }
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "https://axelered.com",
+              "name": "source.html",
+              "size": 95359,
+              "mimeType": "text/html",
+              "extension": "html",
+              "label": "html",
+              "group": "markup",
+              "pageCount": 11,
+              "fetch": { "url": "https://axelered.com", "status": 200 }
+            },
+            "result": {
+              "name": "source-1.webp",
+              "size": 13572,
+              "mimeType": "image/webp",
+              "extension": "webp",
+              "label": "webp",
+              "group": "image",
+              "width": 800,
+              "height": 1132,
+              "encoding": "base64",
+              "content": "UklGRvw0AABXRUJQVlA4IPA0AABQYQGdASogA2wE…"
             },
             "options": { "page": 1, "width": 800, "format": "webp" }
           }

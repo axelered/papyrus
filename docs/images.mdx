@@ -54,7 +54,7 @@ curl http://127.0.0.1:8000/v1/thumbnail \
   -o axelered.webp
 ```
 
-An uploaded HTML file is captured the same way, but without the images and stylesheets it references by relative path, since there is no site to load them from.
+An uploaded HTML file is captured the same way, but without the images and stylesheets it references by relative path, since there is no site to load them from. Renders of HTML follow the same rule.
 
 ## Renders
 
@@ -75,7 +75,21 @@ curl http://127.0.0.1:8000/v1/render \
   -o sample-1.webp
 ```
 
-The file is named `<source name>-<page>.<ext>`. With `output: json`, `source.pageCount` tells you how many pages to request for a PDF or image.
+The file is named `<source name>-<page>.<ext>`. With `output: json`, `source.pageCount` tells you how many pages to request for a PDF, image or HTML page.
+
+### Web pages
+
+Papyrus prints HTML in headless Chromium, as the browser's print to PDF would, and renders the page you ask for. Pages are A4 with background colors and images, the page's print stylesheet applies, and a CSS `@page` size takes precedence over A4. Scripts run before printing, unless the operator sets `browser.javascript: false`.
+
+```shell
+curl http://127.0.0.1:8000/v1/render \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{"source": "https://axelered.com", "options": {"page": 2, "width": 800}}' \
+  -o axelered-2.png
+```
+
+The same URL as a thumbnail is a screen capture of the top of the page, so the two images differ.
 
 ## Formats and limits
 
@@ -83,6 +97,7 @@ The file is named `<source name>-<page>.<ext>`. With `output: json`, `source.pag
 - Outputs: `format` is `png`, `jpeg` or `webp`.
 - Each request renders one page. Send several requests in parallel to render more, and the server processes them concurrently.
 - Office files are exported one page at a time through LibreOffice, so they are slower than PDFs and report no `pageCount`. If you render many pages of one office document, [convert](./convert) it to PDF once and render the PDF.
+- HTML is printed in full on every request. To render many pages of a long web page, convert it to PDF once and render the PDF. A page that takes more than 30 seconds to load and print fails with `504 processing_timeout`.
 - Images are not scaled above their own size, and no output side exceeds 4096 px.
 - Images with more pixels than the decompression guard allows fail with `413 image_too_large`.
 - `page` past the end fails with `422 page_out_of_range`, and `dpi` combined with `width` or `height` with `422 validation_error`.

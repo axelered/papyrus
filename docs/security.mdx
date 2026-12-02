@@ -16,6 +16,7 @@ Papyrus processes documents and web pages you do not control. This page lists wh
 - [ ] `PAPYRUS_AUTH_DISABLED` and `PAPYRUS_TIMING` unset.
 - [ ] Storage credentials passed as environment variables, scoped to the buckets Papyrus reads and writes.
 - [ ] `locations.objects` left off unless only your own services call Papyrus; `locations.connector_uris: false` when you forward user strings.
+- [ ] `browser.javascript: false` if callers send HTML you do not trust and you do not need pages built by scripts.
 
 ## Authentication
 
@@ -23,7 +24,7 @@ Every `/v1` request needs a static bearer key from `PAPYRUS_API_KEY`; `/`, `/hea
 
 ## Fetching URLs
 
-Every URL source, redirect and resource a screenshot page loads is checked before Papyrus connects:
+Every URL source, redirect and resource a browser page loads is checked before Papyrus connects:
 
 - Hostnames that resolve to private, loopback, link-local or other internal addresses are refused with `403 source_forbidden`, unless `http.allow_private` is on.
 - With `http.allowed_hosts`, any other host is refused, for every hop and every page resource.
@@ -67,7 +68,20 @@ browser:
   sandbox: true
 ```
 
-With `sandbox: true` on a runtime that does not allow it, screenshots and HTML thumbnails fail with `500 processing_failed`. If you do not need screenshots or website thumbnails, block URL sources to untrusted hosts with `http.allowed_hosts` to keep hostile pages out entirely.
+With `sandbox: true` on a runtime that does not allow it, every browser request fails with `500 processing_failed`: screenshots, HTML thumbnails, HTML renders and HTML to PDF.
+
+Hostile pages reach the browser as URLs and as uploaded HTML files. `http.allowed_hosts` keeps out untrusted sites. `browser.javascript: false` stops the scripts of every page, so a hostile page can no longer run code in the JavaScript engine.
+
+### What HTML documents can do
+
+Chromium runs the scripts of every page it loads and downloads the images, stylesheets and fonts the page links, under the URL checks above. An HTML file from a third party, such as a received email or invoice, can therefore tell its author's server when you render it, or send its content there from a script. It cannot read local files, and it reaches private addresses only with `http.allow_private` on. To limit what it can contact, set `http.allowed_hosts`. To stop scripts, set:
+
+```yaml
+browser:
+  javascript: false
+```
+
+Without scripts, pages that build their content in JavaScript come out blank or incomplete. Images and stylesheets still load.
 
 ## Request size
 

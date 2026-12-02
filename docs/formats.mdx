@@ -16,7 +16,7 @@ Papyrus detects the format of every document from its content, then checks it ag
 | Excel | `.xlsx`, `.xls` | yes, one table per sheet | as text | yes, through LibreOffice |
 | OpenDocument | `.odt`, `.odp`, `.ods` | yes | every page; `.ods` as text | yes, through LibreOffice |
 | Outlook | `.msg` | yes, headers and body | as text | no |
-| HTML | `.html`, `.htm` | yes | as text | yes; thumbnails are browser captures |
+| HTML | `.html`, `.htm` | yes | as text | yes, through a browser |
 | EPUB | `.epub` | yes | as text | no |
 | CSV and TSV | `.csv`, `.tsv` | yes, as a table | as text | no |
 | Jupyter | `.ipynb` | yes | as text | no |
@@ -37,7 +37,8 @@ A format an operation does not accept fails with `415 unsupported_format` before
 
 - **Scanned PDFs** have no text layer. The default [`readMode: auto`](./ocr#how-auto-decides) reads their page images with a vision model when the server has one configured; without one they return little or no text.
 - **Legacy and OpenDocument files** (`.doc`, `.ppt`, `.rtf`, `.odt`, `.odp`, `.ods`) are converted with LibreOffice before Markdown extraction, which adds time to every request.
-- **Office files and HTML in render and thumbnail**, `.docx`, `.pptx` and `.xlsx` included, are exported by LibreOffice one page at a time, so `source.pageCount` is not reported. HTML thumbnails are the exception: they are browser captures.
+- **Office files in render and thumbnail**, `.docx`, `.pptx` and `.xlsx` included, are exported by LibreOffice one page at a time, so `source.pageCount` is not reported.
+- **HTML in render** is printed by headless Chromium on A4 pages, with its scripts and linked resources, and reports `source.pageCount`. An HTML thumbnail is a capture of the page as it looks on screen.
 - **HTML** keeps headings, lists, links and tables. Site navigation and footers come through as text, as on the page.
 - **Animated and multi-page images** (GIF, TIFF, animated WebP) render one frame per request, chosen with `page`. OCR reads every frame of a TIFF and the first frame of the others.
 

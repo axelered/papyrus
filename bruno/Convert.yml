@@ -29,7 +29,7 @@ settings:
 
 docs:
   content: |-
-    Converts a document to PDF or to another format of its family with LibreOffice, keeping its layout. Documents (`docx`, `doc`, `odt`, `rtf`, `txt`, `html`) convert to `docx`, `odt`, `txt`, `html` and `pdf`; spreadsheets (`xlsx`, `xls`, `ods`, `csv`) to `xlsx`, `ods`, `csv`, `html` and `pdf`; presentations (`pptx`, `ppt`, `odp`) to `pptx`, `odp` and `pdf`. By default the response body is the converted file.
+    Converts a document to PDF or to another format of its family, keeping its layout. LibreOffice converts every pair except HTML to PDF, which headless Chromium prints. Documents (`docx`, `doc`, `odt`, `rtf`, `txt`, `html`) convert to `docx`, `odt`, `txt`, `html` and `pdf`; spreadsheets (`xlsx`, `xls`, `ods`, `csv`) to `xlsx`, `ods`, `csv`, `html` and `pdf`; presentations (`pptx`, `ppt`, `odp`) to `pptx`, `odp` and `pdf`. By default the response body is the converted file.
 
     Any other pair, a target equal to the source format, and PDFs or images as a source fail with `415 unsupported_format`. A `csv` target holds the active sheet only.
   type: text/markdown
@@ -77,6 +77,48 @@ examples:
               "group": "document",
               "encoding": "base64",
               "content": "JVBERi0xLjcKJcOkw7zDtsOfCjIgMCBvYmoKPDwv…"
+            },
+            "options": { "format": "pdf" }
+          }
+  - name: Print a web page to PDF
+    description: HTML to PDF runs in headless Chromium, as the browser's print to PDF would, on A4 pages with backgrounds. The page's scripts run and its images, stylesheets and fonts load under the server's URL checks.
+    request:
+      url: "{{host}}/v1/convert"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "https://axelered.com",
+            "output": "json",
+            "options": { "format": "pdf" }
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "https://axelered.com",
+              "name": "source.html",
+              "size": 95359,
+              "mimeType": "text/html",
+              "extension": "html",
+              "label": "html",
+              "group": "markup",
+              "fetch": { "url": "https://axelered.com", "status": 200 }
+            },
+            "result": {
+              "name": "source.pdf",
+              "size": 423691,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "encoding": "base64",
+              "content": "JVBERi0xLjQKJdPr6eEKMSAwIG9iago8PC9UaXRs…"
             },
             "options": { "format": "pdf" }
           }

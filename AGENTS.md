@@ -90,7 +90,7 @@
 - [ ] Security: enable the Chromium sandbox by default, ship a seccomp profile allowing user namespaces
 - [x] `BrowserService` and `POST /v1/screenshot`
 - [x] HTML thumbnails as browser screenshots: routed document origin, scheme guard, security spike tests
-- [ ] HTML to PDF through Chromium for `/v1/render` and `/v1/convert` (spec: `adr/browser.md` HTML to PDF): `BrowserService.pdf()`, routing, tests, docs, Bruno, SDK notes
+- [x] HTML to PDF through Chromium for `/v1/render` and `/v1/convert` (spec: `adr/browser.md` HTML to PDF): `BrowserService.pdf()`, routing, `browser.javascript`, tests, docs, Bruno
 - [!] Uploaded HTML for `/v1/screenshot`
 - [x] Pin the validated IP in the httpx transport via `utils/net.py`
 
@@ -230,6 +230,7 @@
 - Chromium runs without its sandbox by default (Docker seccomp blocks user namespaces): a renderer exploit runs as the API user with access to secrets and workspaces
 - Pool workers have no memory limit: an image inside a hostile PDF can expand to gigabytes in pdfium, outside Pillow's bomb guard, and the OOM kill can take the API process
 - `/v1/convert` shares the convert pool with legacy markdown, renders and OCR: large public conversions delay them
+- HTML renders and HTML to PDF share the browser slots (`workers.processes // 2`) with screenshots and thumbnails: a burst of slow pages, up to 30s each, queues the others
 - LibreOffice adds about 630 MB to the image and about 330 MB RAM per convert worker, 1 GB+ spikes on large files
 - The docs site drops Bruno error examples: `json` bodies map to `application/json`, errors are `application/problem+json`, and statuses covered only by the `4XX` and `5XX` ranges are skipped as not in the contract (axelered/docs `scripts/bruno.ts`)
 - Chunking: a heading directly followed by a table becomes a heading-only chunk, and `overlap` skips the table to the next prose chunk
