@@ -1,6 +1,6 @@
 # TODO
 
-Roadmap, tickets and known issues of Papyrus. Specs live in `adr/`.
+Roadmap and tickets of Papyrus. Specs live in `adr/`, and each lists its known issues under `## Known Issues`.
 
 ## Format
 
@@ -10,7 +10,6 @@ Roadmap, tickets and known issues of Papyrus. Specs live in `adr/`.
 - Tickets planned from a spec are numbered within their feature, one vertical slice each, with the tickets they wait on and the spec section that defines done: `- [ ] 3. <what it delivers> (after 1, 2; done: <spec section>)`. Omit `after` when the ticket can start right away
 - Tick an item in the same commit as the work that completes it
 - Older items are unnumbered and stay as they are
-- `## Future Issues` collects relevant or critical known issues, one line each
 
 ## TODO
 
@@ -229,13 +228,3 @@ Roadmap, tickets and known issues of Papyrus. Specs live in `adr/`.
 - [x] Docs bundle in the check workflow, attached to the GitHub release
 - [ ] Onboarding on `axelered/docs`: GitHub App, secrets, `products.yml` entry, release dispatch
 - [!] Slim the README once the docs site covers its content
-
-## Future Issues
-
-- Chromium runs without its sandbox by default (Docker seccomp blocks user namespaces): a renderer exploit runs as the API user with access to secrets and workspaces
-- Pool workers have no memory limit: an image inside a hostile PDF can expand to gigabytes in pdfium, outside Pillow's bomb guard, and the OOM kill can take the API process
-- `/v1/convert` shares the convert pool with legacy markdown, renders and OCR: large public conversions delay them
-- LibreOffice adds about 630 MB to the image and about 330 MB RAM per convert worker, 1 GB+ spikes on large files
-- The docs site drops Bruno error examples: `json` bodies map to `application/json`, errors are `application/problem+json`, and statuses covered only by the `4XX` and `5XX` ranges are skipped as not in the contract (axelered/docs `scripts/bruno.ts`)
-- Chunking: a heading directly followed by a table becomes a heading-only chunk, and `overlap` skips the table to the next prose chunk
-- `images: embed` holds every image of the document in memory several times in the API process (worker JSON read back, response model, file output); cap the total or stream it if large documents need it

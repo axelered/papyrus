@@ -588,6 +588,10 @@ Imports only point down; a violation is a design bug, not a style nit.
 - Memory sizing must account for pool processes plus daemons (about 330 MB per convert worker, about 150 MB plus
   150 MB per context for the browser).
 
+## Known Issues
+
+- Pool workers have no memory limit: an image inside a hostile PDF can expand to gigabytes in pdfium, outside Pillow's bomb guard, and the OOM kill can take the API process (Worker Hardening, `limit_memory()`)
+
 ## Out of Scope
 
 - Printing: future ADR, plugging into the service kinds above. Conversion: `adr/convert.md`, rendering:

@@ -137,8 +137,8 @@ Precedence: `apiKey.existingSecret` → `apiKey.value` → generated.
 
 ## NetworkPolicy
 
-Opt-in defense in depth for the SSRF guard (in case of a bug in it) and for Chromium without its sandbox (an open
-issue in `AGENTS.md`). Pool workers (LibreOffice included) block inet sockets themselves (`adr/architecture.md`, Worker Hardening).
+Opt-in defense in depth for the SSRF guard (in case of a bug in it) and for Chromium without its sandbox (a known
+issue in `adr/browser.md`). Pool workers (LibreOffice included) block inet sockets themselves (`adr/architecture.md`, Worker Hardening).
 
 - Ingress: allow TCP 8000 only.
 - Egress: DNS (UDP/TCP 53) to `kube-system` pods labelled `k8s-app: kube-dns`; everything else to `0.0.0.0/0` and
@@ -164,4 +164,3 @@ as `${S3_KEY}` / `${S3_SECRET}` in the `demo-s3` connector. The old manifest is 
 - todo: `docs/kubernetes.mdx` guide on docs.axelered.com, together with the OCI publish.
 - HPA (load is shed by `max_queue` 503s), ServiceMonitor (no metrics yet), separate chart versioning (lockstep with
   the app; splitting later is non-breaking), classic Helm repo (`index.yaml`).
-- `workers.processes: auto` reading cgroup CPU limits is a server fix, tracked in Future Issues.

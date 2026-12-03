@@ -239,6 +239,10 @@ Run as `full` tests in the image (`test/services/test_browser.py`):
   the origin, relative and denied absolute references; asserts only allowed hosts are contacted, the page stays on
   the origin and a workspace marker file never appears in any frame's text.
 
+## Known Issues
+
+- Chromium runs without its sandbox by default (Docker seccomp blocks user namespaces): a renderer exploit runs as the API user with access to secrets and workspaces (Sandbox)
+
 ## Out of Scope
 
 - HTML to PDF as a public route, uploaded HTML for `/v1/screenshot`, cookies, custom headers, authentication,

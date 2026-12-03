@@ -86,7 +86,7 @@ so there is no `result`.
 
 - Structural probe and a validity verdict: pdfium page count and encryption, Pillow `verify` for size and
   truncation (both in the render pool), zip central directory, members and compression ratio, strict UTF-8 and JSON
-  parse; no verdict for legacy office and `msg`. todo: tracked in `AGENTS.md`.
-- `sha256` in `FileInfo`, which belongs to every op. todo: tracked in `AGENTS.md` under API Contract.
+  parse; no verdict for legacy office and `msg`. todo: tracked in `TODO.md`.
+- `sha256` in `FileInfo`, which belongs to every op. todo: tracked in `TODO.md` under API Contract.
 - A separate check on the declared HTTP `Content-Type` or multipart part type.
 - Partial or head-only fetches.

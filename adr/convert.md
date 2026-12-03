@@ -231,6 +231,11 @@ Run with the dekit `test` task locally; CI runs them on every change (`adr/devel
 - Measured latency: about 0.2s per small document warm, about 0.9s for the first; serial per worker, scale with
   workers and replicas.
 
+## Known Issues
+
+- `/v1/convert` shares the convert pool with legacy markdown, renders and OCR: large public conversions delay them
+- LibreOffice adds about 630 MB to the image and about 330 MB RAM per convert worker, 1 GB+ spikes on large files (Resources)
+
 ## Out of Scope
 
 - OCR, printing, document comparison, password supply for encrypted input.
