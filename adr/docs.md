@@ -90,6 +90,10 @@ carries the rest.
 Keeps its pitch, supported formats, API summary, developer and Docker sections, and links to the docs site.
 todo: slim the README once the docs site covers its content
 
+## Known Issues
+
+- The docs site drops Bruno error examples: `json` bodies map to `application/json`, errors are `application/problem+json`, and statuses covered only by the `4XX` and `5XX` ranges are skipped as not in the contract (axelered/docs `scripts/bruno.ts`)
+
 ## Out of Scope
 
 - Docs for the hosted enterprise API.

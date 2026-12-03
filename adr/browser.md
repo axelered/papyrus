@@ -251,6 +251,11 @@ Run as `full` tests in the image (`test/services/test_browser.py`):
   the origin, relative and denied absolute references; asserts only allowed hosts are contacted, the page stays on
   the origin and a workspace marker file never appears in any frame's text.
 
+## Known Issues
+
+- Chromium runs without its sandbox by default (Docker seccomp blocks user namespaces): a renderer exploit runs as the API user with access to secrets and workspaces (Sandbox)
+- HTML renders and HTML to PDF share the browser slots (`workers.processes // 2`) with screenshots and thumbnails: a burst of slow pages, up to 30s each, queues the others
+
 ## Out of Scope
 
 - A dedicated HTML to PDF route and print options (page size, margins, headers and footers), uploaded HTML for `/v1/screenshot`, cookies, custom headers, authentication,

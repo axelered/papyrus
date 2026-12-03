@@ -131,7 +131,7 @@ class OcrAdapter(ABC):
 
 - `text`: the markdown worker reads into a `PagedDocument`, serializes it, writes the `.md`, the document JSON when `blocks` is set, and chunks as today; one pool task.
 - `ocr`: `OcrService` gathers the pages from the adapters in order, serializes in the event loop (cheap), writes the same files; chunking stays in the worker (`MarkdownService.chunk`).
-- `source sha256` for the ids is computed once in the route, off the event loop, from the source as received (`original.path`): modernized and converted copies differ on every request (LibreOffice timestamps). Readers receive it (`Outputs.sha256`, `OcrService.read(sha256=)`). todo: compute it once and share it with `FileInfo.sha256` (AGENTS.md TODO, API Contract: `sha256` in `FileInfo`); implement both together, whichever lands first adds the hashing.
+- `source sha256` for the ids is computed once in the route, off the event loop, from the source as received (`original.path`): modernized and converted copies differ on every request (LibreOffice timestamps). Readers receive it (`Outputs.sha256`, `OcrService.read(sha256=)`). todo: compute it once and share it with `FileInfo.sha256` (`TODO.md`, API Contract: `sha256` in `FileInfo`); implement both together, whichever lands first adds the hashing.
 
 ## Surface
 
@@ -145,6 +145,10 @@ class OcrAdapter(ABC):
 - Unit: markdown parser per token kind and page markers; LiteParse renderer per kind; serializer offsets invariant and deterministic ids; bbox normalize.
 - Adapters: Mistral blocks, fallback without blocks and image bytes on `MockTransport`; Qwen answer to blocks.
 - API (`full`): `blocks` on a PDF (bbox present), DOCX (no bbox, `index` null), PPTX (slides), code; `pageRange` indexes; `images: embed`; chunk offsets unchanged against the serialized content; file output as JSON.
+
+## Known Issues
+
+- `images: embed` holds every image of the document in memory several times in the API process (worker JSON read back, response model, file output); cap the total or stream it if large documents need it
 
 ## Out of Scope
 

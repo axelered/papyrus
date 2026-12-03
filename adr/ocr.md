@@ -205,7 +205,7 @@ ocr:                                  # absent: OCR is disabled
 - Document content, model answers and keys are never logged.
 - Hostile PDFs: the page side is clamped (4096 px, `max_pixels`), a render is killed at 60s, the deadline and the
   render slots bound the rest. Worker memory is not limited: an image inside a PDF can expand to gigabytes, as in
-  `/v1/render` today (`AGENTS.md`, Future Issues).
+  `/v1/render` today (`adr/architecture.md`, Known Issues).
 
 ## Validation
 

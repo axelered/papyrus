@@ -131,6 +131,10 @@ markdown --MarkdownChef--+-- prose  --> RecursiveChunker (Papyrus rules)
 | Chunking fails in the worker                | `500 processing_failed`  |
 | Conversion plus chunking exceeds 120s       | `504 processing_timeout` |
 
+## Known Issues
+
+- A heading directly followed by a table becomes a heading-only chunk, and `overlap` skips the table to the next prose chunk
+
 ## Out of Scope
 
 - Embedding generation and vector store writes (chonkie handshakes); Papyrus only returns chunks.
