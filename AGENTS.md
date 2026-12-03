@@ -1,6 +1,6 @@
 # Papyrus
 
-A stateless document API by Axelered: each request reads one Source and runs one Operation on it (markdown, convert, render, thumbnail, screenshot, inspect), returning or uploading the Result. Vocabulary: `GLOSSARY.md`, use its terms in code, API, specs and docs. Specs: `specs/`, start from `specs/architecture.md`; each holds its Decisions and Known Issues. Roadmap and tickets: `TODO.md`, read its header before adding, ticking or editing items; track macro tasks only and ask when unsure.
+A stateless document API by Axelered: each request reads one Source and runs one Operation on it (markdown, convert, render, thumbnail, screenshot, inspect), returning or uploading the Result. Vocabulary: `GLOSSARY.md`, use its terms in code, API, specs and docs. Specs: `specs/`, start from its index `specs/README.md`; each holds its Decisions and Known Issues. Roadmap and tickets: `TODO.md`, read its header before adding, ticking or editing items; track macro tasks only and ask when unsure.
 
 ## Commands
 
