@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Depends, Request, Response
 
 from server.api.output import check_shared_file, op_responses, respond, result_of, source_of
-from server.api.render import document_origin
-from server.api.request import op_context, openapi_body
+from server.api.request import document_origin, op_context, openapi_body
 from server.auth import require_api_key
 from server.errors import UnreadableFile, UnsupportedFormat
 from server.services.detect import Format, lookup

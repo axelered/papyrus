@@ -4,6 +4,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
@@ -11,9 +12,10 @@ from pydantic import BaseModel, ValidationError
 
 from server.config import Config
 from server.errors import DeadlineExceeded, UnsupportedUri
-from server.io.locations import Location
+from server.io.locations import HttpLocation, Location
 from server.io.resolver import PART_SCHEME, Direction, Resolver
 from server.io.workspace import Workspace
+from server.services.detect import Document
 from server.types.common import OpRequest, SourceRequest
 from server.utils.body import JSON, MULTIPART, read_body
 from server.utils.openapi import components
@@ -23,6 +25,9 @@ DEFAULT_PART = 'file'
 METADATA_FIELD = 'metadata'
 
 _MAX_FILE_PARTS = 8
+
+# reserved name that never resolves, so relative references of uploaded HTML fail at the proxy
+DOCUMENT_ORIGIN = 'http://document.invalid'
 
 
 @dataclass
@@ -85,6 +90,13 @@ async def parse_body[M: SourceRequest](
     if body.content_type == JSON and isinstance(parsed.source, str) and parsed.source.startswith(f'{PART_SCHEME}://'):
         raise UnsupportedUri('file:// sources require multipart/form-data')
     return parsed, body.files
+
+
+def document_origin(op: Op, document: Document) -> str:
+    """A fetched page keeps its URL so relative links resolve, anything else gets the synthetic document origin"""
+    if isinstance(op.source, HttpLocation):
+        return op.source.url
+    return f'{DOCUMENT_ORIGIN}/{quote(document.path.name)}'
 
 
 def _enter(stack: AsyncExitStack, location: Location) -> Location:

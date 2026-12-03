@@ -1,15 +1,13 @@
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request, Response
 
 from server.api.output import IMAGE_FILES, check_shared_file, op_responses, respond, result_of, source_of
-from server.api.request import Op, op_context, openapi_body
+from server.api.request import Op, document_origin, op_context, openapi_body
 from server.auth import require_api_key
 from server.errors import ImageTooLarge, PageOutOfRange, UnreadableFile, UnsupportedFormat
-from server.io.locations import HttpLocation
 from server.services.browser import BrowserService
 from server.services.convert import ConvertService
 from server.services.detect import Document
@@ -52,8 +50,6 @@ PDF_CONVERSIONS = frozenset(
 # HTML thumbnails show the page as on screen in a desktop browser, the viewport takes the box shape (adr/render.md)
 VIEWPORT_WIDTH = 1280
 VIEWPORT_HEIGHTS = (400, 2160)
-# reserved name that never resolves, so relative references of uploaded HTML fail at the proxy
-DOCUMENT_ORIGIN = 'http://document.invalid'
 
 RENDER_ERRORS = (UnsupportedFormat, UnreadableFile, ImageTooLarge, PageOutOfRange)
 
@@ -132,13 +128,6 @@ async def _render[M: ThumbnailRequest | RenderRequest](
             result=result_of(target, spec.format, width=raster.width, height=raster.height),
         )
         return await respond(op, reply, target, Encoding.BASE64)
-
-
-def document_origin(op: Op, document: Document) -> str:
-    """A fetched page keeps its URL so relative links resolve, anything else gets the synthetic document origin"""
-    if isinstance(op.source, HttpLocation):
-        return op.source.url
-    return f'{DOCUMENT_ORIGIN}/{quote(document.path.name)}'
 
 
 def thumbnail_viewport(spec: RenderSpec) -> ScreenshotOptions:
