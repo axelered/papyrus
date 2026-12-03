@@ -1,6 +1,5 @@
 import base64
 import io
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,36 +7,12 @@ from fsspec import AbstractFileSystem
 from PIL import Image
 
 from server.io.http import Fetched
-from server.services.browser import Capture, Printed
 from server.types.screenshot import ScreenshotOptions
-from test.api.test_render_convert import A4, FakePdfConvert
+from test.api.test_render_convert import FakePdfConvert
 from test.fixtures import samples
-from test.fixtures.samples import image
+from test.fixtures.browser import FakeBrowser
 
 HTML = b'<html><head><title>Page</title></head><body><h1>Hello</h1></body></html>'
-
-
-class FakeBrowser:
-    """Writes a viewport sized PNG like the real screenshot would, and a three-page A4 PDF for prints"""
-
-    def __init__(self):
-        self.calls: list[tuple[str, ScreenshotOptions, bytes | None]] = []
-        self.prints: list[tuple[str, bytes | None]] = []
-
-    async def screenshot(
-        self, url: str, target: Path, options: ScreenshotOptions, document: Path | None = None
-    ) -> Capture:
-        self.calls.append((url, options, document.read_bytes() if document else None))
-        target.write_bytes(image('PNG', size=(options.width, options.height)))
-        return Capture(width=options.width, height=options.height, url=url, status=200)
-
-    async def pdf(self, url: str, target: Path, document: Path | None = None) -> Printed:
-        self.prints.append((url, document.read_bytes() if document else None))
-        target.write_bytes(samples.pdf_pages(A4, A4, A4))
-        return Printed(url=url, status=200)
-
-    async def aclose(self) -> None:
-        pass
 
 
 def _install(client: TestClient) -> tuple[FakeBrowser, FakePdfConvert]:

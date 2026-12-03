@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from fsspec import AbstractFileSystem
 
 from server.types.convert import ConvertFormat
-from test.api.test_thumbnail_html import FakeBrowser
 from test.fixtures import samples
+from test.fixtures.browser import FakeBrowser
 
 PDF = samples.pdf_pages((595, 842))
 
@@ -191,11 +191,21 @@ def test_converts_real_documents(client: TestClient, auth_headers: dict[str, str
 def test_converts_real_html_to_pdf(client: TestClient, auth_headers: dict[str, str]):
     import pypdfium2 as pdfium
 
-    response = _upload(client, auth_headers, 'page.html', samples.HTML, {'options': {'format': 'pdf'}})
+    html = (
+        b'<!DOCTYPE html><html><head><title>Quarterly</title></head><body style="background:#c00"><p id="out"></p>'
+        b'<script>document.getElementById("out").textContent = "SCRIPT-MARKER"</script></body></html>'
+    )
+
+    response = _upload(client, auth_headers, 'page.html', html, {'options': {'format': 'pdf'}})
 
     assert response.status_code == 200, response.text
     document = pdfium.PdfDocument(response.content)
-    assert document[0].get_size() == pytest.approx((595, 842), abs=1)
+    page = document[0]
+    text = page.get_textpage().get_text_range()
+    assert page.get_size() == pytest.approx(samples.A4, abs=1)
+    assert 'SCRIPT-MARKER' in text
     # no print header: the <title> would show there
-    assert 'Quarterly' not in document[0].get_textpage().get_text_range()
-    assert 'Revenue grew' in document[0].get_textpage().get_text_range()
+    assert 'Quarterly' not in text
+    image = page.render(scale=0.5).to_pil().convert('RGB')
+    red, green, blue = image.getpixel((image.width // 2, image.height // 2))
+    assert red > 150 and green < 80 and blue < 80

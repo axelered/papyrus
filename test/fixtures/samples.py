@@ -342,6 +342,9 @@ LONG_HTML = (
 ).encode()
 
 
+A4 = (595, 842)
+
+
 def pdf_pages(*sizes: tuple[float, float], rotate: int = 0) -> bytes:
     """Blank PDF with one page per (width, height) in points, optionally rotated by /Rotate"""
     import pypdfium2 as pdfium
