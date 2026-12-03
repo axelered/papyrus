@@ -1,7 +1,7 @@
 # Documentation
 
 Public documentation of Papyrus on `docs.axelered.com`: who it serves, how it speaks and how it is structured. The
-`/document` command reads this file for every docs task; the `axelered-docs` skill defines the bundle contract
+`document` skill reads this file for every docs task; the `axelered-docs` skill defines the bundle contract
 (file layout, frontmatter, what Bruno and OpenAPI each own) and wins on layout and ownership.
 
 ## Product
@@ -24,7 +24,7 @@ Buyers are served by the website, not the docs.
 
 ## Language
 
-The `/document` defaults, no overrides: US English, second person, present tense, active voice, no hype words, no
+The `document` skill's defaults, no overrides: US English, second person, present tense, active voice, no hype words, no
 emojis. The README keeps its emoji headings; the docs site does not use them.
 
 ## Example Values
