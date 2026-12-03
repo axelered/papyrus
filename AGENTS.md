@@ -35,6 +35,7 @@ A stateless document API by Axelered: each request reads one Source and runs one
 - Data moves between components as file paths in the Workspace, never as in-memory bytes
 - Heavy libraries (markitdown, pypdfium2, Pillow, LibreOffice) are imported only inside worker functions, so the API process and the pool workers stay light
 - Services extend `services/base.py` `Service` and are built only in `factory.py`
+- Test an Operation at its route through the `client` fixture, with real Services; test a module at its own interface when the behaviour is its own (a Service, the fetch policy, a pool, the Markdown parser). Fake only at the boundaries, with the existing fixtures: OCR (`FakeAdapter`, `test/fixtures/ocr.py`), HTTP (mock transport and DNS resolver, `test/fixtures/http.py`), S3 (a moto server, `test/fixtures/storage.py`)
 - An API change updates, in the same change: the route and its tests, both SDKs, the Bruno collection (exhaustive examples with human-readable descriptions, `https://axelered.com` in examples when relevant) and the guide in `docs/`
 - A configuration change is reflected in `config.example.yml`, documented for an operator who uses it as a template
 
