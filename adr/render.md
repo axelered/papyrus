@@ -86,7 +86,7 @@ Both in `server/api/render.py` (shared allowlist and coordinator). Default `outp
 The envelope of `adr/api.md`: `result` carries the image `width`, `height` and `base64` content; `source.pageCount`
 and, for image input, `source.width`/`height`; `options` echoes the resolved options (`dpi` 150 when no size is set).
 
-- `source.pageCount` is omitted for office and HTML input (only the requested page is exported, see Routing).
+- `source.pageCount` is omitted for office input (only the requested page is exported, see Routing). HTML has it: the printed page count in `/v1/render`, `1` in `/v1/thumbnail`.
 
 ## Routing
 

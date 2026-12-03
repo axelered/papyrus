@@ -1,8 +1,6 @@
 # Browser Engine
 
-Headless Chromium for content that needs a real browser: `POST /v1/screenshot` of live web pages now, full-fidelity
-HTML rendering later. Extends the service kinds of `adr/architecture.md`; image output uses the shared
-`ImageFormat` and `MAX_IMAGE_SIDE` of `server/types/common.py` (also used by `adr/render.md`).
+Headless Chromium for content that needs a real browser: `POST /v1/screenshot` of live web pages, HTML thumbnails, and HTML printed to PDF for `/v1/render` and `/v1/convert`. Extends the service kinds of `adr/architecture.md`; image output uses the shared `ImageFormat` and `MAX_IMAGE_SIDE` of `server/types/common.py` (also used by `adr/render.md`).
 
 ## Goals
 
