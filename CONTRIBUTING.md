@@ -36,7 +36,7 @@ dekit up
 ## Docker loop
 
 LibreOffice, used for legacy formats, only runs in the Linux image. On any OS with Docker, dekit
-runs the image loop (`adr/development.md`):
+runs the image loop (`specs/development.md`):
 
 | Task          | What                                                       | Port |
 |---------------|------------------------------------------------------------|------|
@@ -75,7 +75,7 @@ uvicorn keeps its own `--log-level`, and `PAPYRUS_LOG_FORMAT=json` switches ever
 With `PAPYRUS_TIMING=true` every response carries a `Server-Timing` header with the duration of each stage (`parse`,
 `materialize`, `detect`, `convert`, `render`, `browser.goto`, ...), and the same values are logged once per request.
 Keep it off in production, the header reveals internal timings. `docker exec papyrus-dev python -m scripts.bench`
-prints cold and hot latency per operation (`adr/performance.md`).
+prints cold and hot latency per operation (`specs/performance.md`).
 
 ## Pull requests
 

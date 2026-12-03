@@ -19,12 +19,12 @@ and returns the result as a file or JSON, or writes it to a configured destinati
 | Models / config      | Pydantic v2 models from YAML (pyyaml), pydantic-settings for env |
 | Process pools        | `pebble.ProcessPool` (per-task timeout kills the worker)       |
 | Worker hardening     | `pyseccomp` over the image `libseccomp.so.2`                   |
-| Remote sources       | httpx (SSRF-guarded), share link resolvers, see `adr/links.md` |
+| Remote sources       | httpx (SSRF-guarded), share link resolvers, see `specs/links.md` |
 | Storage              | s3fs for `s3` locations, httpx for `s3presigned`, see Locations |
 | Markdown extraction  | markitdown with `pdf,docx,pptx,xlsx,xls,outlook` extras        |
 | Rendering            | pypdfium2 + Pillow (PyMuPDF rejected: AGPL)                    |
-| Browser              | Playwright + chrome-headless-shell, see `adr/browser.md`       |
-| OCR                  | `openai` and `mistralai` SDKs, `tenacity`, see `adr/ocr.md`    |
+| Browser              | Playwright + chrome-headless-shell, see `specs/browser.md`       |
+| OCR                  | `openai` and `mistralai` SDKs, `tenacity`, see `specs/ocr.md`    |
 | Errors               | RFC 9457 `application/problem+json`                            |
 | Packaging            | Docker, `python:3.14-slim`, uv multi-stage, non-root           |
 
@@ -50,7 +50,7 @@ and returns the result as a file or JSON, or writes it to a configured destinati
 - All data moves between components as **file paths** in the workspace, never as in-memory bytes. Original filenames
   are preserved as detection hints.
 - After `materialize`, coordinators call `detect` to get a typed `Document` (content-based type, normalized extension)
-  and route on it; see `adr/mime.md`.
+  and route on it; see `specs/mime.md`.
 - Backends without filesystem access (remote sidecars, external APIs) receive streamed file content.
 - `limits.max_file_size` (default 100 MiB) is enforced on upload copy (`413 payload_too_large`) and on every
   location `get` (`413 source_too_large`).
@@ -73,13 +73,13 @@ backend and hides its kind from coordinators. Services compose in coordinators
 |-----------|-----------------------------------------|--------------------------------------|-------------------------|
 | Pool      | `pebble.ProcessPool`, top-level worker fn | `processes`, `timeout`, `max_tasks`  | markdown, render, convert |
 | Daemon    | N supervised long-lived processes       | async queue of instances or semaphore | browser (one Chromium, context per request) |
-| Remote    | TCP / HTTP client                       | `asyncio.Semaphore(concurrency)`     | ocr (`adr/ocr.md`)      |
+| Remote    | TCP / HTTP client                       | `asyncio.Semaphore(concurrency)`     | ocr (`specs/ocr.md`)      |
 | Inline    | In-process, `asyncio.to_thread`         | admission only (ms-scale, GIL-free)  | detect (magika)         |
 
 Rules:
 
 - **Warm start:** with `workers.warmup` (default on) every backend starts at boot and a failure fails startup;
-  off, a backend is created on the first call (`adr/performance.md`, Warm services).
+  off, a backend is created on the first call (`specs/performance.md`, Warm services).
 - **Registry:** services extend `services/base.py` `Service` (`warm()`, `aclose()`, async context manager), are
   constructed in the FastAPI lifespan, exposed via a dependency, and closed on shutdown through an `AsyncExitStack`.
 - **Heavy imports** (markitdown, pypdfium2, Pillow) happen only inside worker functions so the API process stays light.
@@ -139,13 +139,13 @@ is built into `ProcessPool`, services never opt in.
   All current pools (markdown, render, convert) keep the default: OCR calls run in the API process and tokenizers
   and grammars are prefetched at build (`scripts/prefetch.py`), so a missing asset fails instead of downloading.
 - No config switch to turn the filter off.
-- The Chromium daemon is not a pool and is out of scope (`adr/browser.md`, Sandbox).
+- The Chromium daemon is not a pool and is out of scope (`specs/browser.md`, Sandbox).
 - todo: `limit_memory()` (`RLIMIT_AS` per pool) in the same initialize phase.
 
 ## Request Contract
 
 One Pydantic request model per operation, sharing common fields. Keys are camelCase and responses follow the
-envelope of `adr/api.md`:
+envelope of `specs/api.md`:
 
 ```json
 {
@@ -175,7 +175,7 @@ caps, size-limited upload copy) lives in `utils/body.py`:
   options misplaced outside `metadata` never get silently ignored.
 - Anything other than JSON or multipart gives `415 unsupported_media_type`.
 - Model errors use the wrapped validation shape; `loc` is relative to the request model (no `body` prefix).
-- Both forms are documented in OpenAPI via `openapi_extra` (`$ref` components, see `adr/api.md`).
+- Both forms are documented in OpenAPI via `openapi_extra` (`$ref` components, see `specs/api.md`).
 - todo: multiple file parts referenced from metadata by `file://<key>` (the URI scheme already supports it).
 
 ### Body Limits
@@ -320,7 +320,7 @@ class Location(Protocol):
 - `http.enabled: false` rejects every http(s) source with `403 source_forbidden`.
 - Resolve the host and reject it if any address is not public (`ipaddress.is_global`, multicast excluded, IPv4-mapped
   IPv6 unwrapped): loopback, private, CGNAT, link-local/metadata, ULA, unless `http.allow_private`.
-- The resolve-and-validate check lives in `utils/net.py`, shared with the browser egress proxy (`adr/browser.md`).
+- The resolve-and-validate check lives in `utils/net.py`, shared with the browser egress proxy (`specs/browser.md`).
 - The address is pinned on connect, so DNS rebinding cannot swap it between check and connect: `utils/net.py`
   `PinnedBackend` is an httpcore network backend whose `connect_tcp(host, port)` calls `HostPolicy.resolve` and
   connects to the validated addresses, one lookup per connection serving both the check and the connect.
@@ -350,7 +350,7 @@ class Location(Protocol):
 
 - `User-Agent: Papyrus/<version>` from `server/version.py`, RFC 9110 product token only; no config override.
 - `http.locale` (BCP 47, default `en-US`) sets the language asked of remote sites, for the fetcher and the browser
-  (`adr/browser.md`). It changes what a site serves, never the content Papyrus produces: markitdown does not
+  (`specs/browser.md`). It changes what a site serves, never the content Papyrus produces: markitdown does not
   translate, uploads and connector objects are unaffected.
 - Fetcher header: `Accept-Language: <tag>,<base>;q=0.9` (`it-IT,it;q=0.9`), the tag alone when it has no
   subtags (`de`), as Chromium sends it. `null` sends no header and lets the site decide.
@@ -359,7 +359,7 @@ class Location(Protocol):
 
 ### Outputs
 
-Defined in `adr/api.md`: every JSON response is the `{source, options, result}` envelope plus op data sections.
+Defined in `specs/api.md`: every JSON response is the `{source, options, result}` envelope plus op data sections.
 
 - `file`: the op file (the artifact, or the JSON document when there are data sections) with its `Content-Type` and
   `Content-Disposition` filename.
@@ -373,10 +373,10 @@ Defined in `adr/api.md`: every JSON response is the `{source, options, result}` 
 | `GET /`               | no   | Service name                                                  |
 | `GET /health`         | no   | Liveness, always 200                                          |
 | `GET /ready`          | no   | 503 when admission is exhausted so the LB drains the replica  |
-| `POST /v1/markdown`   | yes  | Extract markdown (markitdown or OCR), see `adr/markdown.md`, `adr/ocr.md` |
-| `POST /v1/thumbnail`  | yes  | Render one page / image into a fixed box, see `adr/render.md`  |
-| `POST /v1/render`     | yes  | Render one page / image by width, height or dpi, see `adr/render.md` |
-| `POST /v1/screenshot` | yes  | Screenshot a web page in headless Chromium, see `adr/browser.md` |
+| `POST /v1/markdown`   | yes  | Extract markdown (markitdown or OCR), see `specs/markdown.md`, `specs/ocr.md` |
+| `POST /v1/thumbnail`  | yes  | Render one page / image into a fixed box, see `specs/render.md`  |
+| `POST /v1/render`     | yes  | Render one page / image by width, height or dpi, see `specs/render.md` |
+| `POST /v1/screenshot` | yes  | Screenshot a web page in headless Chromium, see `specs/browser.md` |
 
 Op-specific options and results are defined in each task's ADR.
 todo: generic `POST /v1/pipeline` with a step DSL, built on the same services.
@@ -418,9 +418,9 @@ http:
   max_redirects: 5
 
 browser:
-  sandbox: false           # see adr/browser.md
+  sandbox: false           # see specs/browser.md
 
-ocr:                       # absent: readMode ocr is disabled, see adr/ocr.md
+ocr:                       # absent: readMode ocr is disabled, see specs/ocr.md
   type: qwen
   model: Qwen/Qwen3-VL-8B-Instruct
   url: http://vllm:8000/v1
@@ -530,7 +530,7 @@ server/
     locations.py       Location, Materialized, Delivered; Part, Http, S3, S3Presigned locations
     workspace.py       per-request temp dir
     http.py            SSRF-safe httpx fetch
-  ocr/                 one adapter per OCR model family: SDK call, prompt, cleaning (adr/ocr.md)
+  ocr/                 one adapter per OCR model family: SDK call, prompt, cleaning (specs/ocr.md)
   services/
     base.py            Service base (warm(), aclose(), async context manager), pool_errors()
     detect.py          DetectService (magika, inline), format table and resolution
@@ -560,7 +560,7 @@ Imports only point down; a violation is a design bug, not a style nit.
 
 - `types/` holds only what crosses the wire; one module per operation, shared models in `common.py`. Internal models
   (`Format`, `Document`) live with their service. The SDKs mirror these types with their own models and test
-  them against the OpenAPI document (`adr/sdk-python.md`, `adr/sdk-typescript.md`).
+  them against the OpenAPI document (`specs/sdk-python.md`, `specs/sdk-typescript.md`).
 - `utils/` holds primitives that would work unchanged in another service. Errors they raise are generic
   `ProblemError` subclasses; utils needing a logger take it as a parameter.
 - A module that mixes a generic primitive with app logic is split: the primitive goes to `utils/`, the app part stays.
@@ -573,12 +573,12 @@ Imports only point down; a violation is a design bug, not a style nit.
 - One container = one uvicorn process under `tini` (reaps orphaned Chromium processes). Never use `--workers`: it
   multiplies pools and splits the admission semaphore.
 - Image: multi-stage build (`uv sync --locked --no-dev` into `/app/.venv`, then a clean `python:3.14-slim` base
-  with LibreOffice and chrome-headless-shell; a `dev` stage for local and CI testing, `adr/development.md`), runs as
+  with LibreOffice and chrome-headless-shell; a `dev` stage for local and CI testing, `specs/development.md`), runs as
   non-root uid 10001, 30s graceful shutdown. Only runtime dependencies are installed, so anything the server needs
   (uvicorn, python-multipart) must be a main dependency, not only part of `fastapi[standard]`.
 - Config mounted at `/etc/papyrus/config.yml`; secrets via env.
 - No runtime downloads: anything a library would fetch lazily (tree-sitter grammars, tiktoken encodings) is
-  prefetched at Docker build into fixed image paths (`adr/chunking.md`).
+  prefetched at Docker build into fixed image paths (`specs/chunking.md`).
 - Container `HEALTHCHECK` on `/health`; orchestrator readiness on `/ready`.
 - Logs: stdlib `logging` under the `papyrus.*` logger namespace, one root handler on stderr set up by
   `server/main.py` (`create_app` leaves logging alone). `PAPYRUS_LOG_FORMAT` is `text` by default, `json` for
@@ -594,6 +594,6 @@ Imports only point down; a violation is a design bug, not a style nit.
 
 ## Out of Scope
 
-- Printing: future ADR, plugging into the service kinds above. Conversion: `adr/convert.md`, rendering:
-  `adr/render.md`, browser: `adr/browser.md`, OCR: `adr/ocr.md`.
+- Printing: future ADR, plugging into the service kinds above. Conversion: `specs/convert.md`, rendering:
+  `specs/render.md`, browser: `specs/browser.md`, OCR: `specs/ocr.md`.
 - Metrics, async/webhook delivery, per-service queue caps, pipeline DSL.

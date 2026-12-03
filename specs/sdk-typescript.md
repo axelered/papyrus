@@ -1,6 +1,6 @@
 # TypeScript SDK
 
-Official TypeScript client of the Papyrus API, published on npm as `@axelered/papyrus`. It follows `adr/sdk-python.md`: what is not stated here (options, `output=json`, errors, retries, probes, versions) is the same.
+Official TypeScript client of the Papyrus API, published on npm as `@axelered/papyrus`. It follows `specs/sdk-python.md`: what is not stated here (options, `output=json`, errors, retries, probes, versions) is the same.
 
 ## Decisions
 
@@ -37,7 +37,7 @@ sdk/typescript/
 
 - Sources run unbuilt on Node and Bun: relative imports end in `.ts`, `erasableSyntaxOnly`, and `rewriteRelativeImportExtensions` for the build.
 - zod is imported as `import * as z from 'zod/mini'`: about 5 KB gzipped, `import { z }` is not tree-shaken and takes about 90 KB.
-- `version.ts` and `package.json` keep `0.0.0` in git; a test checks that they match. Both are stamped on release and published to npm with Trusted Publishing (`adr/development.md`, Release).
+- `version.ts` and `package.json` keep `0.0.0` in git; a test checks that they match. Both are stamped on release and published to npm with Trusted Publishing (`specs/development.md`, Release).
 - `node_modules/` is added to `.gitignore`. `dist/` and `openapi.json` are already ignored.
 
 ## Client
@@ -157,7 +157,7 @@ Allowed where the server sets `cors.allow_origins`, with no opt-in flag. README 
 
 ## Tests
 
-`sdk/typescript/test/`, on Node 22, the current Node and Bun. Running the sources needs Node 22.18 (type stripping), the built package 22.12. The server under test is the one of `adr/sdk-python.md` (dekit `sdk/server`), from `PAPYRUS_BASE_URL` and `PAPYRUS_API_KEY`.
+`sdk/typescript/test/`, on Node 22, the current Node and Bun. Running the sources needs Node 22.18 (type stripping), the built package 22.12. The server under test is the one of `specs/sdk-python.md` (dekit `sdk/server`), from `PAPYRUS_BASE_URL` and `PAPYRUS_API_KEY`.
 
 1. `schema.test.ts`: `z.toJSONSchema` against `GET /openapi.json` of the server under test. Components, fields, enums, problem codes, `destination` and one method per `/v1/*` path. A field added only to the server fails, naming where to add it; so does a server option named as a client field (`filename`, `destination`, `timeout`, `signal`).
 2. `client.test.ts`: fake `fetch` and a local `node:http` server. Retries, timeouts, `signal`, connection codes, unreadable files, redirects, non `problem+json` errors, inputs, configuration, key secrecy.
@@ -174,18 +174,18 @@ Scripts, each running every test on one runtime, so a failure names it:
 | `test:all` | `check`, `test:node`, `test:bun`: the local run of dekit `sdk/typescript` |
 
 - An unset or unreachable server fails, it does not skip: a silent skip would hide drift. The host needs no Docker and no server Python environment; the root `.gitignore` keeps `openapi.json` for `scripts/openapi.py`.
-- Locally only the installed Node runs. Node 22 and the package check run in CI (`_sdk_typescript.yml`, `adr/development.md`), as the Python wheel check.
+- Locally only the installed Node runs. Node 22 and the package check run in CI (`_sdk_typescript.yml`, `specs/development.md`), as the Python wheel check.
 - Package check, CI steps over the fixtures of `test/package/`, no script: `npm pack` into `papyrus.tgz` (ignored) with `README.md`, `LICENSE`, `NOTICE`, `dist/index.js` and `dist/index.d.ts` present; `npm install --no-save` of it into `test/package/`; `use.mjs` and `use.cjs` on Node 22.12, the declared minimum, and `use.mjs` on Bun; `tsc -p` of `use.ts` with `tsconfig.nodenext.json` and `tsconfig.bundler.json`, a strict consumer with `exactOptionalPropertyTypes` and its own `@types/node`. The root `tsconfig.json` excludes `test/package`, which imports the installed package.
 - dekit task `sdk/typescript`: deps `sdk/typescript-install` and `sdk/server`, `PAPYRUS_BASE_URL=http://localhost:8003`, `PAPYRUS_API_KEY=dev`, runs `test:all`. `sdk/typescript-server` is removed.
 
 ## Documentation
 
 - `sdk/typescript/README.md`: install, example, input per runtime, errors, the `Agent` recipe, the `undici` `fetch` and browser key warnings.
-- `docs/typescript.mdx` in the SDKs group after `python`, with `docs/meta.json` and the structure table of `adr/docs.md`. Docs go out with every tag, so the package must be on npm before the next one: until then `npm install @axelered/papyrus` fails. It needs the `axelered` organization on npm.
+- `docs/typescript.mdx` in the SDKs group after `python`, with `docs/meta.json` and the structure table of `specs/docs.md`. Docs go out with every tag, so the package must be on npm before the next one: until then `npm install @axelered/papyrus` fails. It needs the `axelered` organization on npm.
 - Bruno is unaffected, the API does not change.
 
 ## Out of Scope
 
 - todo: `Retry-After` in `EXPOSE_HEADERS` of `server/utils/cors.py`.
-- todo: add `zod` and the development tools to `adr/license.md` once `feat/license` is merged.
+- todo: add `zod` and the development tools to `specs/license.md` once `feat/license` is merged.
 - todo: local paths (a `/node` entry point), streaming input and output, CDN build.

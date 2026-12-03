@@ -25,7 +25,7 @@ class ProblemError(Exception):
 
     @property
     def retryable(self) -> bool:
-        """The same request can succeed later unchanged; fixed per code (adr/api.md, Retryable)"""
+        """The same request can succeed later unchanged; fixed per code (specs/api.md, Retryable)"""
         return default_retryable(self.status)
 
     def headers(self) -> dict[str, str]:

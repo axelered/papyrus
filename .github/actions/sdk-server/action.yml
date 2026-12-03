@@ -1,4 +1,4 @@
-# The CI twin of dekit sdk/server: runtime image, authentication on, no config file (adr/sdk-python.md)
+# The CI twin of dekit sdk/server: runtime image, authentication on, no config file (specs/sdk-python.md)
 name: sdk-server
 description: Build the runtime image from cache and start it as the server under test on port 8003
 

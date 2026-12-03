@@ -22,7 +22,7 @@ router = APIRouter(prefix='/v1', tags=['inspect'], dependencies=[Depends(require
     responses={200: {'description': 'Source facts and checks'}, **problem_ranges()},
 )
 async def inspect(request: Request) -> JSONResponse:
-    """Materialize and detect only, no worker; every format is inspectable (adr/inspect.md)"""
+    """Materialize and detect only, no worker; every format is inspectable (specs/inspect.md)"""
     async with op_context(request, InspectRequest) as op:
         with stage('materialize'):
             source = await op.source.get(op.workspace)

@@ -1,4 +1,4 @@
-# Python SDK check against a clean server: tests on the oldest and newest Python, wheel check (adr/sdk-python.md)
+# Python SDK check against a clean server: tests on the oldest and newest Python, wheel check (specs/sdk-python.md)
 name: sdk-python
 
 on:

@@ -100,7 +100,7 @@ async def markdown(request: Request) -> Response:
         target = op.workspace.new_file(f'{document.path.stem}.md')
         chunks_target = op.workspace.new_file(f'{document.path.stem}.chunks.json') if options.chunking else None
         document_target = op.workspace.new_file(f'{document.path.stem}.document.json') if options.blocks else None
-        # adr/blocks.md, Contract: images take effect only with blocks
+        # specs/blocks.md, Contract: images take effect only with blocks
         images = options.blocks and options.images == ImageMode.EMBED
         if mode == ReadMode.OCR:
             try:
@@ -151,7 +151,7 @@ async def markdown(request: Request) -> Response:
 
 
 def _page_range_unsupported(original: 'Document', mode: ReadMode, ocr_reads: bool) -> PageRangeUnsupported:
-    """adr/liteparse.md, Formats: pages exist for PDFs, and for the other formats only when read with OCR"""
+    """specs/liteparse.md, Formats: pages exist for PDFs, and for the other formats only when read with OCR"""
     label = original.format.label
     if ocr_reads and mode != ReadMode.OCR:
         return PageRangeUnsupported(f'pageRange on {label} needs readMode ocr')

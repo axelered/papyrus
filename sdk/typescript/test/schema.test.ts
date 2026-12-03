@@ -5,7 +5,7 @@ import { Papyrus } from '../src/index.ts'
 import * as models from '../src/models.ts'
 import { loadOpenAPI, type Schema } from './openapi.ts'
 
-// the client mirrors the API contract: a change only on the server fails here (adr/sdk-typescript.md)
+// the client mirrors the API contract: a change only on the server fails here (specs/sdk-typescript.md)
 
 const { components, paths } = await loadOpenAPI()
 

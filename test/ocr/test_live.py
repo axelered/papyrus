@@ -1,4 +1,4 @@
-"""Request and response shape against real backends, run by hand: `pytest -m live` (adr/development.md)"""
+"""Request and response shape against real backends, run by hand: `pytest -m live` (specs/development.md)"""
 
 import os
 from pathlib import Path

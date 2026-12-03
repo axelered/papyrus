@@ -1,7 +1,7 @@
 # Development and CI
 
 How to run the server and the tests on any machine, and how GitHub Actions checks every change. LibreOffice
-(`adr/convert.md`) only runs inside the Linux image, so the project has two loops: a fast host loop and a
+(`specs/convert.md`) only runs inside the Linux image, so the project has two loops: a fast host loop and a
 full-fidelity image loop.
 
 ## Goals
@@ -80,7 +80,7 @@ runtime  FROM base: prod venv, assets, server; HEALTHCHECK and CMD as today (las
 - Tests that need the image (LibreOffice today) carry `@pytest.mark.full` and no `skipif`. The marker is registered
   in `pyproject.toml`.
 - `pyproject.toml` sets `addopts = "-m 'not full and not live'"`, so host `uv run pytest` deselects them.
-- `@pytest.mark.live` tests call a paid OCR backend (`adr/ocr.md`). They run only by hand with `-m live`, take the
+- `@pytest.mark.live` tests call a paid OCR backend (`specs/ocr.md`). They run only by hand with `-m live`, take the
   backend from `PAPYRUS_LIVE_*` env variables and skip when those are missing.
 - The image runs `pytest -m "not live"`, which overrides the filter, so every test runs and a missing or
   moved LibreOffice fails the `full` tests instead of skipping them. Not `-m ""`: dekit on Windows drops the empty
@@ -138,7 +138,7 @@ earlier check failed (`!cancelled()`), so one run reports format, lint, tests an
 
 ### `.github/actions/sdk-server`
 
-The CI twin of dekit `sdk/server` (`adr/sdk-python.md`): `docker/setup-buildx-action`, `docker/build-push-action`
+The CI twin of dekit `sdk/server` (`specs/sdk-python.md`): `docker/setup-buildx-action`, `docker/build-push-action`
 of `runtime` with `load: true`, `tags: papyrus`, both cache scopes read, nothing written; then
 `docker run -d --init --name papyrus-sdk -p 8003:8000 -e PAPYRUS_API_KEY=dev papyrus`, no config file, and a
 `curl --retry` wait on `/health`. Callers set `PAPYRUS_BASE_URL=http://localhost:8003` and `PAPYRUS_API_KEY=dev`
@@ -175,7 +175,7 @@ Package (Bun)         bun use.mjs
 Package (types)       tsc -p tsconfig.nodenext.json, tsc -p tsconfig.bundler.json
 ```
 
-Fixtures and checks are those of `adr/sdk-typescript.md` Tests.
+Fixtures and checks are those of `specs/sdk-typescript.md` Tests.
 
 ## Versioning
 
@@ -278,7 +278,7 @@ One-time setup before the first release:
   it up.
 - todo: enable `push` to `main` and `pull_request` in `ci.yml`, then protect `main` requiring the three checks.
 - todo: review and simplify the Dockerfile stage layout, independent of the workflows.
-- todo: Helm chart lint and OCI push (`adr/chart.md`) join `_server.yml` and the publishes later.
+- todo: Helm chart lint and OCI push (`specs/chart.md`) join `_server.yml` and the publishes later.
 - todo: amd64 only, add `linux/arm64` with QEMU once arm hosts need it.
 - todo: a parallel host job (uv, fast tests) if CI feedback on a cold cache becomes a bottleneck.
 - todo: Python version matrix for the server, only once more than one version is supported.

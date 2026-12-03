@@ -1,5 +1,5 @@
 # TypeScript SDK check against a clean server: one step per runtime, then the package as published
-# (adr/sdk-typescript.md)
+# (specs/sdk-typescript.md)
 name: sdk-typescript
 
 on:

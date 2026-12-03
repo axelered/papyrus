@@ -1,10 +1,10 @@
-"""Cold and hot latency of every service operation, in process and without HTTP (adr/performance.md)
+"""Cold and hot latency of every service operation, in process and without HTTP (specs/performance.md)
 
     docker exec papyrus-dev python -m scripts.bench
 
 Each operation gets a fresh service with one worker: `cold` is the first call (pool spawn, worker imports, lazy
 libraries, browser launch), `hot` the median of the next calls on the same worker. Samples come from
-`test/fixtures`, which the dev container mounts. Prints a markdown table for the ADR.
+`test/fixtures`, which the dev container mounts. Prints a markdown table for the spec.
 
 Server modules are imported inside functions only: spawn and forkserver import `__main__` into every pool worker,
 module level imports here would warm the workers and hide the cold cost.
@@ -29,7 +29,7 @@ HTML = (
     b'<!doctype html><html><head><title>Benchmark</title></head><body style="font-family:sans-serif">'
     b'<h1>Quarterly report</h1>' + b'<p>Revenue grew across every region in the quarter.</p>' * 40 + b'</body></html>'
 )
-# never resolves: the browser serves the document itself (adr/browser.md, Documents)
+# never resolves: the browser serves the document itself (specs/browser.md, Documents)
 DOCUMENT_URL = 'http://document.invalid/page.html'
 
 type Run = Callable[[Any, Path, Path], Awaitable[Any]]

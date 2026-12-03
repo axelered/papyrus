@@ -5,7 +5,7 @@ from pydantic import ConfigDict, Discriminator, Field, PrivateAttr, Tag
 
 from server.types.common import ApiModel
 
-# typed blocks grouped in pages (adr/blocks.md, Model)
+# typed blocks grouped in pages (specs/blocks.md, Model)
 
 PageUnit = Literal['Page', 'Slide']
 

@@ -1,6 +1,6 @@
 import * as z from 'zod/mini'
 
-// mirrors server/types without bounds and validators, test/schema.test.ts fails when they drift (adr/sdk-typescript.md)
+// mirrors server/types without bounds and validators, test/schema.test.ts fails when they drift (specs/sdk-typescript.md)
 
 // - - - Enums
 

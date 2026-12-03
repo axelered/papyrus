@@ -87,7 +87,7 @@ async def _deny_all(host: str, _: int) -> list[str]:
 
 
 class BrowserService(Service):
-    """One lazily launched headless Chromium, a fresh context and pinning proxy per request (adr/browser.md)"""
+    """One lazily launched headless Chromium, a fresh context and pinning proxy per request (specs/browser.md)"""
 
     def __init__(
         self,
@@ -115,7 +115,7 @@ class BrowserService(Service):
     async def screenshot(
         self, url: str, target: Path, options: ScreenshotOptions, document: Path | None = None
     ) -> Capture:
-        """With `document`, its bytes answer the main navigation of `url` (adr/browser.md, Documents)
+        """With `document`, its bytes answer the main navigation of `url` (specs/browser.md, Documents)
 
         The source check is then skipped: the fetcher already applied the policy, or `url` is a synthetic origin.
         """
@@ -128,7 +128,7 @@ class BrowserService(Service):
         return await self._run('screenshot', url, document, context_options, shoot)
 
     async def pdf(self, url: str, target: Path, document: Path | None = None) -> Printed:
-        """Prints the whole page as A4 with backgrounds, a CSS `@page` size wins (adr/browser.md, HTML to PDF)
+        """Prints the whole page as A4 with backgrounds, a CSS `@page` size wins (specs/browser.md, HTML to PDF)
 
         `document` serves the page as for `screenshot`.
         """

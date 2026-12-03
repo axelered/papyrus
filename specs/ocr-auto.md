@@ -1,8 +1,8 @@
 # OCR Auto
 
 `readMode: auto` on `POST /v1/markdown` picks `text` or `ocr` per document with a cheap deterministic classifier,
-so scans get read and born-digital files keep the exact text. Extends `adr/ocr.md` (modes, OCR path, errors) and
-`adr/markdown.md` (text path); changes the `readMode` default from `text` to `auto`.
+so scans get read and born-digital files keep the exact text. Extends `specs/ocr.md` (modes, OCR path, errors) and
+`specs/markdown.md` (text path); changes the `readMode` default from `text` to `auto`.
 
 ## Request
 
@@ -10,7 +10,7 @@ so scans get read and born-digital files keep the exact text. Extends `adr/ocr.m
 |------------|------------------------------|---------|
 | `readMode` | `text` \| `auto` \| `ocr`    | `auto`  |
 
-- `options.readMode` in the response is the resolved mode, `text` or `ocr`, never `auto` (`adr/api.md`: options
+- `options.readMode` in the response is the resolved mode, `text` or `ocr`, never `auto` (`specs/api.md`: options
   report how the document was processed). It names the engine: markitdown or the configured backend.
 - The document class is logged at info with the request, not returned: classes and thresholds stay internal.
   todo: a response field (`source.contentClass`) if clients ask why a document was read with OCR.
@@ -73,14 +73,14 @@ if mode == ReadMode.TEXT:
 |----------------------------|-----------------------------------------------------------------------------------------|
 | `ConvertService.modernize` | `doc`, `rtf`, `odt` to `docx`; `ppt`, `odp` to `pptx`; `ods` to `xlsx`; others as is. Returns `Document(path, lookup(label))`, no second detection. Owns the former `CONVERSIONS` |
 | `MarkdownService`          | `accepts(format)` (former `MARKDOWN_FORMATS`), `read(document, target, chunking, chunks_target) -> Extracted` (markitdown or `fence_code`, chunking fused in the same worker call), `needs_ocr(document) -> bool` (logs the class), `chunk` |
-| `OcrService(render, convert, markdown)` | `configured`, `accepts(format)` (`pdf`, images, `docx`, `pptx`), `read(document, workspace, target, chunking, chunks_target) -> Extracted`: the whole OCR path of `adr/ocr.md` |
+| `OcrService(render, convert, markdown)` | `configured`, `accepts(format)` (`pdf`, images, `docx`, `pptx`), `read(document, workspace, target, chunking, chunks_target) -> Extracted`: the whole OCR path of `specs/ocr.md` |
 
 - `Extracted(title, page_count, width, height)` in `types/markdown.py`; the response `source` describes the detected
   original, filled with these facts.
 - `server/ocr/classify/__init__.py` has `needs_ocr(path, label) -> tuple[bool, str]`: picks the classifier by label
   and maps the class with `OCR_CLASSES` (`graphic`, `garbage`, `scan`). `OCR_CLASSES` lives in `classify/pdf.py`, whose early
   stop needs it; DOCX classes are a subset. Unreadable files are classed `unreadable`. The markdown worker calls it
-  (`adr/architecture.md`, Services).
+  (`specs/architecture.md`, Services).
 - The classifier runs in the markdown pool, not in `DetectService`: pdfium is not thread-safe and a crash on a hostile
   PDF must kill a worker, not the API process.
 - Coordinators receive the typed `Services`, not `Any`.
@@ -93,7 +93,7 @@ Falls back to `text` only on facts known before any model call; a backend failur
 |-------------------------------------|------------------------------|------------------------------------|
 | No backend configured               | `text`                       | `422 ocr_not_configured`           |
 | More pages than `ocr.max_pages`     | `text`, logged               | `413 too_many_pages`               |
-| Backend error, rate limit, timeout  | as `ocr`                     | `502`, `503`, `504` (`adr/ocr.md`) |
+| Backend error, rate limit, timeout  | as `ocr`                     | `502`, `503`, `504` (`specs/ocr.md`) |
 | Format without pages                | `text`                       | `text`                             |
 
 - No fallback on backend failure: `auto` reaches OCR only when the text is unusable, and `output=file` and

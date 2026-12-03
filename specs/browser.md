@@ -1,6 +1,6 @@
 # Browser Engine
 
-Headless Chromium for content that needs a real browser: `POST /v1/screenshot` of live web pages, HTML thumbnails, and HTML printed to PDF for `/v1/render` and `/v1/convert`. Extends the service kinds of `adr/architecture.md`; image output uses the shared `ImageFormat` and `MAX_IMAGE_SIDE` of `server/types/common.py` (also used by `adr/render.md`).
+Headless Chromium for content that needs a real browser: `POST /v1/screenshot` of live web pages, HTML thumbnails, and HTML printed to PDF for `/v1/render` and `/v1/convert`. Extends the service kinds of `specs/architecture.md`; image output uses the shared `ImageFormat` and `MAX_IMAGE_SIDE` of `server/types/common.py` (also used by `specs/render.md`).
 
 ## Goals
 
@@ -9,12 +9,12 @@ Headless Chromium for content that needs a real browser: `POST /v1/screenshot` o
 - One long-lived browser per container, isolated contexts per request, no process spawned per request.
 - A hostile page fails its own request (renderer crash, timeout) and never takes down the container.
 - No TCP debug port, no runtime downloads. Chromium launches at boot with `workers.warmup`, lazily without it
-  (`adr/performance.md`, Warm services).
-- HTML thumbnails (`adr/render.md`, HTML Thumbnails) screenshot materialized HTML through the Documents mechanism.
+  (`specs/performance.md`, Warm services).
+- HTML thumbnails (`specs/render.md`, HTML Thumbnails) screenshot materialized HTML through the Documents mechanism.
 - HTML to PDF for `/v1/render` and `/v1/convert` prints materialized HTML with Chromium (see HTML to PDF).
 - todo: uploaded HTML for `/v1/screenshot`.
 
-## Decision
+## Decisions
 
 Async Playwright driven from the API process, one supervised browser, one `BrowserContext` per request.
 
@@ -23,7 +23,7 @@ Async Playwright driven from the API process, one supervised browser, one `Brows
 | Async Playwright in the API process     | **Chosen**: Chromium does the work out of process, the event loop only awaits; semaphore capacity like the Remote kind |
 | Pebble pool, sync Playwright per worker | Rejected: killing a worker on timeout can orphan the driver and Chromium, N browsers cost N x 150 MB+ |
 | Raw CDP to Debian `chromium`            | Rejected: reimplements Playwright                                           |
-| Sidecar (browserless, Gotenberg)        | Rejected: second container and deployment unit (same as `adr/convert.md`)   |
+| Sidecar (browserless, Gotenberg)        | Rejected: second container and deployment unit (same as `specs/convert.md`)   |
 | LibreOffice HTML import                 | Kept for HTML to `docx` and `odt` in `/v1/convert`, which Chromium cannot write |
 
 The model mirrors Gotenberg (one supervised Chromium, context per conversion, restart after N conversions, internal
@@ -74,7 +74,7 @@ tini (PID 1)
 - Concurrency: `max(1, workers.processes // 2)` contexts (convert heuristic).
 - `--js-flags=--max-old-space-size=512` caps the V8 heap per renderer: a memory bomb crashes its renderer (`500`)
   instead of OOM-killing the container with the pebble pools.
-- Full-page captures are capped at 4096 px height (`adr/render.md`), so infinite scroll cannot exhaust memory.
+- Full-page captures are capped at 4096 px height (`specs/render.md`), so infinite scroll cannot exhaust memory.
 - Memory (measured, summed RSS of driver and browser, shared pages overcounted): about 325 MB idle, about 100 MB per
   open simple page, real sites more. Image grows by about
   1.1 GB (measured: headless shell 287 MB, system libraries and fonts 327 MB, Python package with the Node driver
@@ -103,7 +103,7 @@ Every TCP connection of the browser goes through a pinning proxy; UDP paths are 
   deny (`403`); other failures and refused upstreams answer `502`. `on_reject(host, port, status)` reports every `403`/`502`.
 - `server/utils/net.py`: `HostPolicy(allowed_hosts, allow_private, resolver)` with `check` (validate) and `resolve`
   (validate and return the pins, every resolved address in resolver order), moved out of `io/http.py` (which pins
-  with it too, `adr/architecture.md` HTTP Fetch Policy). Every resolved address must be public unless `allow_private`; `HostForbidden` subclasses `PermissionError` so `utils/proxy.py`
+  with it too, `specs/architecture.md` HTTP Fetch Policy). Every resolved address must be public unless `allow_private`; `HostForbidden` subclasses `PermissionError` so `utils/proxy.py`
   needs no `server.*` import.
 - `services/browser.py` starts one proxy per request with `HostPolicy.resolve` as `check` and passes it as the
   context proxy, so rejections are attributed to that request without credentials. A rejected top-level navigation
@@ -137,7 +137,7 @@ Every TCP connection of the browser goes through a pinning proxy; UDP paths are 
 | `format`     | `png`   | `ImageFormat`                                               |
 
 - File output: image bytes, filename `{host}.{ext}`.
-- JSON output: the envelope of `adr/api.md`; `source` holds only `uri` and `fetch` (`url` final URL after
+- JSON output: the envelope of `specs/api.md`; `source` holds only `uri` and `fetch` (`url` final URL after
   redirects, `status` main document HTTP status), `result` the image `width`, `height` and `base64` content.
 
 ### Documents
@@ -185,9 +185,9 @@ class BrowserService:
 
 ## HTML to PDF
 
-`pdf(url, target, document=None)` prints a page to a PDF file with Playwright's `page.pdf()`. It serves HTML in `/v1/render` (`adr/render.md`) and HTML to `pdf` in `/v1/convert` (`adr/convert.md`), so the same HTML gives the same PDF on both routes.
+`pdf(url, target, document=None)` prints a page to a PDF file with Playwright's `page.pdf()`. It serves HTML in `/v1/render` (`specs/render.md`) and HTML to `pdf` in `/v1/convert` (`specs/convert.md`), so the same HTML gives the same PDF on both routes.
 
-- Same request path as `screenshot`: semaphore, per-request context and proxy, Documents routing, `load` wait, 30s timeout, error mapping. The callers pass the origin of HTML Thumbnails (`adr/render.md`): the source URL for http(s) sources, `http://document.invalid/<name>` for uploads and connectors.
+- Same request path as `screenshot`: semaphore, per-request context and proxy, Documents routing, `load` wait, 30s timeout, error mapping. The callers pass the origin of HTML Thumbnails (`specs/render.md`): the source URL for http(s) sources, `http://document.invalid/<name>` for uploads and connectors.
 - Fixed print settings, no API options: `format='A4'`, `print_background=True`, `prefer_css_page_size=True` (a page's `@page` size wins), Chromium's default margins, `print` media (the `page.pdf()` default).
 - The whole document is printed: the render worker picks the page with pdfium and knows the page count. todo: `page_ranges` if long pages turn out slow.
 - The viewport is the context default (1280x720); print layout follows the A4 page width, not the viewport.
@@ -217,7 +217,7 @@ browser:
 
 Concurrency, timeout and recycle count are code heuristics like the other services.
 
-`http.locale` (`adr/architecture.md`, Request Identity) is passed as `new_context(locale=…)`: it sets
+`http.locale` (`specs/architecture.md`, Request Identity) is passed as `new_context(locale=…)`: it sets
 `Accept-Language`, `navigator.language` and `Intl` formatting, so pages that pick their language in JavaScript
 follow it too. `null` keeps the Playwright default. The header carries the bare tag (`it-IT`), unlike the fetcher's
 `it-IT,it;q=0.9`: the override wins over `extra_http_headers`, so the two are not aligned.

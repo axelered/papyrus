@@ -13,7 +13,7 @@ class SandboxError(RuntimeError):
 
 
 def harden(network: bool = False) -> None:
-    """Restricts the calling process before it loads any library; idempotent (adr/architecture.md, Worker Hardening)
+    """Restricts the calling process before it loads any library; idempotent (specs/architecture.md, Worker Hardening)
 
     Without `network`, sockets other than AF_UNIX and io_uring fail with EPERM. A no-op off Linux, where seccomp
     does not exist; on Linux every failure raises SandboxError, never a silent skip.

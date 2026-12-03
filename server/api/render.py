@@ -31,7 +31,7 @@ RENDER_FORMATS = frozenset(
     }
 )
 
-# rendered through a one-page PDF export by LibreOffice (adr/convert.md)
+# rendered through a one-page PDF export by LibreOffice (specs/convert.md)
 PDF_CONVERSIONS = frozenset(
     {
         FormatLabel.DOCX,
@@ -47,7 +47,7 @@ PDF_CONVERSIONS = frozenset(
     }
 )
 
-# HTML thumbnails show the page as on screen in a desktop browser, the viewport takes the box shape (adr/render.md)
+# HTML thumbnails show the page as on screen in a desktop browser, the viewport takes the box shape (specs/render.md)
 VIEWPORT_WIDTH = 1280
 VIEWPORT_HEIGHTS = (400, 2160)
 
@@ -96,7 +96,7 @@ async def _render[M: ThumbnailRequest | RenderRequest](
 ) -> Response:
     """Shared coordinator: materialize, detect, route, render one page, respond
 
-    `html_screenshot` renders HTML as a browser screenshot instead of printed pages (adr/render.md).
+    `html_screenshot` renders HTML as a browser screenshot instead of printed pages (specs/render.md).
     """
     services = request.app.state.services
     async with op_context(request, model) as op:

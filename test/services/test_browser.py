@@ -333,7 +333,7 @@ async def test_sandbox_failure_is_loud(site: Site, tmp_path: Path):
         await service.aclose()
 
 
-# - - - Documents (adr/browser.md): served HTML must never reach local files or bypass the policy
+# - - - Documents (specs/browser.md): served HTML must never reach local files or bypass the policy
 
 SECRET = 'PAPYRUS-SECRET-7f3a'
 DOCUMENT = 'http://document.invalid/page.html'
@@ -465,7 +465,7 @@ async def test_frame_spy_sees_embedded_content(
     assert any(SECRET in text for text in frame_texts)
 
 
-# - - - HTML to PDF (adr/browser.md)
+# - - - HTML to PDF (specs/browser.md)
 
 A4 = (595, 842)
 A5 = (420, 595)

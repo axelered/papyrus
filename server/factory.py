@@ -219,7 +219,7 @@ def create_app(settings: Settings | None = None, config: Config | None = None) -
 
     app = FastAPI(title='Axelered Papyrus', version=version.__version__, lifespan=lifespan)
     install_openapi(app)
-    # innermost; the extra MiB covers `metadata` and multipart framing (adr/architecture.md, Body Limits)
+    # innermost; the extra MiB covers `metadata` and multipart framing (specs/architecture.md, Body Limits)
     app.add_middleware(BodyLimitMiddleware, limit=lambda: int(app.state.config.limits.max_file_size) + MAX_JSON_BODY)
     # runs inside RequestIdMiddleware so the timing log line carries the request id
     app.add_middleware(TimingMiddleware, enabled=lambda: app.state.settings.timing)

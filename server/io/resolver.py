@@ -34,7 +34,7 @@ class Direction(StrEnum):
 
 
 class Resolver:
-    """Turns request locators into locations (adr/architecture.md, Locations)"""
+    """Turns request locators into locations (specs/architecture.md, Locations)"""
 
     def __init__(
         self,

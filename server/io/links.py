@@ -1,4 +1,4 @@
-"""Share link resolvers: public drive and code host links to the file they share (adr/links.md)"""
+"""Share link resolvers: public drive and code host links to the file they share (specs/links.md)"""
 
 import re
 from typing import ClassVar, Protocol

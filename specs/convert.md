@@ -2,9 +2,9 @@
 
 Conversion of office, OpenDocument, text and HTML documents with LibreOffice: internally, so existing operations can
 accept them (`doc` -> `docx` -> markdown, office -> `pdf` -> render), and publicly through `POST /v1/convert`. HTML to
-`pdf` is printed by Chromium instead (`adr/browser.md`, HTML to PDF).
-Plugs into the Pool service kind of `adr/architecture.md`; routing uses the format labels of `adr/mime.md`, the
-endpoint follows the envelope, output modes and errors of `adr/api.md`.
+`pdf` is printed by Chromium instead (`specs/browser.md`, HTML to PDF).
+Plugs into the Pool service kind of `specs/architecture.md`; routing uses the format labels of `specs/mime.md`, the
+endpoint follows the envelope, output modes and errors of `specs/api.md`.
 
 ## Goals
 
@@ -16,7 +16,7 @@ endpoint follows the envelope, output modes and errors of `adr/api.md`.
   read local files (see Security).
 - Gotenberg-like public conversion on the same engine: no new service, pool, dependency or configuration.
 
-## Decision
+## Decisions
 
 LibreOfficeKit (LOK), the in-process C API of LibreOffice used by Collabora Online, called through a small `ctypes`
 binding inside a pebble pool worker.
@@ -88,9 +88,9 @@ binding inside a pebble pool worker.
   pool starts on the first legacy request, so deployments that never convert pay no RAM.
 - Without LibreOffice (host development) legacy requests fail with `500 processing_failed`; API tests replace the
   service with a fake writing OOXML samples, end to end tests carry the `full` mark and run only in the image
-  (`adr/development.md`).
+  (`specs/development.md`).
 - The render routes convert office to `pdf` with the `PageRange=<page>` export option so only the requested page is
-  exported (`adr/render.md`); HTML renders go through the browser.
+  exported (`specs/render.md`); HTML renders go through the browser.
 
 ## Public Endpoint
 
@@ -123,7 +123,7 @@ A source converts to the formats of its own family and to PDF, never to its own 
 - Legacy formats (`doc, xls, ppt`) and `rtf` are sources only, Papyrus never produces them.
 - Not sources: PDF (LibreOffice opens it in Draw, the result is not faithful), images, `markdown`, `tsv`, `epub` and derived text formats; they have no faithful LibreOffice route.
 - `csv` targets export the active sheet only. todo: `options.sheet` (activate the sheet with openpyxl before converting).
-- HTML to `pdf` goes to `BrowserService.pdf()` (`adr/browser.md`, HTML to PDF), with the origin of HTML Thumbnails (`adr/render.md`): Chrome's print layout with JS and remote assets, the same PDF as `/v1/render` uses. Browser failures map as `/v1/screenshot`. The other HTML targets stay on LibreOffice.
+- HTML to `pdf` goes to `BrowserService.pdf()` (`specs/browser.md`, HTML to PDF), with the origin of HTML Thumbnails (`specs/render.md`): Chrome's print layout with JS and remote assets, the same PDF as `/v1/render` uses. Browser failures map as `/v1/screenshot`. The other HTML targets stay on LibreOffice.
 - HTML to `docx`/`odt` works through LOK as is, no `HTML (StarWriter)` input filter is needed.
 - `csv` input: LOK picks the import filter from the extension and detection keeps or sets `.csv` (in any case), so Calc opens it. Calc splits on semicolons by default, so `.csv` sources load with `CSV_LOAD_OPTIONS` (`44,34,76,1`: comma, `"` quotes, UTF-8, from line 1); LOK passes what follows its own load options to the import filter as `FilterOptions`. todo: semicolon separated CSV loads as one column, sniff the separator if users need it.
 - `txt` output starts with a UTF-8 BOM (LibreOffice text export).
@@ -190,7 +190,7 @@ Written to the profile `registrymodifications.xcu` (`REGISTRY`), so link paths o
 ### Network Filter
 
 Defense in depth for what configuration cannot stop: an exploit runs its own code and opens sockets directly. Every
-pool worker installs a seccomp filter on itself before loading LibreOffice (`adr/architecture.md`, Worker
+pool worker installs a seccomp filter on itself before loading LibreOffice (`specs/architecture.md`, Worker
 hardening), so conversions run with no inet sockets under the default Docker and Kubernetes profiles, without
 privileges or user namespaces. Legitimate link code gets `EPERM` and the conversion still succeeds without the
 linked content.
@@ -223,7 +223,7 @@ Passed. `test/services/test_convert.py` covers it as `full` tests, run in the im
    fetched with only the network filter or only `REGISTRY`: each layer holds on its own, the conversion succeeds.
 7. A pptx chart keeps its bars in the PDF, guarding against `DisableActiveContent`.
 
-Run with the dekit `test` task locally; CI runs them on every change (`adr/development.md`).
+Run with the dekit `test` task locally; CI runs them on every change (`specs/development.md`).
 
 ## Resources
 

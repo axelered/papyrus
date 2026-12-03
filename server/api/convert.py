@@ -17,7 +17,7 @@ _SPREADSHEETS = frozenset(
 )
 _PRESENTATIONS = frozenset({ConvertFormat.PPTX, ConvertFormat.ODP, ConvertFormat.PDF})
 
-# a source converts within its family or to pdf (adr/convert.md); pdf and images are never a source
+# a source converts within its family or to pdf (specs/convert.md); pdf and images are never a source
 TARGETS: dict[str, frozenset[ConvertFormat]] = {
     FormatLabel.DOCX: _DOCUMENTS,
     FormatLabel.DOC: _DOCUMENTS,
@@ -62,7 +62,7 @@ async def convert(request: Request) -> Response:
         check_pair(document.format, format)
         target = op.workspace.new_file(f'{document.path.stem}.{format}')
         if document.format.label == FormatLabel.HTML and format == ConvertFormat.PDF:
-            # Chromium prints HTML, the same PDF as /v1/render uses (adr/browser.md, HTML to PDF)
+            # Chromium prints HTML, the same PDF as /v1/render uses (specs/browser.md, HTML to PDF)
             with stage('print'):
                 await services.browser.pdf(document_origin(op, document), target, document=document.path)
         else:

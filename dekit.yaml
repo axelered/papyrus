@@ -64,7 +64,7 @@ tasks:
   sdk/:
     collapsed: false
 
-  # the server under test of both SDKs: runtime image, authentication on, no config file (adr/sdk-python.md)
+  # the server under test of both SDKs: runtime image, authentication on, no config file (specs/sdk-python.md)
   sdk/server:
     cmd: [
       'docker', 'run', '--rm', '--init', '--name', 'papyrus-sdk', '-p', '8003:8000', '-e', 'PAPYRUS_API_KEY=dev',

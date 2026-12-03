@@ -85,7 +85,7 @@ class PinnedBackend(httpcore.AsyncNetworkBackend):
 
     httpcore starts TLS after `connect_tcp` with the URL host as `server_hostname`, so `Host`, SNI, certificate checks
     and pooling (keyed by hostname) are unchanged. Raises `HostForbidden` and `HostUnresolvable`, which httpx leaves
-    unmapped (adr/architecture.md, HTTP Fetch Policy).
+    unmapped (specs/architecture.md, HTTP Fetch Policy).
     """
 
     def __init__(self, policy: HostPolicy, inner: httpcore.AsyncNetworkBackend | None = None):

@@ -1,6 +1,6 @@
 # Blocks
 
-`POST /v1/markdown` builds every document as typed blocks with bounding boxes and serializes the markdown from them. `options.blocks` returns the blocks as the `document` data section. Goals: clients get the document structure as data, and cite and highlight the page region a chunk or an answer comes from. Covers `text` (LiteParse, markitdown) and `ocr` (Mistral, Qwen) modes; extends `adr/markdown.md`, `adr/ocr.md` and `adr/liteparse.md`.
+`POST /v1/markdown` builds every document as typed blocks with bounding boxes and serializes the markdown from them. `options.blocks` returns the blocks as the `document` data section. Goals: clients get the document structure as data, and cite and highlight the page region a chunk or an answer comes from. Covers `text` (LiteParse, markitdown) and `ocr` (Mistral, Qwen) modes; extends `specs/markdown.md`, `specs/ocr.md` and `specs/liteparse.md`.
 
 ## Decisions
 
@@ -53,11 +53,11 @@
     ] } }
 ```
 
-- `document` is a data section (`adr/api.md`): `output=file` and `destination` give the full JSON `<stem>.json`, as with chunking; a `destination` response carries no `document`.
+- `document` is a data section (`specs/api.md`): `output=file` and `destination` give the full JSON `<stem>.json`, as with chunking; a `destination` response carries no `document`.
 - `images` has effect only with `blocks: true`. The markdown always writes `![annotation]()` for images, so `content` and chunks never carry base64.
 - Images are opt-in because base64 makes a response several MB per document.
 - Blocks are always built; `blocks: false` only skips writing and returning the section.
-- Null fields are omitted as everywhere in the API (`adr/api.md`): no `bbox` without layout, no `index` without pages, no `imageUrl` without `embed`.
+- Null fields are omitted as everywhere in the API (`specs/api.md`): no `bbox` without layout, no `index` without pages, no `imageUrl` without `embed`.
 - Readers write the section as `<stem>.document.json` in the workspace (`Outputs` of the markdown worker, `document_target` of `OcrService.read`), read back into the response.
 
 ## Readers
@@ -122,9 +122,9 @@ class OcrAdapter(ABC):
 
 `server/blocks/serialize.py`: `to_markdown(document, sha256, reader) -> str`, filling `offset` and `id` in place.
 
-- Each page with an `index` opens with its marker (`adr/ocr.md`, Page Markers); blocks and pages are joined by a blank line; empty blocks are dropped from `children`, except code (an empty code file is still fenced).
+- Each page with an `index` opens with its marker (`specs/ocr.md`, Page Markers); blocks and pages are joined by a blank line; empty blocks are dropped from `children`, except code (an empty code file is still fenced).
 - No cleanup pass after writing, it would shift the offsets: content is normalized per block before it is written (stripped, `\r\n` to `\n`).
-- `HeaderBlock` writes `#` × `level` (at least 1), `CodeBlock` its fence (`fence()` of `adr/markdown.md`, Code), `ImageBlock` `![annotation]()` with `[`, `]` and `\` escaped.
+- `HeaderBlock` writes `#` × `level` (at least 1), `CodeBlock` its fence (`fence()` of `specs/markdown.md`, Code), `ImageBlock` `![annotation]()` with `[`, `]` and `\` escaped.
 - Invariant, tested on every reader: `content[offset.lower:offset.upper]` is the block's serialized text.
 
 ## Pipeline
@@ -138,7 +138,7 @@ class OcrAdapter(ABC):
 - Request model and OpenAPI: `blocks`, `images` (`ImageMode` enum), the `document` section with the block union as named components.
 - Python and TypeScript SDKs: `blocks` and `images` options, `ImageMode`, the block models and `document` on the markdown response; parity tests cover them (the TypeScript one ignores zod spellings: closed tuples, record key types, the uuid pattern, the union discriminator).
 - Bruno: a PDF in `text` with blocks, a PDF page with `images: embed`, Mistral blocks from a real Mistral response; every response echo carries `blocks` and `images`.
-- Docs: markdown (Cite and highlight with blocks, offsets in code points vs UTF-16), OCR and SDK guides; `adr/markdown.md`, `adr/ocr.md` (adapter contract, page markers from the serializer), `adr/liteparse.md` (`extract_blocks`, out of scope line).
+- Docs: markdown (Cite and highlight with blocks, offsets in code points vs UTF-16), OCR and SDK guides; `specs/markdown.md`, `specs/ocr.md` (adapter contract, page markers from the serializer), `specs/liteparse.md` (`extract_blocks`, out of scope line).
 
 ## Tests
 

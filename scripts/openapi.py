@@ -3,7 +3,7 @@
     uv run python scripts/openapi.py               # to stdout
     uv run python scripts/openapi.py openapi.json  # to a file
 
-The spec is generated, never committed (adr/api.md). No config, keys or services are needed.
+The spec is generated, never committed (specs/api.md). No config, keys or services are needed.
 """
 
 import argparse

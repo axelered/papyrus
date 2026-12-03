@@ -117,7 +117,7 @@ def convert_to_markdown(source: str, out: Outputs) -> str | None:
 
 
 def read_pdf(source: str, out: Outputs, pages: PageRange | None = None) -> int:
-    """Pool worker: the PDF text layer read by LiteParse as layout blocks (adr/blocks.md); returns the page count
+    """Pool worker: the PDF text layer read by LiteParse as layout blocks (specs/blocks.md); returns the page count
 
     LiteParse ignores selected pages past the end, so the selection is checked against its page count.
     """
@@ -126,7 +126,7 @@ def read_pdf(source: str, out: Outputs, pages: PageRange | None = None) -> int:
     from server.blocks.block import PagedDocument
     from server.blocks.liteparse import page_blocks
 
-    # adr/liteparse.md, PDF Reader: text layer only, headers and footers kept as in OCR; building one is about 0.1 ms
+    # specs/liteparse.md, PDF Reader: text layer only, headers and footers kept as in OCR; building one is about 0.1 ms
     parser = LiteParse(
         ocr_enabled=False,
         output_format='markdown',
@@ -234,8 +234,8 @@ class MarkdownService(Service):
     ) -> Extracted:
         """Writes the text stored in the file to `target`, chunked in the same worker call
 
-        `pages` selects PDF pages; the caller rejects it for other formats (adr/liteparse.md, Page Range).
-        `document_target` receives the blocks as JSON (adr/blocks.md), with image bytes when `images` is set; `sha256`
+        `pages` selects PDF pages; the caller rejects it for other formats (specs/liteparse.md, Page Range).
+        `document_target` receives the blocks as JSON (specs/blocks.md), with image bytes when `images` is set; `sha256`
         of the source as received keys the block ids.
         """
         value = document.format
