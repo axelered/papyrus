@@ -22,13 +22,13 @@ RUN PAPYRUS_ASSETS_DIR=/app/assets /app/.venv/bin/python -m scripts.prefetch && 
 # shared by dev and runtime so tests run against the same system libraries as prod
 FROM python:3.14-slim AS base
 
-# LibreOffice is driven in-process through LibreOfficeKit (adr/convert.md), only the headless components
+# LibreOffice is driven in-process through LibreOfficeKit (specs/convert.md), only the headless components
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-liberation tini \
     && rm -rf /var/lib/apt/lists/*
 
-# chrome-headless-shell with its system libraries and fonts, installed by the locked playwright (adr/browser.md)
+# chrome-headless-shell with its system libraries and fonts, installed by the locked playwright (specs/browser.md)
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 RUN --mount=type=bind,from=deps,source=/app/.venv,target=/app/.venv \
     /app/.venv/bin/playwright install --with-deps --only-shell chromium \
@@ -44,7 +44,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PAPYRUS_ASSETS_DIR=/app/assets
 
 
-# local and CI testing: server, test and scripts are bind-mounted at run time (adr/development.md)
+# local and CI testing: server, test and scripts are bind-mounted at run time (specs/development.md)
 FROM base AS dev
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.30 /uv /bin/uv
@@ -80,6 +80,6 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=15s \
 # single process on purpose: --workers would multiply pools and split the admission limit
 CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "30"]
 
-# last so a new watermark never invalidates cached layers (adr/development.md)
+# last so a new watermark never invalidates cached layers (specs/development.md)
 ARG WATERMARK=
 ENV WATERMARK=$WATERMARK

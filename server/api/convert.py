@@ -17,7 +17,7 @@ _SPREADSHEETS = frozenset(
 )
 _PRESENTATIONS = frozenset({ConvertFormat.PPTX, ConvertFormat.ODP, ConvertFormat.PDF})
 
-# a source converts within its family or to pdf (adr/convert.md); pdf and images are never a source
+# a source converts within its family or to pdf (specs/convert.md); pdf and images are never a source
 TARGETS: dict[str, frozenset[ConvertFormat]] = {
     FormatLabel.DOCX: _DOCUMENTS,
     FormatLabel.DOC: _DOCUMENTS,

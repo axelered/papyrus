@@ -7,7 +7,7 @@ is processed as the document it names.
 ## Goals
 
 - A share link behaves as the file it shares on every endpoint that materializes a source (`/v1/markdown`,
-  `/v1/thumbnail`, `/v1/render`, `/v1/inspect`); detection and routing stay content-based (`adr/mime.md`).
+  `/v1/thumbnail`, `/v1/render`, `/v1/inspect`); detection and routing stay content-based (`specs/mime.md`).
 - A link that cannot be resolved to a file fails explicitly; the viewer or login page is never processed.
 - Every request a resolver triggers goes through the same SSRF policy as the source fetch.
 - The resolver contract already fits authenticated, API-driven flows (OAuth) without a signature change.
@@ -89,7 +89,7 @@ async def stream(self, url: httpx.URL, headers: Mapping[str, str] = {},
 - Drive `/file/d/` links are uploaded files: the download returns the original bytes and magika detects the type.
   `confirm=t` skips the virus scan interstitial of large files.
 - Google native docs have no file; they always export to OOXML: lossless for markdown and chunking (Sheets keep
-  their tables), and render routes OOXML through LibreOffice (`adr/convert.md`).
+  their tables), and render routes OOXML through LibreOffice (`specs/convert.md`).
 - Folder URLs of a known provider (`drive.google.com/drive/folders/...`, Dropbox `/sh/`, GitHub `tree/`) raise
   `422 unsupported_uri`.
 - OneDrive and SharePoint `download=1` works only for "anyone with the link" shares; anything else hits the HTML

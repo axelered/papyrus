@@ -1,6 +1,6 @@
 # LiteParse
 
-LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reader of PDFs in `POST /v1/markdown`, and `options.pageRange` selects the pages to read in every mode where the reader has pages. markitdown keeps every other format (`adr/markdown.md`). OCR stays with `adr/ocr.md` and `adr/ocr-local.md`. Status: PDF reader and page range implemented. Benchmark: `test/benchmarks/liteparse/` (its README maps the script); outputs stay in `.nogit/`.
+LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reader of PDFs in `POST /v1/markdown`, and `options.pageRange` selects the pages to read in every mode where the reader has pages. markitdown keeps every other format (`specs/markdown.md`). OCR stays with `specs/ocr.md` and `specs/ocr-local.md`. Status: PDF reader and page range implemented. Benchmark: `test/benchmarks/liteparse/` (its README maps the script); outputs stay in `.nogit/`.
 
 ## Why
 
@@ -23,19 +23,19 @@ LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reade
 |---|---|---|
 | `output_format` | `markdown` | Per-page markdown in `pages[].markdown` |
 | `ocr_enabled` | `False` | Scans belong to `ocr` mode |
-| `keep_headers_footers` | `True` | `adr/ocr.md` keeps them (letterheads, VAT and invoice numbers); LiteParse strips them by default |
+| `keep_headers_footers` | `True` | `specs/ocr.md` keeps them (letterheads, VAT and invoice numbers); LiteParse strips them by default |
 | `extract_links` | default (`True`) | Links as `[text](url)`, as markitdown |
 | `target_pages` | the normalized `pageRange`, when set | Only the selected pages are parsed |
 | `quiet` | `True` | No progress output in the worker |
-| `extract_blocks` | `True` | Layout blocks with boxes, rendered by `server/blocks/liteparse.py` (`adr/blocks.md`) |
+| `extract_blocks` | `True` | Layout blocks with boxes, rendered by `server/blocks/liteparse.py` (`specs/blocks.md`) |
 | `extract_images` | `options.images: embed` | Bytes of the figure blocks |
 
-- Screenshots and word boxes are off. Images only with `images: embed`; block boxes are in `document` (`adr/blocks.md`).
-- Output: each page starts with `<!-- Page number: N -->` (`adr/ocr.md`, Page Markers), `N` the page's number in the document; pages are joined by a blank line. `chunks[].page` follows from the markers as in `ocr` mode. The page markdown is serialized from the layout blocks, not taken from `pages[].markdown`; it equals LiteParse's own but for image references (`![]()`) and rules.
+- Screenshots and word boxes are off. Images only with `images: embed`; block boxes are in `document` (`specs/blocks.md`).
+- Output: each page starts with `<!-- Page number: N -->` (`specs/ocr.md`, Page Markers), `N` the page's number in the document; pages are joined by a blank line. `chunks[].page` follows from the markers as in `ocr` mode. The page markdown is serialized from the layout blocks, not taken from `pages[].markdown`; it equals LiteParse's own but for image references (`![]()`) and rules.
 - `source.title` stays omitted for PDFs: markitdown sets none either.
 - Errors: LiteParse `ParseError` (corrupt, encrypted, mislabeled) is `415 unsupported_format`, as markitdown failures; anything else is `500 processing_failed`.
 - Dependencies: add `liteparse`; drop the `pdf` extra of markitdown (pdfminer, its only PDF backend). The wheel bundles its own pdfium next to `pypdfium2`. 2.21.3 ships `manylinux_2_28` wheels for amd64 and arm64.
-- todo: add LiteParse and its bundled pdfium to `adr/license.md` once `feat/license` is merged.
+- todo: add LiteParse and its bundled pdfium to `specs/license.md` once `feat/license` is merged.
 
 ## Page Range
 
@@ -47,7 +47,7 @@ LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reade
 - A page past the end is `422 page_out_of_range` (`PageOutOfRange`, as `/v1/render`). No silent clipping. `ocr` checks it after rendering the first selected page, before any model call; `text` checks it in the worker against LiteParse's `total_pages`, which ignores pages past the end, instead of opening the PDF twice.
 - Images have one page: only `1` is in range.
 - `source.pageCount` stays the page count of the whole document.
-- `ocr.max_pages` counts the selected pages: a long document is read in slices. This replaces the on-hold `options.pages` of `adr/ocr.md`.
+- `ocr.max_pages` counts the selected pages: a long document is read in slices. This replaces the on-hold `options.pages` of `specs/ocr.md`.
 
 ### Formats
 
@@ -79,7 +79,7 @@ Pages exist only where the reader has them:
 - Request model and OpenAPI: `pageRange` in the markdown options, `page_out_of_range` and `page_range_unsupported` in the route errors.
 - Python SDK (`page_range`) and TypeScript SDK (`pageRange`).
 - Bruno: the uploaded PDF example with page markers, `pageRange` on a PDF in `text` mode, `page_out_of_range`, and `page_range_unsupported` on a CSV. Responses are real ones from a server without OCR, so the DOCX case is described, not shown.
-- Docs: markdown and OCR guides; `adr/markdown.md` (PDF reader), `adr/ocr.md` (`options.pages` replaced, page markers in `text` mode).
+- Docs: markdown and OCR guides; `specs/markdown.md` (PDF reader), `specs/ocr.md` (`options.pages` replaced, page markers in `text` mode).
 
 ## Tests
 
@@ -103,5 +103,5 @@ markitdown against LiteParse 2.21 without OCR (`ocr_enabled=False`, headers and 
 ## Out of Scope
 
 - LiteParse for non-PDF formats, its OCR backends and its table model.
-- Open ended ranges, page ranges on formats without pages, per page routing in `auto` (`adr/ocr-auto.md`).
-- Word boxes in the API (block boxes are in `adr/blocks.md`).
+- Open ended ranges, page ranges on formats without pages, per page routing in `auto` (`specs/ocr-auto.md`).
+- Word boxes in the API (block boxes are in `specs/blocks.md`).

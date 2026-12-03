@@ -15,7 +15,7 @@ from server.blocks.block import (
     TextBlock,
 )
 
-# page markers (adr/ocr.md, Page Markers): the unit and the page number from 1
+# page markers (specs/ocr.md, Page Markers): the unit and the page number from 1
 MARKER = re.compile(r'<!--\s*(Page|Slide) number:\s*(\d+)\s*-->')
 # line breaks as markdown-it reads them, so its line numbers index our lines
 _NEWLINE = re.compile(r'\r\n?')
@@ -28,7 +28,7 @@ def _parser() -> MarkdownIt:
 
 
 def markdown_to_document(markdown: str, title: str | None = None, images: bool = False) -> PagedDocument:
-    """Blocks of markdown, one per top level token (adr/blocks.md, Markdown Parser)
+    """Blocks of markdown, one per top level token (specs/blocks.md, Markdown Parser)
 
     Page markers split the pages; without markers the document is one page without `index`. Lines no token covers
     (link reference definitions) become text blocks, so no source text is lost. `images` keeps `data:` image URLs.

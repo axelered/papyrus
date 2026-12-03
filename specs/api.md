@@ -1,7 +1,7 @@
 # API Contract
 
 Uniform request and response shapes for every operation, and an OpenAPI document that describes all fields and
-replies. Extends the request contract and outputs of `adr/architecture.md`; operation ADRs only define their options
+replies. Extends the request contract and outputs of `specs/architecture.md`; operation ADRs only define their options
 and data sections.
 
 ## Goals
@@ -46,10 +46,10 @@ Shared by `source` and `result`.
 
 | Field       | Type   | Notes                                                                           |
 |-------------|--------|---------------------------------------------------------------------------------|
-| `uri`       | str?   | The location's `display` form (`adr/architecture.md` Locations), never a secret. Source: the `source`. Result: the `destination`, absent when inline |
+| `uri`       | str?   | The location's `display` form (`specs/architecture.md` Locations), never a secret. Source: the `source`. Result: the `destination`, absent when inline |
 | `name`      | str    | File name (source: materialized name; result: produced name)                    |
 | `size`      | int    | Bytes                                                                           |
-| `mimeType`  | str    | Explicit format MIME or magika MIME for derived formats (`adr/mime.md`)         |
+| `mimeType`  | str    | Explicit format MIME or magika MIME for derived formats (`specs/mime.md`)         |
 | `extension` | str    | Normalized extension                                                            |
 | `label`     | str    | Papyrus format label or magika label; the language for code                     |
 | `group`     | enum   | `FormatGroup`                                                                   |
@@ -103,7 +103,7 @@ inline JSON body, `result.content` included). The stored file is then self-descr
 | `/v1/screenshot`          | `uri`, `fetch` only                     | `<host>.<ext>`, `width`, `height`, `base64`| none       |
 | `/v1/inspect`             | none                                    | none                                       | `checks`   |
 
-- Ops that produce no artifact (`/v1/inspect`, `adr/inspect.md`) omit `result` and reject `output` and
+- Ops that produce no artifact (`/v1/inspect`, `specs/inspect.md`) omit `result` and reject `output` and
   `destination`; their findings are data sections and their response model is not an `OpResponse` subclass.
 
 - `pageCount` stays omitted for office and HTML render input (only the requested page is exported).
@@ -134,7 +134,7 @@ Example, `/v1/render` with `destination`:
 
 ## Errors
 
-The problem+json shape of `adr/architecture.md` is unchanged except for camelCase `loc` in `errors`.
+The problem+json shape of `specs/architecture.md` is unchanged except for camelCase `loc` in `errors`.
 
 - `Problem` component (`utils/problem.py`): `type`, `title`, `status`, `detail?`, `code`, `retryable`,
   `errors?: [{loc, msg, type}]`.
@@ -164,7 +164,7 @@ Aligned with the codes of the idp error catalog (`unreadable_file`, `file_too_co
 - It is fixed per code, never per request, so clients can keep a table: `ProblemError.retryable` is a property defaulting to `status >= 500` (`default_retryable`); `DeadlineExceeded` overrides it to `false`. `problem()` applies the same default to handler codes without a class (`not_found`, `http_error`).
 - `true`: every 5xx (`internal_error`, `processing_failed`, `source_fetch_failed`, `destination_failed`, `ocr_failed`, `ocr_rate_limited`, `queue_full`, `not_ready`, `processing_timeout`). `false`: every 4xx and `deadline_exceeded`.
 - `processing_failed` is `true` because a crash cannot be told apart from a cause in the file; a crash proven deterministic gets its own `4xx` code instead.
-- SDKs expose it as `APIError.retryable` (`None`/`undefined` when the body is not a Papyrus problem, never guessed from the status). Their automatic retries are unchanged (`adr/sdk-python.md`, Retries): documents are expensive to process twice.
+- SDKs expose it as `APIError.retryable` (`None`/`undefined` when the body is not a Papyrus problem, never guessed from the status). Their automatic retries are unchanged (`specs/sdk-python.md`, Retries): documents are expensive to process twice.
 
 ### Format and Timeout Codes
 
@@ -173,7 +173,7 @@ Aligned with the codes of the idp error catalog (`unreadable_file`, `file_too_co
 - `422 file_too_complex`: local work on the file exceeded the step timeout of its pool (`pool_errors()` on `PoolTimeout`: convert, markdown, render, classifier). The same input fails again; the fix is a smaller input or a `pageRange`. A CPU-starved host can push a borderline file over the limit: accepted.
 - `504 processing_timeout`: an external dependency was too slow and may be faster later: an OCR backend call, a browser capture.
 - `504 deadline_exceeded`: unchanged, the request budget of `limits.deadline`.
-- Breaking change, shipped in the next minor release (the changelog is the commit subjects, `adr/development.md`): corrupt and encrypted files move from `415 unsupported_format` to `422 unreadable_file`, local timeouts from `504 processing_timeout` to `422 file_too_complex`.
+- Breaking change, shipped in the next minor release (the changelog is the commit subjects, `specs/development.md`): corrupt and encrypted files move from `415 unsupported_format` to `422 unreadable_file`, local timeouts from `504 processing_timeout` to `422 file_too_complex`.
 
 ### Surfaces
 

@@ -9,7 +9,7 @@ MAX_PAGE = 100_000
 
 @dataclass(frozen=True)
 class PageRange:
-    """Pages selected by `options.pageRange` (adr/liteparse.md, Page Range), from 1
+    """Pages selected by `options.pageRange` (specs/liteparse.md, Page Range), from 1
 
     Kept as sorted, merged spans and never expanded: only the pages of the document are ever listed (`numbers`).
     Page numbers are bounded by `MAX_PAGE`.

@@ -5,7 +5,7 @@
 .ruff_cache
 .pytest_cache
 **/__pycache__
-adr
+specs
 test
 sdk
 *.local*

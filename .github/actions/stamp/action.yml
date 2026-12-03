@@ -1,5 +1,5 @@
 # Stamps the version of the checked out vX.Y.Z tag into every package: the one list of version files
-# (adr/development.md, Versioning)
+# (specs/development.md, Versioning)
 name: stamp
 description: Write the version of the tagged HEAD into the server and SDK version files
 

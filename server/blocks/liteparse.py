@@ -6,7 +6,7 @@ from server.blocks.bbox import BoundingBox
 from server.blocks.block import CodeBlock, DataBlock, HeaderBlock, ImageBlock, PageBlock, TableBlock, TextBlock
 
 # LiteParse page and layout blocks are duck typed (liteparse.types.ParsedPage, LayoutBlock): only the markdown worker
-# imports LiteParse (adr/blocks.md, LiteParse)
+# imports LiteParse (specs/blocks.md, LiteParse)
 
 
 def page_blocks(page: Any, images: Mapping[str, Any] | None = None) -> PageBlock:

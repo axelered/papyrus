@@ -34,7 +34,7 @@ class Delivered:
 
 
 class Location:
-    """A resolved source or destination; each storage type reports its own facts (adr/architecture.md, Locations)
+    """A resolved source or destination; each storage type reports its own facts (specs/architecture.md, Locations)
 
     `display` never carries secrets: it is used in responses, logs and problem details.
     """
@@ -191,7 +191,7 @@ _UPLOAD_CHUNK = 1024 * 1024
 
 
 def presigned_client(config: HttpConfig) -> httpx.AsyncClient:
-    """Client of presigned URLs: trusted, so no host guard; never follows redirects (adr/architecture.md, Locations)
+    """Client of presigned URLs: trusted, so no host guard; never follows redirects (specs/architecture.md, Locations)
 
     Like s3fs, it honours the environment proxy and CA bundle.
     """

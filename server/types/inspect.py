@@ -24,7 +24,7 @@ class InspectRequest(SourceRequest):
 
 
 class InspectResponse(ApiModel):
-    """No artifact is produced, so there is no `result` (adr/inspect.md)"""
+    """No artifact is produced, so there is no `result` (specs/inspect.md)"""
 
     source: Source = Field(description='The input document')
     options: InspectOptions = Field(description=RESOLVED)

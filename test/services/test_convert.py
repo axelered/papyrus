@@ -105,7 +105,7 @@ async def test_converts_to_pdf(service: ConvertService, make_document: DocumentF
     assert target.read_bytes().startswith(b'%PDF-')
 
 
-# - - - Public targets (adr/convert.md)
+# - - - Public targets (specs/convert.md)
 
 
 _TEXT_ENTRIES = {
@@ -339,7 +339,7 @@ async def test_does_not_embed_local_linked_images(
     assert _pdf_image_sizes(target) == []
 
 
-@pytest.mark.xfail(strict=True, reason='SVG import loads <image href> outside the link manager (adr/convert.md)')
+@pytest.mark.xfail(strict=True, reason='SVG import loads <image href> outside the link manager (specs/convert.md)')
 async def test_does_not_embed_local_images_referenced_by_svg(
     service: ConvertService, make_document: DocumentFactory, tmp_path: Path, local_image: Path
 ):
@@ -415,7 +415,7 @@ async def test_timeout_kills_worker_and_next_worker_converts(make_document: Docu
         await service.aclose()
 
 
-# - - - Single page PDF export (adr/render.md)
+# - - - Single page PDF export (specs/render.md)
 
 
 def _pdf_texts(path: Path) -> list[str]:

@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 from pydantic.alias_generators import to_camel
 
-# mirrors server/types without bounds and validators, test/test_schema.py fails when they drift (adr/sdk-python.md)
+# mirrors server/types without bounds and validators, test/test_schema.py fails when they drift (specs/sdk-python.md)
 
 
 class ImageFormat(StrEnum):

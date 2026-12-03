@@ -48,7 +48,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["test"]
 pythonpath = ["."]
-# the image runs `pytest -m "not live"` to include full tests (adr/development.md)
+# the image runs `pytest -m "not live"` to include full tests (specs/development.md)
 addopts = "-m 'not full and not live'"
 markers = [
     "full: needs the dev image (LibreOffice), deselected on the host",

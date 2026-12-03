@@ -44,7 +44,7 @@ emojis. The README keeps its emoji headings; the docs site does not use them.
 - Contract: `scripts/openapi.py` output, with complete `Field(description=…)` on every wire model.
 - Operator settings: `config.example.yml` and the env variables documented in it.
 - Endpoint docs and examples: `bruno/`.
-- Behavior: the code under `server/` and the operation ADRs in `adr/`.
+- Behavior: the code under `server/` and the operation ADRs in `specs/`.
 
 ## Structure
 

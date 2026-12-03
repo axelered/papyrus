@@ -58,7 +58,7 @@ def _markitdown():
 def _liteparse():
     from liteparse import LiteParse
 
-    # headers and footers kept, as markitdown and adr/ocr.md keep them
+    # headers and footers kept, as markitdown and specs/ocr.md keep them
     parser = LiteParse(ocr_enabled=False, output_format='markdown', keep_headers_footers=True, quiet=True)
     return lambda path: parser.parse(path).text
 

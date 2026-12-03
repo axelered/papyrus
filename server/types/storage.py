@@ -10,7 +10,7 @@ _CONNECTION_FIELDS = ('endpoint', 'region', 'access_key_id', 'secret_access_key'
 class S3Connection(ApiModel):
     """How to reach S3 or an S3-compatible store; a connector in `config.yml`, an inline connection in a request
 
-    Validated by name (snake_case) in YAML and by alias (camelCase) in JSON (adr/architecture.md, Locations).
+    Validated by name (snake_case) in YAML and by alias (camelCase) in JSON (specs/architecture.md, Locations).
     """
 
     model_config = ConfigDict(extra='forbid')

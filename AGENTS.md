@@ -1,6 +1,6 @@
 # Papyrus
 
-A stateless document API by Axelered: each request reads one Source and runs one Operation on it (markdown, convert, render, thumbnail, screenshot, inspect), returning or uploading the Result. Vocabulary: `GLOSSARY.md`, use its terms in code, API, specs and docs. Specs: `adr/`, start from `adr/architecture.md`; each lists its Known Issues. Roadmap and tickets: `TODO.md`, read its header before adding, ticking or editing items; track macro tasks only and ask when unsure.
+A stateless document API by Axelered: each request reads one Source and runs one Operation on it (markdown, convert, render, thumbnail, screenshot, inspect), returning or uploading the Result. Vocabulary: `GLOSSARY.md`, use its terms in code, API, specs and docs. Specs: `specs/`, start from `specs/architecture.md`; each holds its Decisions and Known Issues. Roadmap and tickets: `TODO.md`, read its header before adding, ticking or editing items; track macro tasks only and ask when unsure.
 
 ## Commands
 
@@ -15,15 +15,15 @@ A stateless document API by Axelered: each request reads one Source and runs one
 ## Code Map
 
 - `server/main.py` ASGI entrypoint; `factory.py` builds the app and the Services from `config.py`; `errors.py` the catalog of Error Codes; `auth.py` the API Key
-- `server/api/` one route module per Operation; `request.py` (`op_context`: Admission, Deadline, Workspace, Locators) and `output.py` (Envelope, Output Modes) shared by all (`adr/api.md`)
-- `server/types/` wire models per Operation on `ApiModel` (`adr/api.md`)
-- `server/services/` the Services on `base.py`: detect, markdown, chunking, convert (LibreOfficeKit in `lok.py`), render, browser, ocr (`adr/architecture.md` Services)
-- `server/io/` Locators and Locations, HTTP fetch, Shared Links, the Workspace (`adr/architecture.md` Locations, `adr/links.md`)
-- `server/blocks/` the Block model, readers to Blocks and the serializer (`adr/blocks.md`)
-- `server/ocr/` OCR Adapters and Classifiers (`adr/ocr.md`, `adr/ocr-auto.md`)
+- `server/api/` one route module per Operation; `request.py` (`op_context`: Admission, Deadline, Workspace, Locators) and `output.py` (Envelope, Output Modes) shared by all (`specs/api.md`)
+- `server/types/` wire models per Operation on `ApiModel` (`specs/api.md`)
+- `server/services/` the Services on `base.py`: detect, markdown, chunking, convert (LibreOfficeKit in `lok.py`), render, browser, ocr (`specs/architecture.md` Services)
+- `server/io/` Locators and Locations, HTTP fetch, Shared Links, the Workspace (`specs/architecture.md` Locations, `specs/links.md`)
+- `server/blocks/` the Block model, readers to Blocks and the serializer (`specs/blocks.md`)
+- `server/ocr/` OCR Adapters and Classifiers (`specs/ocr.md`, `specs/ocr-auto.md`)
 - `server/utils/` process pools, sandbox, egress (`net.py`, `proxy.py`), problems, timing
 - `test/` mirrors `server/`; sample documents in `test/data/`, shared fixtures in `test/fixtures/`
-- `sdk/python/`, `sdk/typescript/` the SDKs, each its own project (`adr/sdk-python.md`, `adr/sdk-typescript.md`)
+- `sdk/python/`, `sdk/typescript/` the SDKs, each its own project (`specs/sdk-python.md`, `specs/sdk-typescript.md`)
 - `bruno/` the API collection, `docs/` the public guides (shipped whole in the docs bundle: nothing internal), `chart/` the Helm chart, `scripts/` prefetch, OpenAPI export and benchmarks
 
 ## Code Rules

@@ -1,8 +1,8 @@
 # Python SDK
 
-Official Python client of the Papyrus API, published on PyPI as `papyrus-sdk`. It wraps the contract of `adr/api.md` and adds no behavior of its own.
+Official Python client of the Papyrus API, published on PyPI as `papyrus-sdk`. It wraps the contract of `specs/api.md` and adds no behavior of its own.
 
-Reference for the rules shared by every SDK: options, errors, retries, probes and versions. `adr/sdk-typescript.md` lists only its differences.
+Reference for the rules shared by every SDK: options, errors, retries, probes and versions. `specs/sdk-typescript.md` lists only its differences.
 
 ## Goals
 
@@ -49,7 +49,7 @@ sdk/python/
 - Tests import nothing from `server/` or the root `test/`: fixtures (server under test, OpenAPI document, both clients) live in `sdk/python/test/conftest.py`, the `Server` and `problem` helpers and the documents in `sdk/python/test/support.py`, and `test/fixtures/sdk.py` is deleted. Documents are built by hand (PDFs as in the TypeScript tests), images are checked by magic bytes and reported size: no Pillow or pdfium in the dev group. The sdist excludes `test/`.
 - `ruff.toml` stays the only Ruff config, with `[per-file-target-version] "sdk/python/**" = "py311"` so it rejects newer syntax, tests included since they run on 3.11.
 - `.dockerignore` excludes `sdk`. Only the Ruff steps of the server check mount `./sdk:/app/sdk:ro`; dekit `docker/test` and the server pytest step no longer do.
-- `LICENSE` is a copy of the root file (PEP 639 forbids `..` in `license-files`). `NOTICE` carries product, copyright and license only: the wheel redistributes no third party component and does not ship `adr/license.md`.
+- `LICENSE` is a copy of the root file (PEP 639 forbids `..` in `license-files`). `NOTICE` carries product, copyright and license only: the wheel redistributes no third party component and does not ship `specs/license.md`.
 
 ## Client
 
@@ -144,7 +144,7 @@ PapyrusError
 ```
 
 - One `APIError` for every problem: `code` is the stable contract, a class per code would add about 20 classes to keep aligned. `code` is `None` when the response is not `problem+json` (e.g. a proxy `413`).
-- `retryable` is the problem's flag (adr/api.md, Retryable), `None` with `code`. It is informative: the Retries table below decides what the client repeats on its own.
+- `retryable` is the problem's flag (specs/api.md, Retryable), `None` with `code`. It is informative: the Retries table below decides what the client repeats on its own.
 - `httpx` exceptions never escape, they are the `__cause__`.
 - Misuse raises built-ins: `TypeError`, `ValueError`, `NotImplementedError`, `FileNotFoundError`.
 
@@ -170,7 +170,7 @@ Operations are safe to repeat, but expensive: only failures where the server did
 
 ## Versioning and Compatibility
 
-- Released with the server, same version, to PyPI with Trusted Publishing (`adr/development.md`, Release).
+- Released with the server, same version, to PyPI with Trusted Publishing (`specs/development.md`, Release).
 - SDK `X.Y` is guaranteed with server `X.Y`. Newer servers work while they only add fields; new enum values require upgrading the SDK. No runtime version check.
 - `version.py` keeps the `0.0.0` placeholder in git, as `server/version.py`.
 
@@ -187,16 +187,16 @@ Operations are safe to repeat, but expensive: only failures where the server did
 
 - The server under test is the runtime image with authentication on and no config file: dekit `sdk/server` (`papyrus` image, port 8003, `PAPYRUS_API_KEY=dev`, deps `docker/build-prod`), the same in CI.
 - dekit task `sdk/python`: deps `sdk/server`, `PAPYRUS_BASE_URL=http://localhost:8003`, `PAPYRUS_API_KEY=dev`, runs `uv run --directory sdk/python pytest`, i.e. 1 to 5 once. No shell script: dekit runs on Windows too.
-- CI: `_sdk_python.yml` (`adr/development.md`) runs 1 to 5 on 3.11 and 3.14, then 6.
+- CI: `_sdk_python.yml` (`specs/development.md`) runs 1 to 5 on 3.11 and 3.14, then 6.
 
 ## Documentation
 
 - `sdk/python/README.md`: install, a sync and an async example, `source=` versus `file=` with the untrusted input warning, errors.
-- `docs/python.mdx` in the SDKs group, with `docs/meta.json` and the structure table of `adr/docs.md`. Docs go out with every tag, so the SDK must be on PyPI before the next one: until then `pip install papyrus-sdk` gets an empty `0.0.0` placeholder.
+- `docs/python.mdx` in the SDKs group, with `docs/meta.json` and the structure table of `specs/docs.md`. Docs go out with every tag, so the SDK must be on PyPI before the next one: until then `pip install papyrus-sdk` gets an empty `0.0.0` placeholder.
 - Bruno is unaffected, the API does not change.
 
 ## Out of Scope
 
-- todo: add `hatchling` (MIT) to the development table of `adr/license.md` once `feat/license` is merged.
+- todo: add `hatchling` (MIT) to the development table of `specs/license.md` once `feat/license` is merged.
 - todo: disk uploads in `AsyncPapyrus`, multiple file parts, `GET /`.
-- SDKs in languages other than Python and TypeScript (`adr/sdk-typescript.md`).
+- SDKs in languages other than Python and TypeScript (`specs/sdk-typescript.md`).

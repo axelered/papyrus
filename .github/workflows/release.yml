@@ -1,4 +1,4 @@
-# Release on demand: checks, tag, image and SDK publishes, GitHub release (adr/development.md, Release)
+# Release on demand: checks, tag, image and SDK publishes, GitHub release (specs/development.md, Release)
 name: release
 
 on:

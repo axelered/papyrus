@@ -8,7 +8,7 @@ from openapi_spec_validator import validate
 from server.utils.problem import PROBLEM_JSON
 
 OPS = ['/v1/markdown', '/v1/thumbnail', '/v1/render', '/v1/screenshot', '/v1/inspect', '/v1/convert']
-# only op-specific statuses are listed, the shared catalog falls under `4XX` and `5XX` (adr/api.md)
+# only op-specific statuses are listed, the shared catalog falls under `4XX` and `5XX` (specs/api.md)
 OP_STATUSES = {
     '/v1/markdown': {'200', '413', '415', '422', '502', '503', '4XX', '5XX'},
     '/v1/thumbnail': {'200', '413', '415', '422', '4XX', '5XX'},
@@ -82,7 +82,7 @@ def test_wire_names_are_camel_case(spec: dict[str, Any]):
 
 
 def test_every_field_is_described(spec: dict[str, Any]):
-    # the docs site API reference takes field descriptions from the spec only (adr/docs.md)
+    # the docs site API reference takes field descriptions from the spec only (specs/docs.md)
     missing = [
         f'{name}.{field}'
         for name, schema in spec['components']['schemas'].items()

@@ -1,13 +1,13 @@
 # OCR
 
-`readMode: ocr` on `POST /v1/markdown` (`adr/markdown.md`) reads page images with a remote vision model instead of
+`readMode: ocr` on `POST /v1/markdown` (`specs/markdown.md`) reads page images with a remote vision model instead of
 extracting the text stored in the file. Backends: Mistral OCR and Qwen VLM on any OpenAI compatible server. First
-Remote service of `adr/architecture.md`; pages come from `adr/render.md`.
+Remote service of `specs/architecture.md`; pages come from `specs/render.md`.
 
 ## Goals
 
 - Scanned PDFs, images and image-heavy office files become markdown of the same kind `text` mode produces, chunkable
-  by `adr/chunking.md`.
+  by `specs/chunking.md`.
 - Page boundary: one page is one image and one model call, whatever the format and backend.
 - A `200` means a complete document: no silent holes, no silent truncation.
 - No document leaves the container unless the operator configured a backend.
@@ -20,10 +20,10 @@ Remote service of `adr/architecture.md`; pages come from `adr/render.md`.
 
 - Named after where the content comes from, not speed or quality: `text` is exact on born-digital files, a model can
   misread digits and names.
-- `text` is the behavior of `adr/markdown.md`, unchanged.
+- `text` is the behavior of `specs/markdown.md`, unchanged.
 - `ocr` means "OCR where the format has pages": every page is read from its image, also when the PDF has a text layer.
-- `auto`, picking `text` or `ocr` per document, and the default: `adr/ocr-auto.md`.
-- `pageRange` selects the pages to read; outside PDFs only `ocr` has pages (`adr/liteparse.md`, Page Range).
+- `auto`, picking `text` or `ocr` per document, and the default: `specs/ocr-auto.md`.
+- `pageRange` selects the pages to read; outside PDFs only `ocr` has pages (`specs/liteparse.md`, Page Range).
 
 ## Formats
 
@@ -39,9 +39,9 @@ Remote service of `adr/architecture.md`; pages come from `adr/render.md`.
 - Spreadsheets fall back: LibreOffice pagination splits wide sheets and cuts cells.
 - The fallback depends on the format only. A failed OCR never falls back: a scan would return an empty `200`.
 - `options.readMode` in the response is the effective mode (`text` after a fallback), since `options` reports how the
-  document was processed (`adr/api.md`). Not visible with `output=file`.
+  document was processed (`specs/api.md`). Not visible with `output=file`.
 - Images in `text` mode stay `415`, with a `detail` that points to `readMode: ocr`.
-- Legacy office files are modernized by the coordinator before routing (`ConvertService.modernize`, `adr/ocr-auto.md`),
+- Legacy office files are modernized by the coordinator before routing (`ConvertService.modernize`, `specs/ocr-auto.md`),
   so `OcrService.accepts` knows only `pdf`, images, `docx` and `pptx`. todo: for `ocr` modernize can be skipped, the
   original converts straight to PDF.
 
@@ -63,10 +63,10 @@ Remote service of `adr/architecture.md`; pages come from `adr/render.md`.
 ### Page Markers
 
 - Each page starts with a marker, also in single-page documents; pages are joined by a blank line. The block
-  serializer writes them (`adr/blocks.md`, Serializer).
+  serializer writes them (`specs/blocks.md`, Serializer).
 - Presentations: `<!-- Slide number: N -->`, as markitdown writes it, so `chunks[].slide` works in both modes.
 - Others: `<!-- Page number: N -->`, from 1; sets `chunks[].page`, the page the chunk starts on. PDFs read in `text`
-  mode carry the same markers (`adr/liteparse.md`).
+  mode carry the same markers (`specs/liteparse.md`).
 - With `pageRange`, N is the page's number in the document (pages 3 to 5 are marked 3, 4, 5).
 - A page marker is not a section boundary (paragraphs continue across pages), a slide marker is. A table across two
   pages stays two tables.
@@ -80,7 +80,7 @@ server/ocr/
   base.py       OcrAdapter: read(image: Path, images: bool) -> PageBlock, aclose(), name, dpi, max_pixels; OcrError hierarchy
   qwen.py       openai SDK, prompt, parameters, cleaning
   mistral.py    mistralai SDK, parameters, cleaning
-  classify/     auto mode classifiers, run in the markdown pool (adr/ocr-auto.md)
+  classify/     auto mode classifiers, run in the markdown pool (specs/ocr-auto.md)
 server/services/ocr.py   OcrService(render, convert, markdown): configured, accepts, read(document, workspace, target, chunking, chunks_target, pages, document_target, images)
 ```
 
@@ -93,10 +93,10 @@ server/services/ocr.py   OcrService(render, convert, markdown): configured, acce
 - **Adapter cleaning:** only what its model adds (table below). `dpi` and `max_pixels` default to the Qwen values,
   which Mistral accepts; an adapter overrides them when its model needs other ones.
 - **Service:** owns the whole OCR read of a document: conversion to PDF, page renders, slots, retries, error
-  mapping, the document serialization and the final chunk call. Adapters return a `PageBlock` (`adr/blocks.md`, OCR
+  mapping, the document serialization and the final chunk call. Adapters return a `PageBlock` (`specs/blocks.md`, OCR
   Adapters); the service normalizes every block: markers emitted by the model are stripped (they would corrupt
   `chunks[].page`), `\r\n` becomes `\n`, content is trimmed. Depends on `RenderService`, `ConvertService` and `MarkdownService`
-  (chunking) per `adr/architecture.md`, Services; the coordinator only routes. Identical for every adapter. SDK retries are disabled
+  (chunking) per `specs/architecture.md`, Services; the coordinator only routes. Identical for every adapter. SDK retries are disabled
   (`max_retries=0`, no `retry_config`), otherwise they multiply with ours and hold the slot while waiting.
 - **Imports:** only the SDK of the configured `type`, in the API process, so deployments without OCR pay nothing.
 - The client does not use the SSRF guard: the URL comes from the operator, often on a private network.
@@ -205,7 +205,7 @@ ocr:                                  # absent: OCR is disabled
 - Document content, model answers and keys are never logged.
 - Hostile PDFs: the page side is clamped (4096 px, `max_pixels`), a render is killed at 60s, the deadline and the
   render slots bound the rest. Worker memory is not limited: an image inside a PDF can expand to gigabytes, as in
-  `/v1/render` today (`adr/architecture.md`, Known Issues).
+  `/v1/render` today (`specs/architecture.md`, Known Issues).
 
 ## Validation
 
@@ -234,7 +234,7 @@ The spike was dropped by decision: live calls only check the shape of requests a
   stripped.
 - API: real `OcrService` over a fake adapter; fallback and effective mode, page limit before any call, page order, markers, chunks with
   `page`, `output=file`, destination, first frame only.
-- `live` mark against real backends, deselected by default and in CI (`adr/development.md`).
+- `live` mark against real backends, deselected by default and in CI (`specs/development.md`).
 
 ## Delivery
 

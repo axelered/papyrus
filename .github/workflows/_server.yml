@@ -1,5 +1,5 @@
 # Server check: dev image with lint and the full suite, docs bundle, runtime image built but not pushed
-# (adr/development.md)
+# (specs/development.md)
 name: server
 
 on:

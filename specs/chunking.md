@@ -1,7 +1,7 @@
 # Markdown Chunking
 
 Optional structure-aware, token-bounded chunking of the markdown produced by `POST /v1/markdown`
-(`adr/markdown.md`), for RAG ingestion. Uses the detected source type from `adr/mime.md`.
+(`specs/markdown.md`), for RAG ingestion. Uses the detected source type from `specs/mime.md`.
 
 ## Goals
 
@@ -46,7 +46,7 @@ Value sets (`server/types/markdown.py`, `StrEnum`, exposed as OpenAPI enums):
   `shell`, `js`).
 
 - Absent `chunking` means today's behavior.
-- Chunks are a data section (`adr/api.md`): `output=file` returns and `destination` uploads the full JSON document
+- Chunks are a data section (`specs/api.md`): `output=file` returns and `destination` uploads the full JSON document
   as `<stem>.json`; the `destination` response carries no chunks.
 - The tokenizer allowlist exists because arbitrary names make chonkie fetch models from the Hugging Face Hub.
 
@@ -83,7 +83,7 @@ markdown --MarkdownChef--+-- prose  --> RecursiveChunker (Papyrus rules)
 - **Tables** are chunked with the request tokenizer and `maxTokens`, so every piece repeats the header row. chonkie
   misses a last row without a newline and drops tables without data rows: both are handled in `chunk_markdown`.
 - **Code** blocks keep their fence in the chunk text (` ```python ... ``` `), so each chunk carries its language
-  for embedding. Derived code sources (`adr/mime.md`) are one fenced block and go through the same path as code
+  for embedding. Derived code sources (`specs/mime.md`) are one fenced block and go through the same path as code
   embedded in documents.
 - **Language resolution:** fence tag or magika label -> `CodeLanguage` by value, then the alias map. Anything else
   is not curated: `language` is `null`, the fence tag stays in the chunk text and the line fallback is used.
@@ -93,8 +93,8 @@ markdown --MarkdownChef--+-- prose  --> RecursiveChunker (Papyrus rules)
   two sections even when both would fit; heading-only runs (an H1 directly followed by an H2) join the next section.
 - **Headings** path, **slide** and **page**: taken at the chunk's first body line (not a heading, marker or blank line), from
   ATX headings outside code blocks, so `#` comments in code never become headings.
-- **Slides:** taken from `<!-- Slide number: N -->` markers (markitdown, `adr/ocr.md`).
-- **Pages:** taken from the `<!-- Page number: N -->` markers of `adr/ocr.md`. Metadata only: unlike slide markers
+- **Slides:** taken from `<!-- Slide number: N -->` markers (markitdown, `specs/ocr.md`).
+- **Pages:** taken from the `<!-- Page number: N -->` markers of `specs/ocr.md`. Metadata only: unlike slide markers
   they never split a section, but they count as marker lines for heading-only runs and the first body line. A prose
   chunk with nothing but page markers (page starting with a table or code, blank pages) is dropped, so a blank
   document gives `[]`.

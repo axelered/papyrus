@@ -136,7 +136,7 @@ def user_agent() -> str:
 
 
 def _headers(locale: str | None) -> dict[str, str]:
-    """RFC 9110 product token only, and the configured language (adr/architecture.md, Request Identity)"""
+    """RFC 9110 product token only, and the configured language (specs/architecture.md, Request Identity)"""
     headers = {'User-Agent': user_agent()}
     if locale:
         headers['Accept-Language'] = accept_language(locale)

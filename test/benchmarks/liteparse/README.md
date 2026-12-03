@@ -1,8 +1,8 @@
 # LiteParse Benchmarks
 
-The script behind the measurements of `adr/liteparse.md`. Not a test: pytest does not collect it, CI does not run it. Run it from the repository root; outputs go to `.nogit/benchmarks/liteparse/` by default.
+The script behind the measurements of `specs/liteparse.md`. Not a test: pytest does not collect it, CI does not run it. Run it from the repository root; outputs go to `.nogit/benchmarks/liteparse/` by default.
 
-| Script | Environment | ADR section |
+| Script | Environment | Spec section |
 |---|---|---|
 | `run_text.py` | `uv run` (inline dependencies) | Measurements: markitdown against LiteParse without OCR on born-digital PDFs |
 

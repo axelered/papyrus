@@ -5,7 +5,7 @@ from pydantic.alias_generators import to_camel
 class ApiModel(BaseModel):
     """Wire model: camelCase JSON keys, Python names in code
 
-    Python names stay valid for constructors; the API boundary validates with `by_name=False` (adr/api.md).
+    Python names stay valid for constructors; the API boundary validates with `by_name=False` (specs/api.md).
     """
 
     model_config = ConfigDict(

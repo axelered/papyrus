@@ -30,7 +30,7 @@ class ProcessPool:
 
     A timed out or cancelled task kills its worker, which pebble then replaces. Every new worker first hardens itself
     (`sandbox.harden`, required: without `network` it cannot open inet sockets), then runs `initializer` (top-level,
-    no arguments; use `functools.partial`; best effort warmup) before its first task (adr/architecture.md, Worker
+    no arguments; use `functools.partial`; best effort warmup) before its first task (specs/architecture.md, Worker
     Hardening).
     """
 

@@ -2,8 +2,8 @@
 
 Conversion of office, OpenDocument, text and HTML documents with LibreOffice: internally, so existing operations can
 accept them (`doc` -> `docx` -> markdown, office and HTML -> `pdf` -> render), and publicly through `POST /v1/convert`.
-Plugs into the Pool service kind of `adr/architecture.md`; routing uses the format labels of `adr/mime.md`, the
-endpoint follows the envelope, output modes and errors of `adr/api.md`.
+Plugs into the Pool service kind of `specs/architecture.md`; routing uses the format labels of `specs/mime.md`, the
+endpoint follows the envelope, output modes and errors of `specs/api.md`.
 
 ## Goals
 
@@ -15,7 +15,7 @@ endpoint follows the envelope, output modes and errors of `adr/api.md`.
   read local files (see Security).
 - Gotenberg-like public conversion on the same engine: no new service, pool, dependency or configuration.
 
-## Decision
+## Decisions
 
 LibreOfficeKit (LOK), the in-process C API of LibreOffice used by Collabora Online, called through a small `ctypes`
 binding inside a pebble pool worker.
@@ -87,9 +87,9 @@ binding inside a pebble pool worker.
   pool starts on the first legacy request, so deployments that never convert pay no RAM.
 - Without LibreOffice (host development) legacy requests fail with `500 processing_failed`; API tests replace the
   service with a fake writing OOXML samples, end to end tests carry the `full` mark and run only in the image
-  (`adr/development.md`).
+  (`specs/development.md`).
 - The render routes convert office and HTML to `pdf` with the `PageRange=<page>` export option so only the
-  requested page is exported (`adr/render.md`).
+  requested page is exported (`specs/render.md`).
 
 ## Public Endpoint
 
@@ -188,7 +188,7 @@ Written to the profile `registrymodifications.xcu` (`REGISTRY`), so link paths o
 ### Network Filter
 
 Defense in depth for what configuration cannot stop: an exploit runs its own code and opens sockets directly. Every
-pool worker installs a seccomp filter on itself before loading LibreOffice (`adr/architecture.md`, Worker
+pool worker installs a seccomp filter on itself before loading LibreOffice (`specs/architecture.md`, Worker
 hardening), so conversions run with no inet sockets under the default Docker and Kubernetes profiles, without
 privileges or user namespaces. Legitimate link code gets `EPERM` and the conversion still succeeds without the
 linked content.
@@ -221,7 +221,7 @@ Passed. `test/services/test_convert.py` covers it as `full` tests, run in the im
    fetched with only the network filter or only `REGISTRY`: each layer holds on its own, the conversion succeeds.
 7. A pptx chart keeps its bars in the PDF, guarding against `DisableActiveContent`.
 
-Run with the dekit `test` task locally; CI runs them on every change (`adr/development.md`).
+Run with the dekit `test` task locally; CI runs them on every change (`specs/development.md`).
 
 ## Resources
 

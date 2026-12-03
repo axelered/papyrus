@@ -1,7 +1,7 @@
 # Performance
 
 Where request latency goes, how it is measured, and the log of improvements. Covers the pool services of
-`adr/architecture.md` (render, markdown, convert), detection and the browser of `adr/browser.md`.
+`specs/architecture.md` (render, markdown, convert), detection and the browser of `specs/browser.md`.
 
 ## Goals
 

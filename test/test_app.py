@@ -113,7 +113,7 @@ def test_load_config_wraps_yaml_failures(write_config, content: str):
         load_config(write_config(content), env={})
 
 
-# - - - Warmup (adr/performance.md, Warm services)
+# - - - Warmup (specs/performance.md, Warm services)
 
 
 class FakeService(Service):

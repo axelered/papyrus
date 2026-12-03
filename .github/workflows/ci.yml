@@ -1,4 +1,4 @@
-# Checks every change on main: server first, then the SDKs against it (adr/development.md)
+# Checks every change on main: server first, then the SDKs against it (specs/development.md)
 name: ci
 
 on:

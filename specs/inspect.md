@@ -1,8 +1,8 @@
 # Inspect
 
 `POST /v1/inspect` reads a source and returns its standardized file facts and a set of checks, without producing an
-artifact. Reuses materialization (`adr/architecture.md`) and detection (`adr/mime.md`); extends the envelope rules of
-`adr/api.md`.
+artifact. Reuses materialization (`specs/architecture.md`) and detection (`specs/mime.md`); extends the envelope rules of
+`specs/api.md`.
 
 ## Goals
 
@@ -69,7 +69,7 @@ so there is no `result`.
 
 ## API Contract Changes
 
-`adr/api.md` gains one rule and one operations row:
+`specs/api.md` gains one rule and one operations row:
 
 - Ops that produce no artifact omit `result` and reject `output` and `destination`; their findings are data sections.
 - `/v1/inspect`: `source` standard, no `result`, data `checks`.

@@ -2,16 +2,16 @@
 
 Rasterize one page of a document or image: `POST /v1/thumbnail` for fixed-size tiles in grids and lists,
 `POST /v1/render` for readable pages in a viewer. Both share one coordinator and one pool service. Plugs into the
-Pool service kind of `adr/architecture.md`, routes on the format labels of `adr/mime.md` and reaches office and HTML
-input through `adr/convert.md`; HTML thumbnails are browser screenshots (`adr/browser.md`).
+Pool service kind of `specs/architecture.md`, routes on the format labels of `specs/mime.md` and reaches office and HTML
+input through `specs/convert.md`; HTML thumbnails are browser screenshots (`specs/browser.md`).
 
 ## Goals
 
-- One page in, one image out: one `result` in the envelope of `adr/api.md`.
+- One page in, one image out: one `result` in the envelope of `specs/api.md`.
 - Render directly at the final resolution (pdfium scale from page size), never render oversized and downscale.
 - Thumbnails stay cheap for large office files: only the requested page is exported to PDF.
 - Bounded worker memory for image files: a pixel cap per side and the Pillow decompression bomb guard. Images inside a
-  PDF are decoded by pdfium, outside the guard (`adr/architecture.md`, Known Issues).
+  PDF are decoded by pdfium, outside the guard (`specs/architecture.md`, Known Issues).
 - todo: multi-page output (destination prefix with `{stem}-{n}.{ext}`) once a consumer needs it.
 
 ## Stack
@@ -74,7 +74,7 @@ Both in `server/api/render.py` (shared allowlist and coordinator). Default `outp
 
 `server/types/render.py`: `ThumbnailRequest`, `RenderRequest`, their options models, `Fit` (`contain`, `cover`),
 `ThumbnailResponse`, `RenderResponse`. `ImageFormat` (`png`, `jpeg`, `webp` with MIME and extension) and `MAX_IMAGE_SIDE` live in
-`server/types/common.py`, shared with `adr/browser.md`.
+`server/types/common.py`, shared with `specs/browser.md`.
 
 ### File output
 
@@ -82,7 +82,7 @@ Both in `server/api/render.py` (shared allowlist and coordinator). Default `outp
 
 ### JSON output
 
-The envelope of `adr/api.md`: `result` carries the image `width`, `height` and `base64` content; `source.pageCount`
+The envelope of `specs/api.md`: `result` carries the image `width`, `height` and `base64` content; `source.pageCount`
 and, for image input, `source.width`/`height`; `options` echoes the resolved options (`dpi` 150 when no size is set).
 
 - `source.pageCount` is omitted for office and HTML input (only the requested page is exported, see Routing).
@@ -114,7 +114,7 @@ paginating it. The coordinator composes the services (the render pool cannot rea
 
 1. `page > 1` gives `422 page_out_of_range` before the browser runs: HTML has exactly one page.
 2. `await browser.screenshot(origin, png, thumbnail_viewport(spec), document=path)`: the materialized HTML answers the
-   main navigation of `origin` (see `adr/browser.md`, Documents). The viewport is 1280 wide (desktop layout) and
+   main navigation of `origin` (see `specs/browser.md`, Documents). The viewport is 1280 wide (desktop layout) and
    `1280 * box_height / box_width` tall, clamped to 400..2160 (the screenshot height limit), so the capture has the box
    shape: a square box shows 1280x1280 of the page top, `contain` fills it and `cover` crops nothing unless the clamp
    applies. Scale 1, `load`,
@@ -148,11 +148,11 @@ class RenderSpec:              # services/render.py, internal
     dpi: int | None            # render route and OCR, ignored for raster images
     fit: Fit                   # thumbnail: contain | cover; render: contain
     format: ImageFormat
-    max_pixels: int | None = None  # OCR only (adr/ocr.md): caps the area, aspect kept
+    max_pixels: int | None = None  # OCR only (specs/ocr.md): caps the area, aspect kept
 
 
 @dataclass(frozen=True)
-class Raster:                  # worker result; the coordinator maps it onto source and result (adr/api.md)
+class Raster:                  # worker result; the coordinator maps it onto source and result (specs/api.md)
     width: int
     height: int
     page: int
@@ -175,7 +175,7 @@ class Raster:                  # worker result; the coordinator maps it onto sou
 | Corrupt or encrypted PDF, unreadable image                  | `415 unsupported_format`    |
 | Image trips the decompression bomb guard                    | `413 image_too_large` (`ImageTooLarge(SourceTooLarge)`), pixel size in `detail` |
 | `page` beyond the last page or frame                        | `422 page_out_of_range`, page count in `detail` for PDF, images and HTML thumbnails, none for office and render HTML |
-| HTML thumbnail browser failures                             | as `/v1/screenshot` (`adr/browser.md`, Errors) |
+| HTML thumbnail browser failures                             | as `/v1/screenshot` (`specs/browser.md`, Errors) |
 | `dpi` combined with `width` or `height`, size out of bounds | `422 validation_error`      |
 | Exceeds 60s                                                 | `504 processing_timeout`    |
 
@@ -205,4 +205,4 @@ Passed, covered by `full` tests in `test/services/test_convert.py` and `test/api
   reference surface), text and code rendering.
 - `avif` output: `ImageFormat` is shared with `/v1/screenshot`, whose CDP capture cannot encode it, and encoding is
   slow for large images.
-- Website screenshots and JS-capable HTML: `adr/browser.md`; HTML thumbnails use it (see HTML Thumbnails).
+- Website screenshots and JS-capable HTML: `specs/browser.md`; HTML thumbnails use it (see HTML Thumbnails).

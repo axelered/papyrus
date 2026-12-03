@@ -40,7 +40,7 @@ class OcrRejected(OcrError):
 class OcrAdapter(ABC):
     """One call to one model family, no policy: retries and limits belong to the service"""
 
-    # reader name in the block ids (adr/blocks.md, Model)
+    # reader name in the block ids (specs/blocks.md, Model)
     name: ClassVar[str]
     # rendering that suits the model, read by the caller; an adapter overrides them when its model needs other values
     dpi: ClassVar[int] = 200

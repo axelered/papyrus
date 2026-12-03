@@ -60,7 +60,7 @@ logger = logging.getLogger('papyrus.ocr')
 
 
 class OcrService(Service):
-    """Reads documents from their page images with the configured backend (adr/ocr.md)"""
+    """Reads documents from their page images with the configured backend (specs/ocr.md)"""
 
     def __init__(
         self,
@@ -122,11 +122,11 @@ class OcrService(Service):
         document_target: Path | None = None,
         images: bool = False,
     ) -> Extracted:
-        """Writes the pages read by the backend to `target` and chunks them (adr/ocr.md, Scheduling)
+        """Writes the pages read by the backend to `target` and chunks them (specs/ocr.md, Scheduling)
 
         `pages` selects the pages to read: the first selected page is rendered first and tells the page count, the
-        selection is checked against it and `max_pages` counts the selected pages (adr/liteparse.md, OCR). The markdown
-        is serialized from the page blocks (adr/blocks.md), written as JSON to `document_target`; `images` asks the
+        selection is checked against it and `max_pages` counts the selected pages (specs/liteparse.md, OCR). The markdown
+        is serialized from the page blocks (specs/blocks.md), written as JSON to `document_target`; `images` asks the
         backend for image bytes, `sha256` of the source as received keys the block ids.
         """
         source = await self._pdf(document, workspace)

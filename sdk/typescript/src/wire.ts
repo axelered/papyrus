@@ -274,7 +274,7 @@ export function connectionError(error: unknown, timeout: number | undefined): Co
     : new ConnectionFailed(text, { cause: error })
 }
 
-/** Only failures where the server did no work, documents are expensive to repeat (adr/sdk-python.md, Retries) */
+/** Only failures where the server did no work, documents are expensive to repeat (specs/sdk-python.md, Retries) */
 export function isRetryable(error: PapyrusError): boolean {
   if (error instanceof APIError) {
     return error.code === 'queue_full' || (error.code === undefined && (error.status === 502 || error.status === 503))

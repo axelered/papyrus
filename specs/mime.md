@@ -2,14 +2,14 @@
 
 Application-side content type detection. Every materialized source becomes a typed `Document` before any service
 runs, so coordinators can route on type (e.g. legacy formats through a conversion first), fail fast on unsupported
-input, and report what was detected. Extends `adr/architecture.md`.
+input, and report what was detected. Extends `specs/architecture.md`.
 
 ## Goals
 
 - Content is the source of truth across text and binary; within text formats the file name decides (rule 2), since
   magika confuses small text formats with overlapping syntax.
 - One canonical format table drives detection, per-op allowlists, future routes and docs.
-- Detected type travels with the result so downstream steps can use it; chunking (`adr/chunking.md`) uses it to
+- Detected type travels with the result so downstream steps can use it; chunking (`specs/chunking.md`) uses it to
   pick code languages and slide metadata.
 - Source code and other text formats common in RAG corpora are first-class, with the language preserved.
 
@@ -118,7 +118,7 @@ MIME, gives `outlook` no extension, and groups `csv` as code). Formats magika ca
 
 - Each format also lists the extensions that map to it (e.g. `htm`, `markdown`, `docm`, `jpeg`, `tif`) for the
   refinement rule.
-- Image formats are explicit so the render allowlist (`adr/render.md`) is a `frozenset[FormatLabel]`. Markdown still
+- Image formats are explicit so the render allowlist (`specs/render.md`) is a `frozenset[FormatLabel]`. Markdown still
   rejects them (not text); only the `source` type reported in its `415` detail changes from `unknown` to `image`.
 
 ### Derived Formats
@@ -172,11 +172,11 @@ failure, never a silent `unknown`.
   in its route module. Anything else gives
   `415 unsupported_format` with the detected MIME in `detail`, before a worker is used.
 - Routes through another service are entries next to the allowlist, e.g. `CONVERSIONS` in `api/markdown.py`
-  (`doc` -> convert service -> markdown, `adr/convert.md`).
+  (`doc` -> convert service -> markdown, `specs/convert.md`).
 
 ## Exposure
 
-- The detected type is reported in `source` (`mimeType`, `extension`, `label`, `group`, see `adr/api.md`); for code
+- The detected type is reported in `source` (`mimeType`, `extension`, `label`, `group`, see `specs/api.md`); for code
   `label` is the language.
 - File responses carry no type metadata.
 

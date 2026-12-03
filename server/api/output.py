@@ -39,7 +39,7 @@ from server.utils.timing import stage
 
 _ENVELOPE = frozenset({'source', 'options', 'result'})
 
-# errors every operation can return: transport, auth, admission, source and destination, deadline (adr/api.md);
+# errors every operation can return: transport, auth, admission, source and destination, deadline (specs/api.md);
 # documented once in the guides and covered by the `4XX` and `5XX` responses, not listed per operation
 OP_ERRORS: tuple[type[ProblemError], ...] = (
     BadRequest,
@@ -140,7 +140,7 @@ class WorkspaceFileResponse(FileResponse):
 
 
 async def respond(op: Op, response: OpResponse, artifact: Path, encoding: Encoding) -> Response:
-    """Builds the reply for `response`, whose result describes `artifact` without content (adr/api.md, Output Modes)
+    """Builds the reply for `response`, whose result describes `artifact` without content (specs/api.md, Output Modes)
 
     The op file is the artifact, or the full JSON document when the response has data sections.
     """
