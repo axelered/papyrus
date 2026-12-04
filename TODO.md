@@ -9,17 +9,13 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 - Track macro tasks only: features, large chunks of work and tickets, never micro tasks or notes
 - Tickets planned from a spec are numbered within their feature in build order, one vertical slice each, with the spec section that defines done: `- [ ] 3. <what it delivers> (done: <spec section>)`. Build them in number order
 - Tick an item in the same commit as the work that completes it
-- Older items are unnumbered and stay as they are
+- When a feature has no pending item left, delete its done items in the commit that ticks the last one, and its heading when nothing remains: the spec says what exists, git keeps the history
+- Older items are unnumbered and stay unnumbered
 
 ## TODO
 
 ### Architecture (spec: `specs/architecture.md`)
 
-- [x] Scaffold core: config loader, auth, errors, request parsing, workspace, outputs, health, Dockerfile
-- [x] I/O layer: URI parsing, SSRF-safe http fetch, fsspec connectors, destination upload
-- [x] Markdown extraction service and `/v1/markdown` (markitdown, spec: `specs/markdown.md`)
-- [x] MIME detection with magika, canonical and derived format tables, per-op allowlists, fenced code markdown (spec: `specs/mime.md`)
-- [x] Optional structure-aware markdown chunking with chonkie (spec: `specs/chunking.md`)
 - [!] Pipeline endpoint with a step DSL over existing services
 - [!] Multiple file parts referenced from metadata via `file://<key>`
 - [!] Per-service sizing, timeouts and `max_tasks` configurable in YAML
@@ -27,29 +23,6 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 - [!] Metrics
 - [!] Embedding-based semantic chunking strategy (chonkie `SemanticChunker`)
 - [!] Review the whole `ProcessPool` failure model (`server/utils/pool.py`), it may be brittle: pebble breaks the pool or respawns in a loop when an initializer raises, so failures are carried through a shared error array, lazy `_ensure_*` setup and broken-pool replacement in `run()`
-
-### Security (spec: `specs/architecture.md` Worker Hardening, `specs/convert.md` Security)
-
-- [x] `utils/sandbox.py` `harden(network)` with `pyseccomp`: deny `socket` outside `AF_UNIX` and `io_uring_setup` with `EPERM`, no-op off Linux, error on Linux
-- [x] `ProcessPool`: `network=False`, initialize phase before the initializer, `_task` guard, `start()` and `run()` fail on an initialize error
-- [x] Sandbox tests: inet denied, `AF_UNIX` works, io_uring denied, no inherited inet descriptors, `_task` refuses after a forced failure, `network=True` allows sockets
-- [x] LibreOffice registry: `BlockUntrustedRefererLinks`, Calc and Writer `Content/Update/Link` never (`DisableActiveContent` drops charts)
-- [x] Layer tests: linked image control, filter only and registry only without the allowlist; chart survives the registry
-- [x] Remove the LibreOffice egress limitation from `SECURITY.md` and `docs/security.mdx`
-
-### Request Limits (spec: `specs/architecture.md` Body Limits)
-
-- [x] `BodyLimitMiddleware` over Starlette's body limit (`max_file_size` + 1 MiB), `413` as `payload_too_large` problem+json
-- [x] `read_with_limit()` for JSON bodies, `max_part_size` for `metadata`, `max_file_size` default 100 MiB
-- [x] Tests: oversized multipart by `Content-Length` and chunked, oversized JSON stops early, oversized `metadata`
-- [x] Remove the multipart limitation from `SECURITY.md`, `docs/security.mdx`, the chart and Future Issues
-
-### DNS Pinning (spec: `specs/architecture.md` HTTP Fetch Policy, `specs/browser.md` Egress)
-
-- [x] `HostPolicy.resolve` returns every validated address; `PinningProxy` tries them in order
-- [x] `PinnedBackend` and `pin_transport` in `utils/net.py`; the fetcher pins, checks only scheme and name per hop, `trust_env=False`
-- [x] Tests: rebinding resolver resolves once and connects to the first answer, fallback address, private redirect refused, private attribute guard, env proxy ignored
-- [x] Remove the rebinding limitation from `SECURITY.md`, `docs/security.mdx` and Future Issues
 
 ### Inspect (spec: `specs/inspect.md`)
 
@@ -72,18 +45,10 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### Conversion (spec: `specs/convert.md`)
 
-- [x] LibreOfficeKit conversion engine in a pebble pool, spike gate passed
-- [x] Wire `ConvertService` into the service registry and route legacy formats (doc, ppt, rtf, odt, ods, odp) to markdown
-- [x] `POST /v1/convert`: `ConvertFormat` targets, family matrix, request and response models, API tests
-- [x] `full` tests per target in the image, HTML to `docx`/`odt` and `csv` input spike
-- [x] SDKs, Bruno, `docs/convert.mdx`, `docs/formats.mdx` matrix
 - [!] `options.pageRange` for pdf targets, `options.sheet` for csv, PDF/A
 
 ### Rendering (spec: `specs/render.md`)
 
-- [x] Image labels and `image` group in the format table, `image_too_large` and `page_out_of_range` errors
-- [x] `RenderService` (pypdfium2 + Pillow) with `/v1/thumbnail` and `/v1/render`
-- [x] Office and HTML to single-page pdf via `PageRange`, spike for out of range and HTML pagination
 - [!] Multi-page output to a destination prefix
 - [!] `heic`/`avif` and `svg` input, `quality` option
 
@@ -100,13 +65,7 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### OCR (spec: `specs/ocr.md`)
 
-- [x] Adapters in `server/ocr/` (qwen, mistral) with prompts, cleaning and error types, `live` test mark
-- [x] Validate `mistral` against the real API: tables, truncation, limits
 - [!] Quality and speed on real documents, hidden slides in the PDF export
-- [x] `ocr` config section, `OcrService` with slots, render cap and retries, new error codes
-- [x] `RenderSpec.max_pixels`, `options.readMode` in `/v1/markdown`: formats, fallback, page limit, page markers
-- [x] `chunks[].page` from page markers
-- [x] Docs, README, chart `extraEgress` note
 - [!] `options.onPageError: skip`
 - [!] Whole document in one call for Mistral
 - [!] Image descriptions, option to drop page headers and footers
@@ -114,44 +73,21 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### OCR Auto (spec: `specs/ocr-auto.md`)
 
-- [x] PDF and DOCX classifiers in `server/ocr/`, evaluated with `.nogit/detect.py`
-- [x] Restructure `/v1/markdown`: inline routing, `ConvertService.modernize`, readers own their formats, `OcrService` owns the page pipeline
-- [x] `readMode: auto` as default: routing, classifier worker, page limit fallback, tests
-- [x] SDKs, Bruno, docs and `config.example.yml` for `auto`
 - [!] Per page routing for mixed documents
 
 ### LiteParse (spec: `specs/liteparse.md`)
 
-- [x] Benchmark markitdown against LiteParse without OCR on born-digital PDFs (`test/benchmarks/liteparse/`)
-- [x] Spec: LiteParse for PDFs in `text` mode, markitdown for the rest, `options.pageRange`
-- [x] PDF reader: LiteParse in the markdown worker, page markers, drop the markitdown `pdf` extra, Linux wheels and image build
-- [x] `options.pageRange` in `/v1/markdown`: parser, format and mode rules, selected pages in `auto` classification and OCR, `max_pages` on the selection (replaces the on-hold `options.pages` of OCR)
-- [x] SDKs, Bruno, docs, `specs/markdown.md` and `specs/ocr.md` for the PDF reader and `pageRange`
 - [!] Add LiteParse and its bundled pdfium to `specs/license.md` once `feat/license` is merged
 
 ### Blocks (spec: `specs/blocks.md`)
 
-- [x] `server/blocks/`: block model with `CodeBlock`, bbox, markdown parser on markdown-it tokens, serializer with offsets and deterministic ids
-- [x] Readers to blocks: LiteParse `extract_blocks` renderer, markitdown and `fence_code` through the parser, markdown serialized from blocks in the worker
-- [x] OCR adapters return `PageBlock`: Mistral native blocks and images, Qwen through the parser; `OcrService` serializes the document
-- [x] `options.blocks` and `options.images` in `/v1/markdown`, `document` data section, OpenAPI components
-- [x] SDKs, Bruno, docs, `specs/markdown.md`, `specs/ocr.md`, `specs/liteparse.md`
 - [!] Qwen grounding: layout prompt with bboxes, benchmarked against the markdown prompt
 - [!] Dots adapter (dots.ocr layout model)
 - [!] Chunk to block links (`chunks[].blocks`)
 
 ### Request Identity (spec: `specs/architecture.md`, `specs/browser.md`)
 
-- [x] `User-Agent: Papyrus/<version>` in `HttpFetcher`
-- [x] `http.locale` (default `en-US`): `Accept-Language` in the fetcher, `locale` in the browser context, `config.example.yml` and docs
 - [!] Per-request `options.locale` overriding `http.locale`
-
-### Locations (spec: `specs/architecture.md` Locations, `specs/api.md`)
-
-- [x] `Location` and `Resolver` in `server/io/` (part, http, s3 over connectors), `op_context` resolves source and destination, display uris; remove `Transfer`, `Connectors` and `uri.py`
-- [x] Typed `s3` connectors and the `locations` flags in config, `config.example.yml`, breaking config change in the next release notes
-- [x] JSON locators: `s3` by connector or inline (anonymous without keys), `s3presigned` get and put, `location_forbidden`; tests with moto
-- [x] SDKs, Bruno examples on `/v1/markdown`, storage locations in `docs/uris.mdx`, `docs/storage.mdx`, `docs/errors.mdx` and `docs/security.mdx`
 
 ### Performance (spec: `specs/performance.md`)
 
@@ -173,40 +109,18 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### Python SDK (spec: `specs/sdk-python.md`)
 
-- [x] Spec: handwritten `papyrus-sdk` in `sdk/python/`, sync and async clients
-- [x] `sdk/python/` package: typed models and enums, errors, `Papyrus` and `AsyncPapyrus`, retries, `health` and `ready`
-- [x] `sdk/python/test/`: schema, parity, integration and client tests; mounts in dekit and `check.yml`
-- [x] `sdk/python/README.md`, `LICENSE` and `NOTICE`
 - [!] Publish to PyPI before the next tag, the guide is already in `docs/`: version stamp, wheel check on 3.11, Trusted Publishing
-- [x] `docs/python.mdx` guide
 - [!] Add `hatchling` to the SBOM of `specs/license.md` once `feat/license` is merged
-- [x] Move the project to `sdk/python/` and its tests from `test/sdk/` to `sdk/python/test/`
-- [x] OCR: `read_mode`, `chunks[].page`
-- [x] Test independently against `sdk/server` (spec: `specs/sdk-python.md` Tests): own uv project, schema from `/openapi.json`, dekit smoke run
-- [x] Run the Python SDK tests in `_sdk_python.yml`: 3.11 and 3.14, wheel check
 - [!] `destination` uploads are covered only by `MockTransport`: the clean server has no `memory://` storage, find a real destination for the integration tests (e.g. a `file://` volume mounted in `sdk/server`)
 
 ### TypeScript SDK (spec: `specs/sdk-typescript.md`)
 
-- [x] Spec: handwritten `@axelered/papyrus` in `sdk/typescript/`, on web standard APIs
-- [x] `sdk/typescript/` package: schemas and types, errors, `Papyrus`, retries, `health` and `ready`
-- [x] Schema, client, model, integration and package tests on Node and Bun, dekit task
-- [x] `sdk/typescript/README.md`, `LICENSE` and `NOTICE`
-- [x] `docs/typescript.mdx` guide
-- [x] OCR: `readMode`, `chunks[].page`, error codes
 - [!] Publish to npm before the next tag, the guide is already in `docs/`: `axelered` organization, version stamp, Trusted Publishing
-- [x] Tests segmented per runtime (`test:node`, `test:bun`), package check as fixtures in `test/package/`, no Docker or shell script
-- [x] Run the TypeScript tests in `_sdk_typescript.yml`: Node 22, Node 24, Bun, package check on Node 22.12
 - [!] Expose `Retry-After` to browsers in `server/utils/cors.py`
 - [!] Add `zod` and the development tools to `specs/license.md` once `feat/license` is merged
 
 ### Shared Links (spec: `specs/links.md`)
 
-- [x] `SafeClient` in `utils/net.py`: hop loop out of `HttpFetcher`, per-hop `intercept`, drop `Authorization` cross-origin
-- [x] `LinkResolver` protocol and providers in `io/links.py`: google-drive, google-docs, dropbox, onedrive, github
-- [x] `HttpFetcher` resolvers, `Fetched.link`, `Content-Disposition` filenames, `http.shared_links` in `config.example.yml`
-- [x] `403` for a matched link returning HTML, `422` for folder links, `fetch.link` in the response
-- [x] Bruno examples for Drive and Google Docs sources and the private link error
 - [!] Live provider tests in CI against public fixture files
 - [!] Op-dependent export format for Google native docs (PDF for render)
 - [!] OAuth resolvers over provider APIs
