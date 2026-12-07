@@ -236,12 +236,6 @@ The spike was dropped by decision: live calls only check the shape of requests a
   `page`, `output=file`, destination, first frame only.
 - `live` mark against real backends, deselected by default and in CI (`specs/development.md`).
 
-## Delivery
-
-Same change: `config.example.yml`, Bruno `Markdown.yml`, `docs/` (markdown, formats, chunking, configuration, errors,
-security, sizing), README. Chart: no template change, key through `env`/`envFrom`; the opt-in NetworkPolicy blocks
-private ranges, so an in-cluster backend needs a `networkPolicy.extraEgress` rule, documented in `values.yaml`.
-
 ## Out of Scope
 
 - todo: whole document in one call for Mistral, to save requests on long PDFs.

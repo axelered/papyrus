@@ -174,13 +174,6 @@ DOCX text is the XML itself and always readable; OCR pays off only when images c
 - Thresholds are tuned with `.nogit/detect.py` on `.nogit/dataset` (1,272 PDFs) and `.nogit/docx` (83 DOCX, labels in
   `labels.json`), outside the repository and CI.
 
-## Delivery
-
-Same change: `ReadMode.AUTO` and the default in `types/markdown.py` and the Python SDK (its schema test pins the
-server enum); then the TypeScript SDK, Bruno `Markdown.yml`
-(auto default, resolved mode, page limit fallback), `docs/` (markdown and OCR guides: routing, the page limit
-fallback, documents sent to the backend by default), `config.example.yml` (`ocr` section and `max_pages` comment).
-
 ## Out of Scope
 
 - Splicing text and OCR output page by page (todo above).
