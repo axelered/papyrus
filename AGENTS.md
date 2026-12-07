@@ -6,10 +6,10 @@ A stateless document API by Axelered: each request reads one Source and runs one
 
 - Install: `uv sync --group dev`, then once `uv run python -m scripts.prefetch` (chunking grammars and tokenizers into `.assets/`, never downloaded at runtime)
 - Server: `dekit up`, or `PAPYRUS_AUTH_DISABLED=true PAPYRUS_CONFIG=config.yml uv run fastapi dev --entrypoint server.main:app --reload`
-- Lint: `ruff format && ruff check --fix`
-- Test on the host: `uv run pytest test/path/test_file.py::test_name`. It deselects `full` (needs LibreOffice, only in the dev image) and `live` (calls a paid OCR backend): a green host run has not run the `full` tests
-- Full suite: `dekit start docker/test` (`pytest -m "not live"` in the dev image); `dekit start docker/build-dev` first after changing dependencies or the Dockerfile
-- SDKs: `dekit start sdk/python` and `dekit start sdk/typescript` (against `sdk/server`); after a TypeScript change, `bun run check` in `sdk/typescript`
+- Lint: `uv run ruff format && uv run ruff check --fix`
+- Test on the host: `uv run pytest test/path/test_file.py::test_name`. It deselects `full` (needs LibreOffice, only in the dev image) and `live` (calls a paid OCR backend): a green host run has not run the `full` tests. `-m full` runs a `full` test file on the host when it needs no LibreOffice
+- Full suite: `dekit start docker/test --wait` (`pytest -m "not live"` in the dev image, rebuilt first when needed), then `dekit screen docker/test` for the counts; without `--wait` dekit returns at once with status 0 before the tests run
+- SDKs: `dekit start sdk/python --wait` and `dekit start sdk/typescript --wait` (against `sdk/server`); after a TypeScript change, `bun run check` in `sdk/typescript`
 - OpenAPI: `uv run python scripts/openapi.py openapi.json`
 
 ## Code Map
