@@ -6,7 +6,7 @@ LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reade
 
 - markitdown reads PDFs with pdfminer: flat text, no headings, tables guessed from layout (61 on a one-page invoice), undecoded glyphs, no pages.
 - `text` mode has no page markers, so `chunks[].page` exists only in `ocr` mode, and a page range cannot be served.
-- LiteParse reads the PDF text layer with pdfium and returns per-page markdown with headings and tables, about 14× faster at half the memory (Evidence).
+- LiteParse reads the PDF text layer with pdfium and returns per-page markdown with headings and tables, about 14× faster at half the memory (`test/benchmarks/liteparse/README.md`, Measurements).
 
 ## Scope
 
@@ -86,19 +86,6 @@ Pages exist only where the reader has them:
 - Unit: the `pageRange` parser (valid, normalized, invalid items), `classify_pdf` with a selection.
 - API (`full`): a PDF in `text` mode with markers and `chunks[].page`; `pageRange` in `text` and `ocr` mode with document page numbers in the markers; out of range `422`; DOCX in `text` and `auto` `422`; `max_pages` counting the selection; `auto` deciding on the selected pages only.
 - Existing PDF assertions of `test/api/test_markdown*.py` move to LiteParse output.
-
-## Evidence
-
-markitdown against LiteParse 2.21 without OCR (`ocr_enabled=False`, headers and footers kept) on the 9 `test/data` PDFs, 84 pages (`run_text.py`). No reference markdown exists for them: words are scored against the pdfium text layer, structure is counted, not scored. Apple Silicon, warm process, one document at a time.
-
-| Engine | Word P | Word R | Word F1 | Headings | Tables | Cells | Time per page | Peak memory |
-|---|---|---|---|---|---|---|---|---|
-| markitdown 0.1 | 0.886 | 0.945 | 0.915 | 0 | 195 | 4689 | 57 ms | 185 MB |
-| LiteParse 2.21 | 0.994 | 0.991 | 0.993 | 199 | 60 | 4554 | 4 ms | 87 MB |
-
-- LiteParse reads pdfium's text layer itself, so the word scores favour it: they show what markitdown loses, not the exact gap. markitdown's losses are real: undecoded glyphs (`$153(cid:15)960(cid:17)(cid:21)8` on the bank statement) and text dropped from some pages.
-- markitdown writes no headings; LiteParse writes 199.
-- markitdown over-detects tables: 61 on the one-page tax invoice (a scan with an OCR text layer), mostly empty grids built from layout fragments. LiteParse finds fewer and cleaner ones, though it also keeps some noise (a bank statement header with scrambled codes as rows).
 
 ## Out of Scope
 
