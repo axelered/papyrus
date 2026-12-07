@@ -18,13 +18,9 @@ Headless Chromium for content that needs a real browser: `POST /v1/screenshot` o
 
 Async Playwright driven from the API process, one supervised browser, one `BrowserContext` per request.
 
-| Option                                  | Verdict                                                                     |
-|-----------------------------------------|-----------------------------------------------------------------------------|
-| Async Playwright in the API process     | **Chosen**: Chromium does the work out of process, the event loop only awaits; semaphore capacity like the Remote kind |
-| Pebble pool, sync Playwright per worker | Rejected: killing a worker on timeout can orphan the driver and Chromium, N browsers cost N x 150 MB+ |
-| Raw CDP to Debian `chromium`            | Rejected: reimplements Playwright                                           |
-| Sidecar (browserless, Gotenberg)        | Rejected: second container and deployment unit (same as `specs/convert.md`)   |
-| LibreOffice HTML import                 | Kept for HTML to `docx` and `odt` in `/v1/convert`, which Chromium cannot write |
+- Chromium does the work out of process and the event loop only awaits, so no worker pool: capacity is a semaphore,
+  like the Remote kind, and one browser serves every request.
+- LibreOffice HTML import stays for HTML to `docx` and `odt` in `/v1/convert`, which Chromium cannot write.
 
 The model mirrors Gotenberg (one supervised Chromium, context per conversion, restart after N conversions, internal
 DNS pinning proxy), which validates the egress design below.

@@ -157,8 +157,7 @@ DOCX text is the XML itself and always readable; OCR pays off only when images c
 | `text`    | otherwise                                   | native documents, with or without screenshots |
 
 - A photo cover or section background cannot send a report to OCR; a document mixing native and scanned pages is
-  `text` and its scanned pages are not recovered. Per page image coverage was rejected: DOCX does not reliably record
-  page boundaries, covers become false positives, and a full parse costs seconds on large documents.
+  `text` and its scanned pages are not recovered.
 
 ## Tests
 
