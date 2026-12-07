@@ -193,7 +193,6 @@ Operations are safe to repeat, but expensive: only failures where the server did
 
 - `sdk/python/README.md`: install, a sync and an async example, `source=` versus `file=` with the untrusted input warning, errors.
 - `docs/python.mdx` in the SDKs group, with `docs/meta.json` and the structure table of `specs/docs.md`. Docs go out with every tag, so the SDK must be on PyPI before the next one: until then `pip install papyrus-sdk` gets an empty `0.0.0` placeholder.
-- Bruno is unaffected, the API does not change.
 
 ## Out of Scope
 
