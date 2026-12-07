@@ -85,7 +85,7 @@ tini (PID 1)
 ### Sandbox
 
 - Off by default (`browser.sandbox: false`): the Chromium sandbox needs unprivileged user namespaces and Docker's
-  default seccomp profile blocks them (`unshare -U` gives EPERM, the spike confirmed it; Kubernetes `RuntimeDefault`
+  default seccomp profile blocks them (`unshare -U` gives EPERM in the image; Kubernetes `RuntimeDefault`
   and Ubuntu 24.04+ AppArmor restrict them too). It works under `seccomp=unconfined`.
 - Mitigations without it: non-root uid 10001, every connection through the pinning proxy, V8 heap cap, fresh context
   per request, image rebuilt with current Chromium. Remaining risk: a renderer exploit runs as the API user and can
@@ -116,9 +116,9 @@ Every TCP connection of the browser goes through a pinning proxy; UDP paths are 
 - The source host is checked before the browser is used, so denied sources never start Chromium.
 - Chromium flags: `--disable-quic`, `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
   `--webrtc-ip-handling-policy=disable_non_proxied_udp`, `--disable-dev-shm-usage`. Loopback URLs go through the
-  context proxy without an explicit `<-loopback>` bypass rule (verified by the spike).
+  context proxy without an explicit `<-loopback>` bypass rule (covered by the `full` browser tests).
 - Context options: `service_workers='block'`, `accept_downloads=False`. Navigation from a page to `file:` is blocked
-  by Chromium itself (verified by the spike).
+  by Chromium itself (covered by the `full` browser tests).
 - Defense in depth (documented, not enforced): deny egress to private ranges at the deployment level.
 
 ## Route
@@ -215,20 +215,6 @@ follow it too. `null` keeps the Playwright default. The header carries the bare 
 > `user_agent` defeats only naive checks, since bot detection fingerprints in JavaScript; reconsider if blocked
 > screenshots show up in practice.
 
-## Spike
-
-Run as `full` tests in the image (`test/services/test_browser.py`):
-
-1. Failed as planned: Chromium 159 headless shell launches as uid 10001 under `tini`, but `chromium_sandbox=True`
-   fails under Docker's default seccomp profile; works with `seccomp=unconfined`. Decision: sandbox off by default
-   (see Sandbox).
-2. Passed: subresources, fetch to `127.0.0.1` and `localhost`, WebSocket and redirects all reach the proxy; nothing
-   reaches the fixture server under a denied name.
-3. Passed: a resolver answering public on check and loopback afterwards never yields a connection.
-4. Passed: an infinite loop times out (`504`), a heap bomb crashes its page (`500`); the next request succeeds.
-5. Passed: killing the browser mid-request fails it with `500`, the next request relaunches.
-6. Passed: recycling every 2 contexts leaves one browser, no zombies, and no Chromium process after `aclose()`.
-
 ## Tests
 
 - `utils/proxy.py` and `utils/net.py`: host unit tests against local asyncio servers (tunnel, forward, pin, deny,
@@ -238,6 +224,12 @@ Run as `full` tests in the image (`test/services/test_browser.py`):
 - Documents: uploaded HTML with `file://` iframes, images, fetch, meta refresh, `location` and `<base>`, replays of
   the origin, relative and denied absolute references; asserts only allowed hosts are contacted, the page stays on
   the origin and a workspace marker file never appears in any frame's text.
+- Hardening, `full` in the image (`test/services/test_browser.py`): Chromium launches as uid 10001 under `tini`;
+  subresources, fetch to `127.0.0.1` and `localhost`, WebSocket and redirects all reach the proxy, nothing reaches
+  a denied name; a resolver answering public on check and loopback afterwards never yields a connection; an
+  infinite loop times out (`504`), a heap bomb crashes its page (`500`), a browser killed mid-request fails it
+  with `500`, and the next request succeeds each time; recycling every 2 contexts leaves one browser, no zombies,
+  and no Chromium process after `aclose()`.
 
 ## Known Issues
 
