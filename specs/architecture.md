@@ -484,70 +484,9 @@ RFC 9457 problem+json with a stable `code` extension. Codes are part of the publ
 - API inputs accept closed enums only; error `code`s stay defined once per `PapyrusError` subclass.
 - `OpRequest.output` is the `OutputMode` enum (`file`, `json`), defined in `types/common.py`.
 
-## Code Layout
+## Layering
 
-```
-scripts/
-  prefetch.py          build-time download of grammars and tokenizers (Docker build, local setup)
-  openapi.py           prints the OpenAPI spec of the app, for the docs bundle (never committed)
-server/
-  __init__.py          empty: pool workers import the package, building the app there costs every worker
-  main.py              app = create_app(), the ASGI entrypoint server.main:app
-  factory.py           create_app, lifespan, Services registry, config loading
-  config.py            config and settings schema only
-  auth.py              bearer dependency
-  errors.py            application error catalog (ProblemError subclasses)
-  types/               wire contract: request, result and option models, public enums
-    base.py            ApiModel (shared by common.py and storage.py)
-    common.py          OpRequest, OpResponse, FileInfo, Source, Result, Encoding, OutputMode,
-                       FormatGroup, FormatLabel, ImageFormat, health responses
-    markdown.py        markdown request, options, result, ReadMode, Chunk, Tokenizer, ChunkKind, CodeLanguage
-    convert.py         ConvertFormat
-    render.py          thumbnail and render requests, options, responses, Fit
-    screenshot.py      screenshot request, options, result, WaitUntil
-    storage.py         Locator, S3Connection, S3Locator, S3PresignedLocator
-  utils/               generic primitives
-    problem.py         ProblemError, generic errors, Problem model and codes, problem+json rendering and handlers
-    body.py            request body limit middleware, JSON | multipart body reading, caps, size-limited upload copy
-    openapi.py         component registration, problem responses per route
-    yaml.py            YAML loading with ${VAR} expansion
-    logs.py            JSON log formatter, X-Request-ID middleware
-    text.py            text decoding, CommonMark fences
-    net.py             host resolution and public address policy
-    proxy.py           pinning forward proxy (CONNECT and http)
-    pool.py            pebble pool helper: start, run, aclose, own timeout and failure errors, worker phases
-    sandbox.py         worker hardening: seccomp network filter
-  api/
-    admission.py       non-blocking in-flight counter (event loop only, no semaphore needed)
-    request.py         op context (admission, workspace, deadline), body -> model, OpenAPI request body
-    output.py          envelope for file | json | destination responses
-    health.py          /, /health, /ready
-    markdown.py        route + coordinator
-    render.py          /v1/thumbnail and /v1/render routes + shared coordinator
-    screenshot.py      route + coordinator
-  io/
-    resolver.py        locator string parsing, flags, connectors, resolve() -> Location
-    locations.py       Location, Materialized, Delivered; Part, Http, S3, S3Presigned locations
-    workspace.py       per-request temp dir
-    http.py            SSRF-safe httpx fetch
-  ocr/                 one adapter per OCR model family: SDK call, prompt, cleaning (specs/ocr.md)
-  services/
-    base.py            Service base (warm(), aclose(), async context manager), pool_errors()
-    detect.py          DetectService (magika, inline), format table and resolution
-    chunking.py        chunker, asset configuration, code language resolution
-    markdown.py        MarkdownService + worker fns
-    convert.py         ConvertService + worker fn (LibreOfficeKit)
-    lok.py             LibreOfficeKit ctypes binding
-    render.py          RenderService + worker fn (pypdfium2, Pillow)
-    browser.py         BrowserService (Playwright), egress policy wiring
-    ocr.py             OcrService: slots, retries and error mapping over an adapter
-test/                  mirrors server/, shared fixtures in test/fixtures/
-Dockerfile
-```
-
-### Layering
-
-Imports only point down; a violation is a design bug, not a style nit.
+Imports only point down; a violation is a design bug, not a style nit. Where each module lives: the Code Map of `AGENTS.md`.
 
 | Layer                    | May import                                   |
 |--------------------------|----------------------------------------------|
