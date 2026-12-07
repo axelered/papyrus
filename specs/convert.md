@@ -18,15 +18,8 @@ endpoint follows the envelope, output modes and errors of `specs/api.md`.
 ## Decisions
 
 LibreOfficeKit (LOK), the in-process C API of LibreOffice used by Collabora Online, called through a small `ctypes`
-binding inside a pebble pool worker.
-
-| Option                            | Verdict                                                                       |
-|-----------------------------------|-------------------------------------------------------------------------------|
-| `soffice --convert-to` per call   | Rejected: 1-3s startup per conversion                                         |
-| Raw pyuno over a socket           | Rejected: pyuno only loads in Debian's system Python, reimplements unoserver  |
-| unoserver daemon                  | Fallback: second interpreter, cross-interpreter version pin, about 150 lines of supervision (spawn, readiness, process group kill, recycle, profile wipe) |
-| Gotenberg sidecar                 | Rejected: second container and deployment unit                                |
-| LOK in a pebble pool              | **Chosen**: pebble already gives timeout kill, crash isolation, recycling and lazy start |
+binding inside a pebble pool worker: LibreOffice starts once per worker, not per conversion, and pebble already gives
+timeout kill, crash isolation, recycling and lazy start, in the one container.
 
 - No maintained Python LOK binding exists (`pylokit` last released 2016, `pylibreoffice` abandoned after 4 releases
   in Dec 2024), so the binding is ours. It covers only the stable, append-only part of `LibreOfficeKit.h`.

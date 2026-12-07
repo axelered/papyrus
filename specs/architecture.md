@@ -329,9 +329,7 @@ class Location(Protocol):
   - Every validated address is tried in order within the connect timeout (`http.timeout`), the last error is raised
     if all fail; `connect_unix_socket` is refused.
   - `pin_transport(transport, policy)` sets the backend on `AsyncHTTPTransport._pool._network_backend`: httpx 0.28
-    has no public option, a test fails if the private attribute changes. Rejected alternatives: rewriting the URL to
-    the IP (pool keyed by IP reuses a TLS connection across hostnames), routing through `PinningProxy` (extra copy
-    of every download).
+    has no public option, a test fails if the private attribute changes.
   - Per hop, `SafeClient` before the request validates only the scheme and the `allowed_hosts` name; the DNS check
     happens on connect. `HostForbidden` from the backend maps to `403 source_forbidden`, `HostUnresolvable` to
     `502 source_fetch_failed`.
