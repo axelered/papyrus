@@ -28,7 +28,7 @@ A stateless document API by Axelered: each request reads one Source and runs one
 
 ## Code Rules
 
-- Python 3.12, Ruff: single quotes, 4 spaces, 120 columns. One-line docstrings without spaces or a final period
+- Python 3.12, Ruff: single quotes, 4 spaces, 120 columns. Docstrings start with a one-line summary without leading or trailing spaces or a final period; longer ones add paragraphs after a blank line
 - Wire models extend `ApiModel`: camelCase on the wire, aliases only on input. Optional fields are omitted, never `null`
 - Every error is a `ProblemError` class in `errors.py` with a fixed `status`, `code` and `retryable`. A route lists only its own errors; the shared ones come from the `4XX` and `5XX` ranges
 - Operation routes run inside `op_context` and keep the business logic (routing, fallbacks, error choices); Services expose capabilities, never routing decisions
