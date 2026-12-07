@@ -207,25 +207,6 @@ ocr:                                  # absent: OCR is disabled
   render slots bound the rest. Worker memory is not limited: an image inside a PDF can expand to gigabytes, as in
   `/v1/render` today (`specs/architecture.md`, Known Issues).
 
-## Validation
-
-The spike was dropped by decision: live calls only check the shape of requests and responses (`live` tests).
-
-- `qwen`: checked through OpenRouter with `qwen/qwen3-vl-8b-instruct`, adapter and endpoint: pipe table, two-page PDF
-  with markers (3.4s at `concurrency: 2`), PNG. No quality claim: both samples are clean synthetic pages.
-- `mistral`: checked with `mistral-ocr-latest` on 2026-11-24, adapter and endpoint (two-page PDF in 2.4s at
-  `concurrency: 2`). Tables come inline as pipe tables, the first row as header; pictures are references that are
-  dropped; blank page is an empty string; bad key `401`, bad model `400`; 2,500 pages per minute on the test account.
-- `mistral` on dense synthetic A4 pages, 200 dpi: 90-row table 89 rows exact, one digit misread (5s); 160 and 300
-  short lines all found (14s, 17s); 500 lines at 14 px cut off mid-table; 750 lines, one empty answer and one garbage.
-  The answer is `200` and has no finish reason, so a cut page, or one read as empty, cannot be told from a good one.
-  todo: confidence scores in the request as a signal.
-- todo: seconds per page (10s assumed for `max_pages`), repetition loops and quality on scans, dense tables, receipts
-  and handwriting.
-- todo: hidden slides in the PDF export.
-- Both SDKs work on Python 3.14: import in 0.3s and 0.2s, about 31 MB installed in total plus OpenTelemetry for
-  `mistralai`.
-
 ## Tests
 
 - Adapters: real SDKs over a fake httpx transport; model cleaning, truncation, error mapping, no SDK retry, no
@@ -235,6 +216,13 @@ The spike was dropped by decision: live calls only check the shape of requests a
 - API: real `OcrService` over a fake adapter; fallback and effective mode, page limit before any call, page order, markers, chunks with
   `page`, `output=file`, destination, first frame only.
 - `live` mark against real backends, deselected by default and in CI (`specs/development.md`).
+
+## Known Issues
+
+- `mistral` answers `200` with no finish reason, so a page cut off (dense pages past about 500 lines) or read as
+  empty cannot be told from a good one. todo: confidence scores in the request as a signal.
+- `max_pages` assumes about 10 s per page; speed, repetition loops and quality on scans, dense tables, receipts
+  and handwriting are unmeasured (`TODO.md`, OCR).
 
 ## Out of Scope
 
