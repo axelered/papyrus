@@ -111,8 +111,8 @@ What turns one format into Blocks: LiteParse for PDFs, MarkItDown for the other 
 _Avoid_: Parser, extractor, engine
 
 **OCR Adapter**:
-A Reader that sends page images to one vision model provider (Mistral, Qwen).
-_Avoid_: OCR engine, OCR provider, backend
+A Reader that sends page images to one vision model provider (Mistral, Qwen). The guides and the configuration say backend for the adapter chosen by `ocr.type`.
+_Avoid_: OCR engine, OCR provider
 
 **Classifier**:
 The check that decides, under the auto Read Mode, whether a document needs OCR.
