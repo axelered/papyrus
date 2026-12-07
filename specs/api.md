@@ -202,14 +202,13 @@ Aligned with the codes of the idp error catalog (`unreadable_file`, `file_too_co
 - `openapi.json` is never committed; `scripts/openapi.py` builds the app and prints the spec (or writes it to a path)
   for the docs bundle.
 
-## Validation
+## Tests
 
 - `openapi-spec-validator` (dev dependency) validates the generated spec in a test.
 - The same test asserts every `/v1` route lists exactly its own statuses plus `4XX` and `5XX`, and that no
   operation uses an inline object schema.
 - API tests assert the envelope per op and mode: inline, `output=file`, `destination` (light, no `content`),
   chunked markdown to file and destination as the JSON document, camelCase in and out, snake_case input rejected.
-- Bruno requests and examples move to camelCase and the new shapes (`AGENTS.md` repository rules).
 
 ## Out of Scope
 
