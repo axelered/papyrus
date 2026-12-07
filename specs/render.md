@@ -179,16 +179,6 @@ class Raster:                  # worker result; the coordinator maps it onto sou
 | `dpi` combined with `width` or `height`, size out of bounds | `422 validation_error`      |
 | Exceeds 60s                                                 | `504 processing_timeout`    |
 
-## Spike
-
-Passed, covered by `full` tests in `test/services/test_convert.py` and `test/api/test_render_convert.py`:
-
-1. `PageRange=<n>` exports exactly that page for writer (docx), impress (pptx), calc (xlsx) and HTML documents.
-2. A `PageRange` past the last page fails the save without reporting the page count. A save failure with `page > 1`
-   maps to `422 page_out_of_range` (no count in `detail`); at `page == 1` it stays `415 unsupported_format`, since
-   every LibreOffice document exports its first page.
-3. HTML loaded through Writer paginates into A4 pages; no import filter override is needed.
-
 ## Tests
 
 - Fixtures generated in `test/fixtures/samples.py`: multi-page PDF, rotated page, png with alpha, CMYK jpeg, jpeg
@@ -197,6 +187,11 @@ Passed, covered by `full` tests in `test/services/test_convert.py` and `test/api
   for images, 4096 clamp), frame selection, out of range, JSON and file outputs.
 - Office and HTML end to end tests carry the `full` mark; API tests replace `ConvertService` with a fake writing a
   sample PDF.
+- `full` (`test/services/test_convert.py`, `test/api/test_render_convert.py`): `PageRange=<n>` exports exactly that
+  page for docx, pptx, xlsx and HTML; a `PageRange` past the last page fails the save without a page count, so it
+  maps to `422 page_out_of_range` for `page > 1` and stays `415 unsupported_format` at `page == 1`, since every
+  LibreOffice document exports its first page; HTML loaded through Writer paginates into A4 pages, with no
+  import filter override.
 - `mime` label pins gain one fixture per image format.
 
 ## Out of Scope
