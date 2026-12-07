@@ -6,8 +6,9 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 - `- [ ]` pending, `- [x]` done, `- [!]` on hold for future consideration
 - In `## TODO`, group items by feature under ``### <Feature> (spec: `specs/<name>.md`)``
-- Track macro tasks only: features, large chunks of work and tickets, never micro tasks or notes
+- Track macro tasks only: features, large chunks of work and tickets, never micro tasks or loose notes
 - Tickets planned from a spec are numbered within their feature in build order, one vertical slice each, with the spec section that defines done: `- [ ] 3. <what it delivers> (done: <spec section>)`. Build them in number order
+- A ticket may carry ticket notes, indented bullets under it: the build plan that stops being true once it ships (where the work lands, order, one-off steps, pointers, traps). They are advisory, never part of done, and go with the ticket when its feature is pruned
 - Tick an item in the same commit as the work that completes it
 - When a feature has no pending item left, delete its done items in the commit that ticks the last one, and its heading when nothing remains: the spec says what exists, git keeps the history
 - Older items are unnumbered and stay unnumbered
