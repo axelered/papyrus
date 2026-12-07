@@ -11,7 +11,7 @@ One living spec per subsystem: how it is meant to work now, edited in place, eac
 | `mime.md` | Content type detection: every Source becomes a typed `Document` before any Service runs |
 | `links.md` | Shared Links of drives and code hosts resolved to the file behind them |
 | `development.md` | Running the server and the tests on the host and in the image, and the CI checks |
-| `performance.md` | Where request latency goes, how it is measured, and the log of improvements |
+| `performance.md` | Where request latency goes, how it is measured, and how cold costs stay off the request path |
 
 ## Operations
 
