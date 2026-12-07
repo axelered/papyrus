@@ -67,20 +67,11 @@ so there is no `result`.
   `extensionMatch` compares the content with the declared `Content-Type`; a server labelling a PDF `text/html` is
   flagged, which is the point of the check.
 
-## API Contract Changes
-
-`specs/api.md` gains one rule and one operations row:
-
-- Ops that produce no artifact omit `result` and reject `output` and `destination`; their findings are data sections.
-- `/v1/inspect`: `source` standard, no `result`, data `checks`.
-
-## Validation
+## Tests
 
 - API tests: upload, http(s) and connector sources; matching, aliased, generic-ancestor, mismatching, unknown and
   missing extensions; unknown content returns `200`; `output` and `destination` rejected with `422`.
 - The OpenAPI test covers the route like any op (own statuses only plus `4XX` and `5XX`, no inline schemas).
-- Bruno: endpoint doc and examples for upload, `https://axelered.com` URL, connector source and a mismatching
-  extension; a short entry in the guides.
 
 ## Out of Scope
 
