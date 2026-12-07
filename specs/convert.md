@@ -30,7 +30,6 @@ binding inside a pebble pool worker.
 
 - No maintained Python LOK binding exists (`pylokit` last released 2016, `pylibreoffice` abandoned after 4 releases
   in Dec 2024), so the binding is ours. It covers only the stable, append-only part of `LibreOfficeKit.h`.
-- If the spike gate fails, switch to unoserver behind the same `ConvertService` interface.
 
 ## Stack
 
@@ -134,11 +133,19 @@ A source converts to the formats of its own family and to PDF, never to its own 
 - A source label outside the matrix, a pair outside it, or the same format in and out fails with `415 unsupported_format` before LibreOffice starts; the engine errors below apply after. No new error code.
 - Shares the convert pool with legacy markdown, office and HTML renders and OCR; admission control and `503 queue_full` bound overload.
 
-### Tests and Delivery
+### Tests
 
 - API tests with a fake service: every output mode and `destination`, a sample of matrix pairs, same format and unsupported source `415`, unknown target `422`, text targets inline as `utf-8`.
 - `full` tests: one conversion per target format, HTML to `docx`/`odt`, `csv` input including an uppercase `.CSV`.
-- SDKs: `convert` in `sdk/python` (sync and async) and `sdk/typescript`; Bruno `Convert.yml`, `docs/convert.mdx`, `docs/formats.mdx`. No configuration.
+- `full` service tests in the image (`test/services/test_convert.py`, no LibreOffice on the host): `ctypes` loads LOK
+  from Debian trixie and converts `doc`, `ppt`, `xls`, `rtf`, `odt`, OOXML keeping `Heading1` (legacy fixtures are
+  produced by the engine, encrypted ones through the `,Password=...PASSWORDEND` save option); truncated and
+  encrypted input fails with `415` without hanging; recycling (`max_tasks=1`) re-initializes LibreOffice in a fresh
+  worker; a timed out conversion kills the worker, the next converts the same file and the stale profile is
+  pruned; remote linked images are not fetched and `file://` sections not embedded; without
+  `LOK_HOST_ALLOWLIST` a linked image is fetched with a bare profile and `network=True` (control) and not with only
+  the network filter or only `REGISTRY`, each layer holding on its own; a pptx chart keeps its bars in the PDF,
+  guarding against `DisableActiveContent`.
 
 ## Security
 
@@ -205,23 +212,6 @@ linked content.
 
 - Bytes no import filter recognizes are not rejected: LibreOffice falls back to its text filter and converts them as
   plain text. Routing only sends magika-detected formats, so this cannot be reached through the API.
-
-## Spike Gate
-
-Passed. `test/services/test_convert.py` covers it as `full` tests, run in the image (no LibreOffice on the host):
-
-1. `ctypes` loads LOK from Debian trixie and converts `doc`, `ppt`, `xls`, `rtf`, `odt`; OOXML keeps `Heading1`.
-   Legacy fixtures are produced by the engine itself, encrypted ones through the `,Password=...PASSWORDEND` save
-   option.
-2. Truncated and encrypted input fails with `415`, encrypted without hanging.
-3. Recycling (`max_tasks=1`) re-initializes LibreOffice in a fresh worker without hanging.
-4. A timed out conversion kills the worker, the next worker converts the same file and the stale profile is pruned.
-5. Remote linked images are not fetched; `file://` sections are not embedded.
-6. Without `LOK_HOST_ALLOWLIST`, a linked image is fetched with a bare profile and `network=True` (control), and not
-   fetched with only the network filter or only `REGISTRY`: each layer holds on its own, the conversion succeeds.
-7. A pptx chart keeps its bars in the PDF, guarding against `DisableActiveContent`.
-
-Run with the dekit `test` task locally; CI runs them on every change (`specs/development.md`).
 
 ## Resources
 
