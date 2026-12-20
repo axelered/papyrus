@@ -45,7 +45,7 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### Split and Merge (spec: `specs/pdf.md`)
 
-- [ ] 1. `POST /v1/split` by Page Ranges, returned as a zip or JSON, whole forms and bookmarks kept, with SDKs, Bruno and guide (done: Split without Destinations, What Survives, Limits and Errors)
+- [x] 1. `POST /v1/split` by Page Ranges, returned as a zip or JSON, whole forms and bookmarks kept, with SDKs, Bruno and guide (done: Split without Destinations, What Survives, Limits and Errors)
   - First check `pikepdf` in the dev image inside a hardened pool worker (only tried on macOS); stop and report if it fails
   - `pikepdf>=10.18`: older versions do not carry bookmarks and layers. Copy with `Pdf.add_pages_from`, `pages.extend` loses the form
   - New `server/services/pdf.py`, `server/api/split.py`, `server/types/pdf.py`; `factory.py`, `errors.py` (`ResultTooLarge`); `pikepdf` imported only in the worker
@@ -55,7 +55,7 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
   - Guide: one page "Split and merge" in `docs/`, group Utilities, only the split part; `docs/errors.mdx` gets `result_too_large`
   - Do not release before ticket 2: a split can carry hidden form values until then
 - [ ] 2. Partial forms flattened, reported with `formRemoved` (done: Partial Forms)
-  - `PageCopyResult.partial_fields` detects the case; flatten the Source, then copy again with `forms='strip'`. `strip` alone blanks the visible values
+  - `server/services/pdf.py` attaches the form itself, so `PageCopyResult.partial_fields` is always empty: a field is partial when a widget under it is on no copied Page; flatten the Source, then copy again with `forms='strip'`. `strip` alone blanks the visible values
   - Fields without an appearance stream need one generated before flattening; hidden annotations must stay hidden (check the `flatten_annotations` modes)
   - No such file in `test/data`: build a PDF with a parent field whose children sit on two Pages, and look for the excluded value in the decompressed bytes
 - [ ] 3. `ranges[].destination`: every split Result uploaded, with `SplitRange` in the SDKs (done: Split, Destinations and all or nothing)
@@ -69,6 +69,7 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### Conversion (spec: `specs/convert.md`)
 
+- [ ] Three `test/services/test_convert.py` tests fail with LibreOffice 26.8.3 in the dev image: a truncated `.doc` converts, the unguarded control no longer fetches linked images, the SVG image test passes unexpectedly
 - [!] `options.pageRange` for pdf targets, `options.sheet` for csv, PDF/A
 
 ### Rendering (spec: `specs/render.md`)

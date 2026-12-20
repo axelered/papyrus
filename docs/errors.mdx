@@ -48,6 +48,7 @@ Retrying these returns the same error.
 | 413 | `source_too_large` | The URL or storage object exceeds `limits.max_file_size` |
 | 413 | `too_many_pages` | With `readMode: ocr`, the document or its `pageRange` has more pages than `ocr.max_pages` (100 by default); `auto` reads it as text instead. Read it in slices with `pageRange`, or use `readMode: auto` or `text` |
 | 413 | `image_too_large` | The image has more pixels than the decompression guard allows |
+| 413 | `result_too_large` | The files of a [split](./pdf) total more than twice `limits.max_file_size`. Ask for fewer or smaller ranges |
 | 415 | `unsupported_media_type` | The request is neither `application/json` nor `multipart/form-data` |
 | 415 | `unsupported_format` | The operation does not accept the detected format. See [file formats](./formats) |
 | 422 | `validation_error` | The body or `metadata` is not a JSON object, or a field is missing, unknown or out of range; see `errors` |
@@ -56,7 +57,7 @@ Retrying these returns the same error.
 | 422 | `ocr_not_configured` | `readMode: ocr` on a server without an OCR backend. Ask the operator to [configure one](./configuration#ocr) |
 | 422 | `page_out_of_range` | `page`, or a page in `pageRange`, is past the end of the document |
 | 422 | `unreadable_file` | The format is accepted but the file cannot be read: it is corrupt, encrypted, or has no pages. Papyrus never asks for passwords |
-| 422 | `file_too_complex` | Papyrus stopped working on the file at its time limit: 120 s for LibreOffice conversion or text extraction, 60 s for rendering a page. Send a smaller file, or select fewer pages with `pageRange` where the endpoint takes one |
+| 422 | `file_too_complex` | Papyrus stopped working on the file at its time limit: 120 s for LibreOffice conversion, text extraction or splitting a PDF, 60 s for rendering a page. Send a smaller file, or select fewer pages with `pageRange` where the endpoint takes one |
 | 422 | `page_range_unsupported` | `pageRange` on a format without pages, or on a Word document outside `readMode: ocr`. See [Read selected pages](./markdown#read-selected-pages) |
 | 504 | `deadline_exceeded` | The whole request exceeded `limits.deadline` (300 s by default). Send a smaller input, or ask the operator to raise the deadline |
 

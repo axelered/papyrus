@@ -47,7 +47,7 @@ Keep `timeout` above the server's `limits.deadline`, 300 seconds by default. The
 
 ## Choose how you send the document
 
-`markdown`, `render`, `thumbnail`, `convert` and `inspect` take the document in one of three forms:
+`markdown`, `render`, `thumbnail`, `convert`, `split` and `inspect` take the document in one of three forms:
 
 | Form | What the client sends |
 |---|---|
@@ -84,6 +84,13 @@ page=1 width=800 height=None dpi=None format=<ImageFormat.WEBP: 'webp'>
 
 ```python
 client.convert(Path('report.docx'), format='pdf').result.save('report.pdf')
+```
+
+`split` takes the page ranges as a list and returns one file per range in `results` ([Split and merge](./pdf)):
+
+```python
+for result in client.split(Path('bundle.pdf'), ranges=['1-3', '4-17']).results:
+    result.save(result.name)
 ```
 
 ## Read scans and images

@@ -206,7 +206,7 @@ and `request.body()` holds the whole body in memory before any route check. The 
   `request.form(max_part_size=MAX_JSON_BODY)` ties its cap to the JSON one. Its `400` differs from the JSON `413`,
   a `413` would need our own multipart parser.
 - An upload is written twice on disk (Starlette spool in the system temp dir, then the workspace copy in `tmp_dir`,
-  both `/tmp` in the image): temp sizing counts `2 × max_file_size` per request in flight. The single write would need our own multipart parser, not worth it yet.
+  both `/tmp` in the image): temp sizing counts `2 × max_file_size` per request in flight, about `5 ×` for a split (its Results, up to `2 ×`, and the largest of them again while the zip is written). The single write would need our own multipart parser, not worth it yet.
 - After a streamed `413` uvicorn reads and discards the rest of the body (measured: RSS flat over a 2 GiB chunked
   upload), so only bandwidth is spent. A reverse proxy body limit is optional defense in depth that saves it.
 - The sources of a merge total at most `max_file_size` (`specs/pdf.md`), so its file parts fit the same body limit.
@@ -464,7 +464,7 @@ RFC 9457 problem+json with a stable `code` extension. Codes are part of the publ
 | 403    | `source_forbidden`, `location_forbidden` (locator disabled by `locations`, or wrong direction) |
 | 404    | `source_not_found`, `not_found` (unknown route)                                    |
 | 405    | `method_not_allowed`                                                               |
-| 413    | `payload_too_large` (request body, upload), `source_too_large` (http, connector), `image_too_large` (pixel bomb guard), `too_many_pages` (OCR) |
+| 413    | `payload_too_large` (request body, upload), `source_too_large` (http, connector), `image_too_large` (pixel bomb guard), `too_many_pages` (OCR), `result_too_large` (split, `specs/pdf.md`) |
 | 415 | `unsupported_format` (detected format not accepted by the operation), `unsupported_media_type` (request body) |
 | 422 | `validation_error`, `unsupported_uri`, `unknown_connector`, `page_out_of_range`, `page_range_unsupported`, `ocr_not_configured`, `unreadable_file` (corrupt, encrypted or empty document), `file_too_complex` (local pool timeout) |
 | 500    | `processing_failed`, `internal_error` (unhandled, details only in logs)            |

@@ -13,6 +13,7 @@
     "convert",
     "---Utilities---",
     "inspect",
+    "pdf",
     "---Concepts---",
     "requests",
     "uris",

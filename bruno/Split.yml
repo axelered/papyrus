@@ -1,0 +1,454 @@
+info:
+  name: Split
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{host}}/v1/split"
+  body:
+    type: multipart-form
+    data:
+      - name: metadata
+        type: text
+        value: '{"ranges": [{"pageRange": "1-3"}, {"pageRange": "4-17"}]}'
+        contentType: application/json
+      - name: file
+        type: file
+        value:
+          - bundle.pdf
+        contentType: application/pdf
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  content: |-
+    Cuts a PDF into one PDF per page range and returns them in a zip, in the order of `ranges`. Use it to take the single documents out of a scanned bundle, or to send only some pages of a file. Ranges can overlap, repeat and leave pages out.
+
+    Split accepts PDFs only: convert other documents to PDF first. One range with a page past the end of the document fails the whole request.
+  type: text/markdown
+
+examples:
+  - name: Split a bundle as JSON
+    description: Return both files as base64 in `results`, one item per range in request order, with the page count of the source.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "ranges": [{"pageRange": "1-3"}, {"pageRange": "4-17"}]}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bundle.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "bundle.pdf",
+              "size": 2039479,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 17
+            },
+            "options": {},
+            "results": [
+              {
+                "name": "bundle-1-3.pdf",
+                "size": 719425,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 3,
+                "encoding": "base64",
+                "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…",
+                "pageRange": "1-3"
+              },
+              {
+                "name": "bundle-4-17.pdf",
+                "size": 1276578,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 14,
+                "encoding": "base64",
+                "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…",
+                "pageRange": "4-17"
+              }
+            ]
+          }
+  - name: Pick single pages
+    description: The first file joins the first and last page. Page 1 is in both files, because ranges can overlap.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "ranges": [{"pageRange": "1,17"}, {"pageRange": "1"}]}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bundle.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "bundle.pdf",
+              "size": 2039479,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 17
+            },
+            "options": {},
+            "results": [
+              {
+                "name": "bundle-1_17.pdf",
+                "size": 321856,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 2,
+                "encoding": "base64",
+                "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…",
+                "pageRange": "1,17"
+              },
+              {
+                "name": "bundle-1.pdf",
+                "size": 256536,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 1,
+                "encoding": "base64",
+                "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…",
+                "pageRange": "1"
+              }
+            ]
+          }
+  - name: Repeat a range
+    description: Each range gives its own file, so the second copy of a repeated range has ` (2)` in its name.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "ranges": [{"pageRange": "1"}, {"pageRange": "1"}]}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bundle.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "bundle.pdf",
+              "size": 2039479,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 17
+            },
+            "options": {},
+            "results": [
+              {
+                "name": "bundle-1.pdf",
+                "size": 256536,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 1,
+                "encoding": "base64",
+                "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…",
+                "pageRange": "1"
+              },
+              {
+                "name": "bundle-1 (2).pdf",
+                "size": 256536,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 1,
+                "encoding": "base64",
+                "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…",
+                "pageRange": "1"
+              }
+            ]
+          }
+  - name: Split a document from a bucket
+    description: Read the source from a storage connector, here an S3 connector named `demo-s3`. A URL works the same way. The files come back in the response.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "s3://demo-s3/papyrus-test/bundle.pdf",
+            "output": "json",
+            "ranges": [{ "pageRange": "1-3" }, { "pageRange": "4-17" }]
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "s3://demo-s3/papyrus-test/bundle.pdf",
+              "name": "bundle.pdf",
+              "size": 2039479,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 17
+            },
+            "options": {},
+            "results": [
+              {
+                "name": "bundle-1-3.pdf",
+                "size": 719425,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 3,
+                "encoding": "base64",
+                "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…",
+                "pageRange": "1-3"
+              },
+              {
+                "name": "bundle-4-17.pdf",
+                "size": 1276578,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 14,
+                "encoding": "base64",
+                "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…",
+                "pageRange": "4-17"
+              }
+            ]
+          }
+  - name: Ask for a page past the end
+    description: The document has 17 pages, so the request fails with `page_out_of_range` and returns no file.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"ranges": [{"pageRange": "1-3"}, {"pageRange": "16-18"}]}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bundle.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "page_out_of_range",
+            "retryable": false,
+            "detail": "page 18 is out of range, the document has 17"
+          }
+  - name: Send an invalid range
+    description: Intervals go from the lower to the higher page. `errors` names the range that is wrong, counted from 0.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"ranges": [{"pageRange": "3-1"}]}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - bundle.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "validation_error",
+            "retryable": false,
+            "detail": "request validation failed",
+            "errors": [
+              { "loc": ["ranges", 0, "pageRange"], "msg": "Value error, invalid page range item '3-1', pages start at 1 and ranges ascend", "type": "value_error" }
+            ]
+          }
+  - name: Split a Word document
+    description: Only PDFs can be split. Convert the document to PDF first.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"ranges": [{"pageRange": "1"}]}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - sample.docx
+            contentType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    response:
+      status: 415
+      statusText: Unsupported Media Type
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unsupported Media Type",
+            "status": 415,
+            "code": "unsupported_format",
+            "retryable": false,
+            "detail": "only a pdf can be split, the source is docx"
+          }
+  - name: Reject a corrupt file
+    description: This PDF was cut off partway, so the request fails with `unreadable_file`. A PDF that needs a password fails the same way.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"ranges": [{"pageRange": "1"}]}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - broken.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "unreadable_file",
+            "retryable": false,
+            "detail": "PDF could not be read, it may be corrupted or encrypted"
+          }
+  - name: Ask for too much in one request
+    description: The files of one request can total twice the server's `limits.max_file_size`, here 200 MiB. Send fewer or smaller ranges in each request.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"ranges": [{"pageRange": "1-400"}, {"pageRange": "1-400"}, {"pageRange": "1-400"}]}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - scans.pdf
+            contentType: application/pdf
+    response:
+      status: 413
+      statusText: Content Too Large
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Content Too Large",
+            "status": 413,
+            "code": "result_too_large",
+            "retryable": false,
+            "detail": "results exceed 209715200 bytes in total, ask for fewer or smaller ranges"
+          }

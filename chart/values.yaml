@@ -62,7 +62,7 @@ resources:
 
 # Size of /tmp, which holds request workspaces and LibreOffice profiles.
 # The worst case is config.workers.max_queue times twice config.limits.max_file_size: an upload is spooled, then
-# copied into the workspace.
+# copied into the workspace. A split can need about five times, count it for the splits you expect at once.
 tmpSizeLimit: 2Gi
 
 # Public access through an Ingress controller. Two limits depend on the controller, set them through annotations:

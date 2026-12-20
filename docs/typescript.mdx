@@ -69,7 +69,7 @@ Call the global `fetch`. The one exported by `undici` sends uploads as the text 
 
 ## Choose how you send the document
 
-`markdown`, `render`, `thumbnail`, `convert` and `inspect` take the document as their first argument:
+`markdown`, `render`, `thumbnail`, `convert`, `split` and `inspect` take the document as their first argument:
 
 | Value | What the client sends |
 |---|---|
@@ -112,6 +112,16 @@ await writeFile('page.webp', bytes(page.result))
 ```ts
 const pdf = await client.convert(await openAsBlob('report.docx'), { filename: 'report.docx', format: 'pdf' })
 await writeFile('report.pdf', bytes(pdf.result))
+```
+
+`split` takes the page ranges as a list and returns one file per range in `results` ([Split and merge](./pdf)):
+
+```ts
+const { results } = await client.split(await openAsBlob('bundle.pdf'), {
+  filename: 'bundle.pdf',
+  ranges: ['1-3', '4-17'],
+})
+for (const result of results) await writeFile(result.name, bytes(result))
 ```
 
 The same argument takes `timeout` and `signal`. When you abort, the call rejects with the signal's reason.

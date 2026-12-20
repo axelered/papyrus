@@ -1,0 +1,69 @@
+---
+title: Split and merge
+description: Cut a PDF into one file per page range
+icon: Scissors
+---
+
+`POST /v1/split` cuts a PDF into one PDF per page range, for example a scanned bundle into the invoice and the contract it holds. List the pages of each file in `ranges`. By default the response body is a zip with the files in the order you listed them.
+
+```shell
+curl http://127.0.0.1:8000/v1/split \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"ranges": [{"pageRange": "1-3"}, {"pageRange": "4-17"}]};type=application/json' \
+  -F file=@bundle.pdf \
+  -o bundle.zip
+```
+
+The zip is named after the source and holds `bundle-1-3.pdf` and `bundle-4-17.pdf`. A range of many separate pages is shortened in the file name, and `pageRange` in the [JSON response](#get-the-files-as-json) has it in full. A single range also returns a zip.
+
+## Choose the pages
+
+A `pageRange` is a list of pages and page intervals counted from 1, such as `1-3,7`. One request takes 1 to 100 ranges.
+
+- Pages keep the order of the document: `7,1-3` gives the same file as `1-3,7`.
+- Ranges can overlap and repeat, and pages in no range are left out. The second file of a repeated range is named `bundle-1-3 (2).pdf`.
+- A page past the end of the document fails the whole request with `422 page_out_of_range`, and no file is returned.
+
+Papyrus does not look for the boundaries between documents. To find them, read the PDF with [Markdown extraction](./markdown). To cut at fixed intervals, read the page count from `source.pageCount` in the response of another operation and build the ranges from it.
+
+## Get the files as JSON
+
+With `output: json` the response is the [envelope](./requests#the-envelope) with `results`, a list, in place of `result`:
+
+```shell
+curl http://127.0.0.1:8000/v1/split \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"output": "json", "ranges": [{"pageRange": "1-3"}, {"pageRange": "4-17"}]};type=application/json' \
+  -F file=@bundle.pdf
+```
+
+```json
+{
+  "source": {"uri": "file://file", "name": "bundle.pdf", "label": "pdf", "pageCount": 17, "...": "..."},
+  "options": {},
+  "results": [
+    {"name": "bundle-1-3.pdf", "size": 719425, "pageCount": 3, "pageRange": "1-3", "encoding": "base64", "content": "JVBERi0xLjUKJb/3ov4K…", "...": "..."},
+    {"name": "bundle-4-17.pdf", "size": 1276578, "pageCount": 14, "pageRange": "4-17", "encoding": "base64", "content": "JVBERi0xLjUKJb/3ov4K…", "...": "..."}
+  ]
+}
+```
+
+`results` follows the order of `ranges`, and `pageRange` is the range as Papyrus read it, sorted and without duplicates.
+
+## What each file keeps
+
+| Content | In the new file |
+|---|---|
+| Page content, text layer, annotations, layers | Kept |
+| Bookmarks | Kept when they lead to a page in the file |
+| Form fields | Kept and fillable |
+| Title, author and other document properties | Dropped |
+| Digital signatures | No longer valid, because the file is different |
+| Restrictions on printing or copying | Dropped; the new file is not encrypted |
+
+## Limits
+
+- Split reads PDFs only, and any other format fails with `415 unsupported_format`. [Convert](./convert) Office files and web pages to PDF first.
+- A corrupt PDF, or one that needs a password to open, fails with `422 unreadable_file`.
+- The files of one request can total twice `limits.max_file_size`, 200 MiB by default. Beyond that the request fails with `413 result_too_large`: ask for fewer or smaller ranges. Fonts and images that several pages share are copied into every file, so the files can weigh more together than the source.
+- A split that runs over 120 seconds fails with `422 file_too_complex`.
