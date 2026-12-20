@@ -108,12 +108,21 @@ class SourceRequest(ApiModel):
 
     source: Locator = Field(description=SOURCE)
 
+    @property
+    def destinations(self) -> list[Locator]:
+        """Where the results go, in result order; empty when they are returned in the response"""
+        return []
+
 
 class OpRequest(SourceRequest):
     """Common request contract; operations subclass it, override `output` defaults and add typed `options`"""
 
     destination: Locator | None = Field(default=None, description=DESTINATION)
     output: OutputMode = Field(default=OutputMode.JSON, description=OUTPUT)
+
+    @property
+    def destinations(self) -> list[Locator]:
+        return [self.destination] if self.destination else []
 
 
 class OptionsModel(ApiModel):

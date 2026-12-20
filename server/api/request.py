@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -16,7 +16,7 @@ from server.io.locations import HttpLocation, Location
 from server.io.resolver import PART_SCHEME, Direction, Resolver
 from server.io.workspace import Workspace
 from server.services.detect import Document
-from server.types.common import OpRequest, SourceRequest
+from server.types.common import SourceRequest
 from server.utils.body import JSON, MULTIPART, read_body
 from server.utils.openapi import components
 from server.utils.timing import stage
@@ -36,7 +36,12 @@ class Op[M: SourceRequest]:
     parts: dict[str, Path]
     workspace: Workspace
     source: Location
-    destination: Location | None = None
+    destinations: list[Location] = field(default_factory=list)
+
+    @property
+    def destination(self) -> Location | None:
+        """The only destination of an op with one result"""
+        return self.destinations[0] if self.destinations else None
 
 
 @asynccontextmanager
@@ -57,11 +62,11 @@ async def op_context[M: SourceRequest](request: Request, model: type[M]) -> Asyn
                         source = resolver.page(parsed.source)
                     else:
                         source = _enter(stack, resolver.resolve(parsed.source, parts, Direction.SOURCE))
-                    destination = None
-                    if isinstance(parsed, OpRequest) and parsed.destination:
-                        location = resolver.resolve(parsed.destination, parts, Direction.DESTINATION)
-                        destination = _enter(stack, location)
-                yield Op(parsed, parts, workspace, source, destination)
+                    destinations = [
+                        _enter(stack, resolver.resolve(locator, parts, Direction.DESTINATION))
+                        for locator in parsed.destinations
+                    ]
+                yield Op(parsed, parts, workspace, source, destinations)
         except TimeoutError as e:
             if deadline.expired():
                 raise DeadlineExceeded(f'request exceeded {config.limits.deadline}s') from e

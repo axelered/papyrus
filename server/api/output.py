@@ -172,7 +172,13 @@ async def respond(op: Op, response: OpResponse, artifact: Path, encoding: Encodi
 
 
 async def respond_all(op: Op, response: SplitResponse, artifacts: list[Path], archive: str) -> Response:
-    """Like `respond` for several results: inline in the envelope, or one zip named `archive`"""
+    """Like `respond` for several results: uploaded, inline in the envelope, or one zip named `archive`"""
+    if op.destinations:
+        with stage('deliver'):
+            # one at a time: after a failure only the results before it are stored (specs/pdf.md, Split)
+            for result, artifact, destination in zip(response.results, artifacts, op.destinations, strict=True):
+                result.uri = (await destination.put(artifact, result.mime_type)).uri
+        return _json(response)
     if op.model.output == OutputMode.JSON:
         response.results = [
             result.model_copy(update={'encoding': Encoding.BASE64, 'content': _content(artifact, Encoding.BASE64)})

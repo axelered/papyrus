@@ -10,9 +10,10 @@ import pikepdf
 import pypdfium2 as pdfium
 import pytest
 from fastapi.testclient import TestClient
+from fsspec import AbstractFileSystem
 from httpx import Response
 
-from server.config import Config, LimitsConfig
+from server.config import Config, LimitsConfig, LocationsConfig
 from test.fixtures import samples
 
 BUNDLE = samples.pdf_bundle()
@@ -26,7 +27,13 @@ def max_file_size() -> int | None:
 
 
 @pytest.fixture
-def config(config: Config, max_file_size: int | None) -> Config:
+def locations() -> LocationsConfig:
+    return LocationsConfig()
+
+
+@pytest.fixture
+def config(config: Config, max_file_size: int | None, locations: LocationsConfig) -> Config:
+    config = config.model_copy(update={'locations': locations})
     if max_file_size is None:
         return config
     limits = LimitsConfig(tmp_dir=config.limits.tmp_dir, max_file_size=max_file_size)
@@ -145,6 +152,135 @@ def test_names_of_long_ranges_end_at_a_whole_page(client: TestClient, auth_heade
     files = _unzip(_split(client, auth_headers, ranges, content=samples.pdf_pages(*[(200, 200)] * 140)))
 
     assert list(files) == ['bundle-101_103_105_107_109_111_113_115_117_119_121_123.pdf']
+
+
+# - - - Destinations
+
+
+@pytest.mark.parametrize('output', [{}, {'output': 'file'}, {'output': 'json'}], ids=['default', 'file', 'json'])
+def test_destinations_receive_every_result(
+    client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem, work_dir: Path, output: dict[str, str]
+):
+    ranges = [
+        {'pageRange': '2-3', 'destination': 's3://store/out/last.pdf'},
+        {'pageRange': '1', 'destination': 's3://store/docs/first.pdf'},
+    ]
+    response = _split(client, auth_headers, ranges=ranges, **output)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body) == {'source', 'options', 'results'}
+    assert (body['source']['pageCount'], body['options']) == (3, {})
+    stored = [s3_fs.cat('out/last.pdf'), s3_fs.cat('docs/first.pdf')]
+    facts = {'mimeType': 'application/pdf', 'extension': 'pdf', 'label': 'pdf', 'group': 'document'}
+    assert body['results'] == [
+        {
+            'uri': 's3://store/out/last.pdf',
+            'name': 'bundle-2-3.pdf',
+            'size': len(stored[0]),
+            'pageCount': 2,
+            'pageRange': '2-3',
+            **facts,
+        },
+        {
+            'uri': 's3://store/docs/first.pdf',
+            'name': 'bundle-1.pdf',
+            'size': len(stored[1]),
+            'pageCount': 1,
+            'pageRange': '1',
+            **facts,
+        },
+    ]
+    assert [_texts(content) for content in stored] == [['Page text 2', 'Page text 3'], ['Page text 1']]
+    assert s3_fs.info('out/last.pdf')['ContentType'] == 'application/pdf'
+    assert _leftovers(work_dir) == []
+
+
+@pytest.mark.parametrize('locations', [LocationsConfig(objects=True)])
+def test_destination_objects_keep_their_secrets(
+    client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem, s3_endpoint: str
+):
+    inline = {'type': 's3', 'endpoint': s3_endpoint, 'region': 'eu-central-1', 'bucket': 'out', 'key': 'a.pdf'}
+    inline |= {'accessKeyId': 'inline-id', 'secretAccessKey': 'inline-secret'}
+    signed = s3_fs.url('out/b.pdf', expires=60, client_method='put_object')
+    ranges = [
+        {'pageRange': '1', 'destination': inline},
+        {'pageRange': '2', 'destination': {'type': 's3presigned', 'url': signed}},
+    ]
+    response = _split(client, auth_headers, ranges=ranges)
+
+    assert response.status_code == 200, response.text
+    uris = [result['uri'] for result in response.json()['results']]
+    assert uris == [f'{s3_endpoint}/out/a.pdf', signed.split('?')[0]]
+    for secret in ('inline-id', 'inline-secret', 'Signature'):
+        assert secret not in response.text
+    assert [_texts(s3_fs.cat(path)) for path in ('out/a.pdf', 'out/b.pdf')] == [['Page text 1'], ['Page text 2']]
+
+
+def test_destination_on_some_ranges_only(client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem):
+    ranges = [{'pageRange': '1', 'destination': 's3://store/out/a.pdf'}, {'pageRange': '2'}]
+    response = _split(client, auth_headers, ranges=ranges)
+
+    body = response.json()
+    assert (response.status_code, body['code']) == (422, 'validation_error')
+    assert body['errors'][0]['loc'] == ['ranges']
+    assert s3_fs.ls('out') == []
+
+
+@pytest.mark.parametrize(
+    ('destination', 'status', 'code'),
+    [
+        ('s3://unknown/out/b.pdf', 422, 'unknown_connector'),
+        ('https://example.com/b.pdf', 403, 'location_forbidden'),
+        ('s3://store/out', 422, 'unsupported_uri'),
+        ('', 422, 'unsupported_uri'),
+    ],
+    ids=['unknown connector', 'url', 'no key', 'empty'],
+)
+def test_invalid_destination_fails_before_the_source_is_read(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    s3_fs: AbstractFileSystem,
+    destination: str,
+    status: int,
+    code: str,
+):
+    ranges = [
+        {'pageRange': '1', 'destination': 's3://store/out/a.pdf'},
+        {'pageRange': '2', 'destination': destination},
+    ]
+    # a source that would fail on its own
+    response = _split(client, auth_headers, ranges=ranges, content=BUNDLE[:200])
+
+    assert (response.status_code, response.json()['code']) == (status, code)
+    assert s3_fs.ls('out') == []
+
+
+def test_page_past_the_end_uploads_nothing(client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem):
+    ranges = [
+        {'pageRange': '1', 'destination': 's3://store/out/a.pdf'},
+        {'pageRange': '2-4', 'destination': 's3://store/out/b.pdf'},
+    ]
+    response = _split(client, auth_headers, ranges=ranges)
+
+    assert (response.status_code, response.json()['code']) == (422, 'page_out_of_range')
+    assert s3_fs.ls('out') == []
+
+
+def test_failed_upload_stops_the_split(
+    client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem, work_dir: Path
+):
+    ranges = [
+        {'pageRange': '1', 'destination': 's3://store/out/a.pdf'},
+        {'pageRange': '2', 'destination': 's3://store/missing/b.pdf'},
+        {'pageRange': '3', 'destination': 's3://store/out/c.pdf'},
+    ]
+    response = _split(client, auth_headers, ranges=ranges)
+
+    assert (response.status_code, response.json()['code']) == (502, 'destination_failed')
+    assert 's3://store/missing/b.pdf' in response.json()['detail']
+    assert s3_fs.ls('out', detail=False) == ['out/a.pdf']
+    assert _leftovers(work_dir) == []
 
 
 # - - - What Survives

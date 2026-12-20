@@ -3,7 +3,8 @@ from typing import Annotated
 from pydantic import ConfigDict, Field, field_validator
 
 from server.types.base import ApiModel
-from server.types.common import OPTIONS, RESOLVED, OptionsModel, OutputMode, Result, Source, SourceRequest
+from server.types.common import DESTINATION, OPTIONS, RESOLVED, OptionsModel, OutputMode, Result, Source, SourceRequest
+from server.types.storage import Locator
 from server.utils.pages import PageRange
 
 MAX_RANGES = 100
@@ -17,6 +18,7 @@ class SplitRange(ApiModel):
     model_config = ConfigDict(extra='forbid')
 
     page_range: str = Field(description='Pages of this result, from 1, such as `1-3,7`; always taken in document order')
+    destination: Locator | None = Field(default=None, description=f'{DESTINATION}; set on every range or on none')
 
     @field_validator('page_range')
     @classmethod
@@ -34,9 +36,21 @@ class SplitRequest(SourceRequest):
     )
     output: OutputMode = Field(
         default=OutputMode.FILE,
-        description='`file` returns a zip with every result, `json` returns the envelope with the results inline',
+        description='`file` returns a zip with every result, `json` returns the envelope with the results inline; '
+        'with destinations the response is always the light JSON envelope',
     )
     options: SplitOptions = Field(default_factory=SplitOptions, description=OPTIONS)
+
+    @field_validator('ranges')
+    @classmethod
+    def _all_or_none(cls, ranges: list[SplitRange]) -> list[SplitRange]:
+        if len({item.destination is None for item in ranges}) > 1:
+            raise ValueError('destination must be set on every range or on none')
+        return ranges
+
+    @property
+    def destinations(self) -> list[Locator]:
+        return [item.destination for item in self.ranges if item.destination is not None]
 
 
 class SplitResult(Result):
