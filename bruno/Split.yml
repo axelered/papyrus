@@ -279,6 +279,64 @@ examples:
               }
             ]
           }
+  - name: Store each file in a bucket
+    description: Write every file to a storage connector, here an S3 connector named `demo-s3`, and get the `uri` of each one instead of its `content`.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "s3://demo-s3/papyrus-test/bundle.pdf",
+            "ranges": [
+              { "pageRange": "1-3", "destination": "s3://demo-s3/papyrus-test/invoice.pdf" },
+              { "pageRange": "4-17", "destination": "s3://demo-s3/papyrus-test/contract.pdf" }
+            ]
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "s3://demo-s3/papyrus-test/bundle.pdf",
+              "name": "bundle.pdf",
+              "size": 2039479,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 17
+            },
+            "options": {},
+            "results": [
+              {
+                "uri": "s3://demo-s3/papyrus-test/invoice.pdf",
+                "name": "bundle-1-3.pdf",
+                "size": 719425,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 3,
+                "pageRange": "1-3"
+              },
+              {
+                "uri": "s3://demo-s3/papyrus-test/contract.pdf",
+                "name": "bundle-4-17.pdf",
+                "size": 1276578,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 14,
+                "pageRange": "4-17"
+              }
+            ]
+          }
   - name: Ask for a page past the end
     description: The document has 17 pages, so the request fails with `page_out_of_range` and returns no file.
     request:
@@ -348,6 +406,41 @@ examples:
             "detail": "request validation failed",
             "errors": [
               { "loc": ["ranges", 0, "pageRange"], "msg": "Value error, invalid page range item '3-1', pages start at 1 and ranges ascend", "type": "value_error" }
+            ]
+          }
+  - name: Set a destination on some ranges only
+    description: A `destination` goes on every range or on none, so this request fails with `validation_error` and stores nothing.
+    request:
+      url: "{{host}}/v1/split"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "s3://demo-s3/papyrus-test/bundle.pdf",
+            "ranges": [
+              { "pageRange": "1-3", "destination": "s3://demo-s3/papyrus-test/invoice.pdf" },
+              { "pageRange": "4-17" }
+            ]
+          }
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "validation_error",
+            "retryable": false,
+            "detail": "request validation failed",
+            "errors": [
+              { "loc": ["ranges"], "msg": "Value error, destination must be set on every range or on none", "type": "value_error" }
             ]
           }
   - name: Split a Word document

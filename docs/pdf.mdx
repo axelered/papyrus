@@ -24,7 +24,7 @@ A `pageRange` is a list of pages and page intervals counted from 1, such as `1-3
 - Ranges can overlap and repeat, and pages in no range are left out. The second file of a repeated range is named `bundle-1-3 (2).pdf`.
 - A page past the end of the document fails the whole request with `422 page_out_of_range`, and no file is returned.
 
-Papyrus does not look for the boundaries between documents. To find them, read the PDF with [Markdown extraction](./markdown). To cut at fixed intervals, read the page count from `source.pageCount` in the response of another operation and build the ranges from it.
+Papyrus does not look for the boundaries between documents. To find them, [read the PDF first](#find-the-documents-in-a-bundle). To cut at fixed intervals, read the page count from `source.pageCount` in the response of another operation and build the ranges from it.
 
 ## Get the files as JSON
 
@@ -49,6 +49,67 @@ curl http://127.0.0.1:8000/v1/split \
 ```
 
 `results` follows the order of `ranges`, and `pageRange` is the range as Papyrus read it, sorted and without duplicates.
+
+## Write the files to storage
+
+Give every range a `destination` and Papyrus writes each file to your bucket, so the files do not pass through your service. The `prod` connector in this example is set up by the operator; [Remote storage](./storage) covers connectors, location objects and presigned URLs.
+
+```shell
+curl http://127.0.0.1:8000/v1/split \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "source": "s3://prod/docs/bundle.pdf",
+    "ranges": [
+      {"pageRange": "1-3", "destination": "s3://prod/docs/invoice.pdf"},
+      {"pageRange": "4-17", "destination": "s3://prod/docs/contract.pdf"}
+    ]
+  }'
+```
+
+The response is the JSON envelope whatever `output` is, and each result has the `uri` of the stored file in place of `content`:
+
+```json
+{
+  "source": {"uri": "s3://prod/docs/bundle.pdf", "name": "bundle.pdf", "pageCount": 17, "...": "..."},
+  "options": {},
+  "results": [
+    {"uri": "s3://prod/docs/invoice.pdf", "name": "bundle-1-3.pdf", "size": 719425, "pageCount": 3, "pageRange": "1-3", "...": "..."},
+    {"uri": "s3://prod/docs/contract.pdf", "name": "bundle-4-17.pdf", "size": 1276578, "pageCount": 14, "pageRange": "4-17", "...": "..."}
+  ]
+}
+```
+
+- Set `destination` on every range or on none. A mix fails with `422 validation_error`.
+- Papyrus cuts all the files before the first upload, so a page past the end or an unreadable PDF stores nothing.
+- Files are uploaded in the order of `ranges`. If an upload fails, the request fails with `502 destination_failed` and the files before it stay in storage. Send the same request again to overwrite them.
+- Two ranges with the same `destination` write to the same object, and the later one wins.
+- Do not use the source object as a `destination`. If a later upload fails, the source is already overwritten and a retry cuts the wrong file.
+
+## Find the documents in a bundle
+
+An agent can read a bundle, decide where each document starts and ends, and cut it with two requests. First extract the [Markdown](./markdown):
+
+```shell
+curl http://127.0.0.1:8000/v1/markdown \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{"source": "s3://prod/docs/bundle.pdf"}'
+```
+
+Every page of a PDF starts with a marker that carries its number:
+
+```markdown
+<!-- Page number: 3 -->
+
+…
+
+<!-- Page number: 4 -->
+
+…
+```
+
+Scanned pages need an [OCR](./ocr) backend on the server, otherwise they come back empty. For a scan, set `readMode: ocr`, and read a bundle over the server's [page limit](./ocr#long-documents), 100 by default, in slices with `options.pageRange`: the markers keep the page numbers of the whole document. Pass `result.content` to your model and ask for the first and last page of each document. The numbers in the markers are the ones `pageRange` takes: an invoice that ends on page 3, followed by a contract up to page 17, gives the ranges `1-3` and `4-17`. Send them to `/v1/split` with a `destination` each, as in [the request above](#write-the-files-to-storage). Each stored file can then be the `source` of another request, for example to extract its Markdown alone.
 
 ## What each file keeps
 

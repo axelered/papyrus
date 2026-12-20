@@ -124,6 +124,17 @@ const { results } = await client.split(await openAsBlob('bundle.pdf'), {
 for (const result of results) await writeFile(result.name, bytes(result))
 ```
 
+To write each file to [remote storage](./storage), pass an object with a `destination` for every range. The results then have a `uri` and no content:
+
+```ts
+await client.split('s3://prod/docs/bundle.pdf', {
+  ranges: [
+    { pageRange: '1-3', destination: 's3://prod/docs/invoice.pdf' },
+    { pageRange: '4-17', destination: 's3://prod/docs/contract.pdf' },
+  ],
+})
+```
+
 The same argument takes `timeout` and `signal`. When you abort, the call rejects with the signal's reason.
 
 ## Read scans and images

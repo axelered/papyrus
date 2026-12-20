@@ -49,6 +49,8 @@ Any source works with a destination:
 | upload or URL | `s3://prod/…` | Store results for later, return only the location to your caller |
 | `s3://prod/…` | none | Read from storage, get the result in the response |
 
+[Split](./pdf#write-the-files-to-storage) returns several files, so it takes one `destination` in each item of `ranges` instead of one for the request, and lists the stored files in `results`.
+
 A destination must be storage: a connector URI or a [location object](#location-objects). A URL or `file://` destination fails with `403 location_forbidden`.
 
 ## Location objects
@@ -125,6 +127,7 @@ locations:
 | Markdown | The Markdown |
 | Markdown with chunking | The full JSON document, envelope and chunks; name the destination `.json` |
 | Render, thumbnail, screenshot | The image |
+| Split | One PDF per range, each at its own destination |
 
 Papyrus writes to the exact key you give and overwrites an existing object. It does not add an extension, so name the key with the one you want.
 
@@ -133,4 +136,4 @@ Papyrus writes to the exact key you give and overwrites an existing object. It d
 - The connector and the destination are checked before any processing, so `422 unknown_connector`, `422 unsupported_uri` and `403 location_forbidden` return immediately.
 - `404 source_not_found`: the source object does not exist.
 - `502 source_fetch_failed`: reading from storage failed, for example a permission error.
-- `502 destination_failed`: the upload failed after processing; nothing was stored, retry the request.
+- `502 destination_failed`: the upload failed after processing; nothing was stored, retry the request. In a split, the files of the ranges before the failed one are already stored, and the retry overwrites them.

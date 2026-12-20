@@ -179,7 +179,9 @@ class SplitRange(ApiModel):
     """Connector URI or location object"""
 
     def __init__(self, page_range: str, destination: str | Locator | None = None):
-        super().__init__(page_range=page_range, destination=destination)
+        # only fields that are set are sent
+        fields = {} if destination is None else {'destination': destination}
+        super().__init__(page_range=page_range, **fields)
 
 
 class FileInfo(ApiModel):

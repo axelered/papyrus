@@ -93,6 +93,20 @@ for result in client.split(Path('bundle.pdf'), ranges=['1-3', '4-17']).results:
     result.save(result.name)
 ```
 
+To write each file to [remote storage](./storage), pass a `SplitRange` with a `destination` for every range. The results then have a `uri` and no content:
+
+```python
+from papyrus_sdk import SplitRange
+
+client.split(
+    source='s3://prod/docs/bundle.pdf',
+    ranges=[
+        SplitRange('1-3', destination='s3://prod/docs/invoice.pdf'),
+        SplitRange('4-17', destination='s3://prod/docs/contract.pdf'),
+    ],
+)
+```
+
 ## Read scans and images
 
 By default, `read_mode` is `auto`: the server reads scans, images and presentations from their page images when your operator has [configured an OCR backend](./configuration#ocr), and everything else from its text. Set `read_mode='ocr'` to read every page from its image, or `'text'` to never use OCR. [OCR](./ocr) covers how `auto` decides, the formats, the backends and the limits.

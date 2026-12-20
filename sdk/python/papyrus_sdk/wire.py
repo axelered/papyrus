@@ -212,8 +212,7 @@ def page_ranges(ranges: Sequence[str | SplitRange]) -> list[dict[str, Any]]:
     # a string is a sequence too: '1-3' would become one range per character
     if isinstance(ranges, str):
         raise TypeError("ranges is a list of page ranges, e.g. ['1-3', '4-17']")
-    items = [SplitRange(item) if isinstance(item, str) else item for item in ranges]
-    return [item.model_dump(mode='json', by_alias=True, exclude_none=True) for item in items]
+    return [_wire(SplitRange(item) if isinstance(item, str) else item) for item in ranges]
 
 
 def _wire(value: Any) -> Any:

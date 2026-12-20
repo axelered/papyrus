@@ -127,6 +127,7 @@ A copied field brings its whole group along: every field under the same parent, 
 
 - Small splits can weigh more together than the Source, and merging them back does not remove the duplicates.
 - Two ranges with the same Destination are accepted: the later one overwrites the earlier.
+- A Destination that is the Source itself is accepted: when a later upload fails, the Source is already replaced, and the same request would cut the wrong file.
 - A Source listed twice in a merge is fetched twice and counts twice in the total. todo: fetch equal Locators once if callers reorder large files.
 - Scripts of a kept field that read a removed one stop working.
 - The export labels of a radio group (`/Opt`) are kept whole, so they can name a choice of an excluded Page, never whether it was selected.

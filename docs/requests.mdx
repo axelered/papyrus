@@ -4,7 +4,7 @@ description: The fields every operation takes and the envelope every operation r
 icon: Send
 ---
 
-Markdown, render, thumbnail, screenshot and convert take the same four fields and return the same three-key envelope. Inspect takes only `source` and `options`, and returns no `result`. [Split](./pdf) takes its page ranges in `ranges`, has no `destination` and returns a list, `results`, in place of `result`.
+Markdown, render, thumbnail, screenshot and convert take the same four fields and return the same three-key envelope. Inspect takes only `source` and `options`, and returns no `result`. [Split](./pdf) takes its page ranges in `ranges`, each with its own optional `destination`, and returns a list, `results`, in place of `result`.
 
 ## Fields
 
@@ -13,7 +13,7 @@ Markdown, render, thumbnail, screenshot and convert take the same four fields an
 | `source` | yes, except for uploads | What to process: an upload, a URL or a storage object. See [URI formats](./uris) |
 | `options` | no | Operation options. Omitted fields take their defaults |
 | `output` | no | `json` for the envelope, `file` for the artifact as the response body |
-| `destination` | no | A storage URI to write the result to instead of returning it |
+| `destination` | no | A storage URI to write the result to instead of returning it; for split, set in each item of `ranges` |
 
 Field names are camelCase: `maxTokens`, `fullPage`, `waitUntil`. Unknown fields, snake_case names included, fail with `422 validation_error`.
 

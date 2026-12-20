@@ -258,7 +258,7 @@ never use the container's own identity.
 - `Resolver.resolve(locator, parts, direction) -> Location` parses strings into locators (literal split
   `s3://<connector>/<bucket>/<key>`, no `urlsplit`, no percent-decoding, so keys containing `?`, `#` or `%`
   round-trip; `bucket` and `key` required), then applies flags, direction and connector lookup.
-- `op_context` resolves `op.source` and `op.destination` in the parse stage, so a bad locator never wastes work. A
+- `op_context` resolves `op.source` and every `op.destinations` in the parse stage, so a bad locator never wastes work. A
   write that fails (permissions, missing bucket) is only known after it. Locations are closed on op exit.
 - Navigated sources (`SourceRequest.navigated`, `/v1/screenshot`) are pages the browser opens, never materialized:
   `Resolver.page(url)` accepts only http(s) URLs and the browser egress policy checks the host.

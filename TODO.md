@@ -55,7 +55,7 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
   - Guide: one page "Split and merge" in `docs/`, group Utilities, only the split part; `docs/errors.mdx` gets `result_too_large`
   - Do not release before ticket 2: a split can carry hidden form values until then
 - [x] 2. Fields of excluded Pages removed from a split, the others kept fillable (done: Partial Forms)
-- [ ] 3. `ranges[].destination`: every split Result uploaded, with `SplitRange` in the SDKs (done: Split, Destinations and all or nothing)
+- [x] 3. `ranges[].destination`: every split Result uploaded, with `SplitRange` in the SDKs (done: Split, Destinations and all or nothing)
   - `op_context` in `server/api/request.py` resolves one Destination: resolve all of them in the parse stage, closed with the op
   - Guide: the agent workflow, markdown with Page Markers, then split to storage; add split to `docs/storage.mdx` where Destinations are explained
 - [ ] 4. `POST /v1/merge` in every Output Mode, with several uploads and `MergeSource` in the SDKs, Bruno and guide (done: Merge)
