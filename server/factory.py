@@ -11,7 +11,7 @@ from typing import Self
 from fastapi import FastAPI
 
 from server import version
-from server.api import convert, health, inspect, markdown, render, screenshot
+from server.api import convert, health, inspect, markdown, render, screenshot, split
 from server.api.admission import Admission
 from server.config import Config, ConfigError, Settings
 from server.io.http import HttpFetcher
@@ -24,6 +24,7 @@ from server.services.convert import ConvertService
 from server.services.detect import DetectService
 from server.services.markdown import MarkdownService
 from server.services.ocr import OcrService
+from server.services.pdf import PdfService
 from server.services.render import RenderService
 from server.utils.body import MAX_JSON_BODY, BodyLimitMiddleware
 from server.utils.cors import CorsMiddleware
@@ -47,6 +48,7 @@ class Topology:
     markdown: int
     convert: int
     render: int
+    pdf: int
     browser: int
     ocr_renders: int
 
@@ -57,7 +59,7 @@ class Topology:
         # LibreOffice workers weigh about 330 MB each, each open page 50 to 150 MB
         half = max(1, processes // 2)
         # OCR shares the render pool, a slow document must not take all of it
-        return cls(markdown=processes, convert=half, render=processes, browser=half, ocr_renders=half)
+        return cls(markdown=processes, convert=half, render=processes, pdf=half, browser=half, ocr_renders=half)
 
 
 @dataclass
@@ -68,6 +70,7 @@ class Services:
     markdown: MarkdownService
     convert: ConvertService
     render: RenderService
+    pdf: PdfService
     browser: BrowserService
     ocr: OcrService
     _stack: AsyncExitStack = field(default_factory=AsyncExitStack, init=False, repr=False)
@@ -82,6 +85,7 @@ class Services:
             markdown=markdown,
             convert=convert,
             render=render,
+            pdf=PdfService(processes=topology.pdf),
             browser=BrowserService(config.http, config.browser, concurrency=topology.browser),
             ocr=OcrService(config.ocr, render, convert, markdown, renders=topology.ocr_renders),
         )
@@ -151,10 +155,11 @@ def log_startup(settings: Settings, config: Config, topology: Topology) -> None:
         limits.tmp_dir,
     )
     logger.info(
-        'pools markdown=%s convert=%s render=%s processes, browser=%s pages sandbox=%s warmup=%s',
+        'pools markdown=%s convert=%s render=%s pdf=%s processes, browser=%s pages sandbox=%s warmup=%s',
         topology.markdown,
         topology.convert,
         topology.render,
+        topology.pdf,
         topology.browser,
         _on(config.browser.sandbox),
         _on(config.workers.warmup),
@@ -232,5 +237,6 @@ def create_app(settings: Settings | None = None, config: Config | None = None) -
     app.include_router(render.router)
     app.include_router(screenshot.router)
     app.include_router(convert.router)
+    app.include_router(split.router)
     app.include_router(inspect.router)
     return app

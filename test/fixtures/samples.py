@@ -360,6 +360,52 @@ def pdf_pages(*sizes: tuple[float, float], rotate: int = 0) -> bytes:
     return buffer.getvalue()
 
 
+def pdf_bundle(pages: int = 3, user_password: str = '', restricted: bool = False) -> bytes:
+    """PDF where every page holds its text, a filled field, a comment, a layer and a bookmark, all numbered from 1"""
+    import pikepdf
+    from pikepdf import Array, Dictionary, Name, OutlineItem
+
+    document = pikepdf.new()
+    document.docinfo['/Title'] = 'Bundle title'
+    font = document.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))
+    fields, layers = [], []
+    for number in range(1, pages + 1):
+        document.add_blank_page(page_size=(200, 200))
+        page = document.pages[-1].obj
+        layer = document.make_indirect(Dictionary(Type=Name.OCG, Name=f'Layer {number}'))
+        page.Resources = Dictionary(Font=Dictionary(F1=font), Properties=Dictionary(L1=layer))
+        page.Contents = document.make_stream(b'/OC /L1 BDC BT /F1 12 Tf 20 100 Td (Page text %d) Tj ET EMC' % number)
+        box = Array([10, 10, 90, 30])
+        look = document.make_stream(
+            b'/Tx BMC BT /F1 12 Tf 2 5 Td (value %d) Tj ET EMC' % number,
+            Type=Name.XObject,
+            Subtype=Name.Form,
+            BBox=[0, 0, 80, 20],
+            Resources=Dictionary(Font=Dictionary(F1=font)),
+        )
+        field = document.make_indirect(
+            Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, T=f'field{number}', V=f'value {number}')
+        )
+        field.Rect, field.P, field.F, field.AP = box, page, 4, Dictionary(N=look)
+        comment = Dictionary(Type=Name.Annot, Subtype=Name.Text, Rect=box, Contents=f'comment {number}')
+        page.Annots = Array([field, document.make_indirect(comment)])
+        fields.append(field)
+        layers.append(layer)
+    document.Root.AcroForm = document.make_indirect(
+        Dictionary(Fields=Array(fields), DA='/F1 12 Tf 0 g', DR=Dictionary(Font=Dictionary(F1=font)))
+    )
+    document.Root.OCProperties = Dictionary(OCGs=Array(layers), D=Dictionary(Order=Array(layers), OFF=Array(layers)))
+    with document.open_outline() as outline:
+        outline.root.extend(OutlineItem(f'Bookmark {number + 1}', number) for number in range(pages))
+    encryption = None
+    if user_password or restricted:
+        allow = pikepdf.Permissions(extract=False)
+        encryption = pikepdf.Encryption(user=user_password, owner='owner', allow=allow)
+    buffer = io.BytesIO()
+    document.save(buffer, encryption=encryption)
+    return buffer.getvalue()
+
+
 def png_header(width: int, height: int) -> bytes:
     """PNG that declares a huge size with no pixel data: trips the bomb guard at open, without decoding"""
     import struct

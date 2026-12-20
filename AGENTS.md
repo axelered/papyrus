@@ -1,6 +1,6 @@
 # Papyrus
 
-A stateless document API by Axelered: each request reads one Source and runs one Operation on it (markdown, convert, render, thumbnail, screenshot, inspect), returning or uploading the Result. Vocabulary: `GLOSSARY.md`, use its terms in code, API, specs and docs. Specs: `specs/`, start from its index `specs/README.md`; each holds its Decisions and Known Issues. Roadmap and tickets: `TODO.md`, read its header before adding, ticking or editing items; track macro tasks only and ask when unsure.
+A stateless document API by Axelered: each request reads one Source and runs one Operation on it (markdown, convert, render, thumbnail, screenshot, split, inspect), returning or uploading the Result. Vocabulary: `GLOSSARY.md`, use its terms in code, API, specs and docs. Specs: `specs/`, start from its index `specs/README.md`; each holds its Decisions and Known Issues. Roadmap and tickets: `TODO.md`, read its header before adding, ticking or editing items; track macro tasks only and ask when unsure.
 
 ## Commands
 
@@ -17,7 +17,7 @@ A stateless document API by Axelered: each request reads one Source and runs one
 - `server/main.py` ASGI entrypoint; `factory.py` builds the app and the Services from `config.py`; `errors.py` the catalog of Error Codes; `auth.py` the API Key
 - `server/api/` one route module per Operation; `request.py` (`op_context`: Admission, Deadline, Workspace, Locators) and `output.py` (Envelope, Output Modes) shared by all (`specs/api.md`)
 - `server/types/` wire models per Operation on `ApiModel` (`specs/api.md`)
-- `server/services/` the Services on `base.py`: detect, markdown, chunking, convert (LibreOfficeKit in `lok.py`), render, browser, ocr (`specs/architecture.md` Services)
+- `server/services/` the Services on `base.py`: detect, markdown, chunking, convert (LibreOfficeKit in `lok.py`), render, pdf, browser, ocr (`specs/architecture.md` Services)
 - `server/io/` Locators and Locations, HTTP fetch, Shared Links, the Workspace (`specs/architecture.md` Locations, `specs/links.md`)
 - `server/blocks/` the Block model, readers to Blocks and the serializer (`specs/blocks.md`)
 - `server/ocr/` OCR Adapters and Classifiers (`specs/ocr.md`, `specs/ocr-auto.md`)
@@ -33,7 +33,7 @@ A stateless document API by Axelered: each request reads one Source and runs one
 - Every error is a `ProblemError` class in `errors.py` with a fixed `status`, `code` and `retryable`. A route lists only its own errors; the shared ones come from the `4XX` and `5XX` ranges
 - Operation routes run inside `op_context` and keep the business logic (routing, fallbacks, error choices); Services expose capabilities, never routing decisions
 - Data moves between components as file paths in the Workspace, never as in-memory bytes
-- Heavy libraries (markitdown, pypdfium2, Pillow, LibreOffice) are imported only inside worker functions, so the API process and the pool workers stay light
+- Heavy libraries (markitdown, pypdfium2, pikepdf, Pillow, LibreOffice) are imported only inside worker functions, so the API process and the pool workers stay light
 - Services extend `services/base.py` `Service` and are built only in `factory.py`
 - Test an Operation at its route through the `client` fixture, with real Services; test a module at its own interface when the behaviour is its own (a Service, the fetch policy, a pool, the Markdown parser). Fake only at the boundaries, with the existing fixtures: OCR (`FakeAdapter`, `test/fixtures/ocr.py`), HTTP (mock transport and DNS resolver, `test/fixtures/http.py`), S3 (a moto server, `test/fixtures/storage.py`)
 - An API change updates, in the same change: the route and its tests, both SDKs, the Bruno collection (exhaustive examples with human-readable descriptions, `https://axelered.com` in examples when relevant) and the guide in `docs/`

@@ -20,6 +20,7 @@ dependencies = [
     "mistralai>=3.9.0",
     "openai>=3.58.0",
     "pebble>=5.2.3",
+    "pikepdf>=10.18",
     "pillow>=13.0.0",
     "playwright>=1.65.2",
     "pydantic>=2.14.3",

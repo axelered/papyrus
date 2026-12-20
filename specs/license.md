@@ -23,6 +23,7 @@ Licenses as SPDX expressions, derived from the locked package metadata (`uv.lock
 | magika             | 1.0.3    | Apache-2.0                 | Yes             |
 | markitdown         | 0.1.9    | MIT                        | Yes             |
 | pebble             | 5.2.3    | LGPL-3.0                   | Yes, unmodified |
+| pikepdf            | 10.18.5  | MPL-2.0                    | Yes, unmodified |
 | pillow             | 13.0.0   | MIT-CMU                    | Yes             |
 | playwright         | 1.65.2   | Apache-2.0                 | Yes             |
 | pydantic           | 2.14.3   | MIT                        | Yes             |
@@ -57,6 +58,7 @@ Licenses as SPDX expressions, derived from the locked package metadata (`uv.lock
 | tini                                        | apt                    | MIT                                               | Yes              |
 | chrome-headless-shell (Chromium)            | `playwright install`   | BSD-3-Clause, plus bundled third-party licenses   | Yes              |
 | Playwright driver (Node.js bundled)         | `playwright` wheel     | Apache-2.0, Node.js MIT                           | Yes              |
+| qpdf (bundled by `pikepdf`)                 | `pikepdf` wheel        | Apache-2.0                                        | Yes              |
 | tree-sitter grammars                        | `scripts.prefetch`     | Mostly MIT, per grammar                           | Yes              |
 
 ### Transitive runtime
@@ -134,7 +136,7 @@ Licenses as SPDX expressions, derived from the locked package metadata (`uv.lock
 
 - `Commercial`: every license allows commercial use, sale and redistribution of the image. `Yes` means permissive: keep the copyright and license notices. `Yes, unmodified` means weak copyleft: allowed as is; if the component itself is modified, its modified source must be shared under its own license (LGPL-3.0 also requires that users can replace the library, which holds for a pip-installed `pebble`). `Yes, per package` means Debian packages under their own licenses, which ship in the image.
 - Apache-2.0 compatibility: no Python package or bundled application is GPL, AGPL or SSPL (strong copyleft or network clauses) or has a non-commercial clause, so none forces a license on Papyrus code or restricts selling the image. The Debian base contains GPL programs (`bash`, `coreutils`, `apt`): Papyrus only runs them as separate programs (mere aggregation), which leaves its license untouched; redistributing them obliges us to offer their source, which Debian publishes for every package version.
-- Weak copyleft only, no strong copyleft: `pebble` (LGPL-3.0), LibreOffice, `certifi` and `tqdm` (MPL-2.0) are used unmodified as separate libraries, compatible with distributing Papyrus under Apache-2.0. Modifications to them would have to be released under their own license.
+- Weak copyleft only, no strong copyleft: `pebble` (LGPL-3.0), LibreOffice, `pikepdf`, `certifi` and `tqdm` (MPL-2.0) are used unmodified as separate libraries, compatible with distributing Papyrus under Apache-2.0. Modifications to them would have to be released under their own license.
 - The published image redistributes LibreOffice, Chromium and Debian packages under their own terms; their license files ship inside the image.
 - todo: generate this SBOM in CI (e.g. CycloneDX from `uv.lock` and the image) instead of maintaining it by hand.
 - todo: confirm the `fonts-liberation` version in the image (Debian ships 2.x under OFL-1.1, 1.x was GPL-2.0 with font exception).

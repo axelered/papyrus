@@ -60,7 +60,7 @@ def test_startup_logs_topology_without_secrets(write_config, caplog: pytest.LogC
         pass
 
     assert 'max_queue=3' in caplog.text
-    assert 'markdown=4 convert=2 render=4 processes, browser=2 pages' in caplog.text
+    assert 'markdown=4 convert=2 render=4 pdf=2 processes, browser=2 pages' in caplog.text
     assert 'warmup=off' in caplog.text
     assert 'warmup off, services start on first use' in caplog.text
     assert 'connectors=prod:s3 connector_uris=on objects=off' in caplog.text
@@ -69,7 +69,10 @@ def test_startup_logs_topology_without_secrets(write_config, caplog: pytest.LogC
     assert 'secret-key' not in caplog.text and 'vllm' not in caplog.text
 
 
-@pytest.mark.parametrize('module', ['server.services.render', 'server.services.markdown', 'server.services.convert'])
+@pytest.mark.parametrize(
+    'module',
+    ['server.services.render', 'server.services.markdown', 'server.services.convert', 'server.services.pdf'],
+)
 def test_pool_worker_modules_stay_light(module: str):
     # a fresh interpreter, as a pool worker: the app and fastapi would cost every worker its first task
     code = f'import sys, {module}; print(sorted(m for m in ("fastapi", "server.factory") if m in sys.modules))'
@@ -132,7 +135,7 @@ class FakeService(Service):
 
 
 def _fakes(**overrides: FakeService) -> Services:
-    names = ('detect', 'markdown', 'convert', 'render', 'browser', 'ocr')
+    names = ('detect', 'markdown', 'convert', 'render', 'pdf', 'browser', 'ocr')
     return Services(**{name: overrides.get(name, FakeService()) for name in names})  # type: ignore[arg-type]
 
 
@@ -144,7 +147,7 @@ async def test_warm_warms_every_service_and_logs(caplog: pytest.LogCaptureFixtur
     await services.warm()
 
     assert all(service.warmed for service in services._all())
-    assert 'warming detect, markdown, convert, render, browser' in caplog.text
+    assert 'warming detect, markdown, convert, render, pdf, browser' in caplog.text
     assert 'browser warm in' in caplog.text
     assert 'services warm in' in caplog.text
 

@@ -6,7 +6,7 @@ from types import TracebackType
 from typing import Self
 
 _UNSAFE = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
-_MAX_NAME = 128
+MAX_NAME = 128
 _FALLBACK_NAME = 'file'
 
 
@@ -14,9 +14,9 @@ def safe_filename(name: str) -> str:
     """Basename without path separators or reserved characters, keeping the extension for format detection"""
     base = re.split(r'[/\\]', name)[-1]
     base = _UNSAFE.sub('_', base).strip(' .')
-    if len(base) > _MAX_NAME:
+    if len(base) > MAX_NAME:
         stem, dot, suffix = base.rpartition('.')
-        base = f'{stem[: _MAX_NAME - len(suffix) - 1]}.{suffix}' if dot and len(suffix) < 16 else base[:_MAX_NAME]
+        base = f'{stem[: MAX_NAME - len(suffix) - 1]}.{suffix}' if dot and len(suffix) < 16 else base[:MAX_NAME]
     return base or _FALLBACK_NAME
 
 

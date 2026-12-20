@@ -1,4 +1,6 @@
+import asyncio
 import base64
+import zipfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -26,7 +28,9 @@ from server.errors import (
 from server.io.locations import Materialized
 from server.io.workspace import Workspace
 from server.services.detect import Document, lookup
+from server.types.base import ApiModel
 from server.types.common import Encoding, Fetch, FormatLabel, ImageFormat, OpResponse, OutputMode, Result, Source
+from server.types.pdf import SplitResponse
 from server.utils.openapi import problem_ranges, problem_responses
 from server.utils.problem import (
     BadRequest,
@@ -167,6 +171,28 @@ async def respond(op: Op, response: OpResponse, artifact: Path, encoding: Encodi
     return _json(response)
 
 
+async def respond_all(op: Op, response: SplitResponse, artifacts: list[Path], archive: str) -> Response:
+    """Like `respond` for several results: inline in the envelope, or one zip named `archive`"""
+    if op.model.output == OutputMode.JSON:
+        response.results = [
+            result.model_copy(update={'encoding': Encoding.BASE64, 'content': _content(artifact, Encoding.BASE64)})
+            for result, artifact in zip(response.results, artifacts, strict=True)
+        ]
+        return _json(response)
+    path = op.workspace.new_file(archive)
+    with stage('zip'):
+        await asyncio.to_thread(_zip, artifacts, path)
+    return WorkspaceFileResponse(path, 'application/zip', op.workspace)
+
+
+def _zip(artifacts: list[Path], target: Path) -> None:
+    """Stored, PDFs are already compressed; each file is removed once added so the workspace holds one copy"""
+    with zipfile.ZipFile(target, 'w') as archive:
+        for artifact in artifacts:
+            archive.write(artifact, artifact.name)
+            artifact.unlink()
+
+
 def _content(path: Path, encoding: Encoding) -> str:
     if encoding == Encoding.UTF8:
         return path.read_text(encoding='utf-8')
@@ -186,5 +212,5 @@ def _envelope(response: OpResponse) -> dict[str, Any]:
     return {name: getattr(response, name) for name in _ENVELOPE}
 
 
-def _json(response: OpResponse) -> JSONResponse:
+def _json(response: ApiModel) -> JSONResponse:
     return JSONResponse(response.model_dump(mode='json', exclude_none=True))

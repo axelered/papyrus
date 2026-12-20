@@ -7,7 +7,7 @@ from openapi_spec_validator import validate
 
 from server.utils.problem import PROBLEM_JSON
 
-OPS = ['/v1/markdown', '/v1/thumbnail', '/v1/render', '/v1/screenshot', '/v1/inspect', '/v1/convert']
+OPS = ['/v1/markdown', '/v1/thumbnail', '/v1/render', '/v1/screenshot', '/v1/inspect', '/v1/convert', '/v1/split']
 # only op-specific statuses are listed, the shared catalog falls under `4XX` and `5XX` (specs/api.md)
 OP_STATUSES = {
     '/v1/markdown': {'200', '413', '415', '422', '502', '503', '4XX', '5XX'},
@@ -16,6 +16,7 @@ OP_STATUSES = {
     '/v1/screenshot': {'200', '4XX', '5XX'},
     '/v1/inspect': {'200', '4XX', '5XX'},
     '/v1/convert': {'200', '415', '422', '4XX', '5XX'},
+    '/v1/split': {'200', '413', '415', '422', '4XX', '5XX'},
 }
 
 
@@ -43,7 +44,12 @@ def test_listed_status_keeps_its_shared_codes(spec: dict[str, Any]):
 
 
 @pytest.mark.parametrize(
-    ('path', 'code'), [('/v1/markdown', 'unsupported_format'), ('/v1/render', 'page_out_of_range')]
+    ('path', 'code'),
+    [
+        ('/v1/markdown', 'unsupported_format'),
+        ('/v1/render', 'page_out_of_range'),
+        ('/v1/split', 'result_too_large'),
+    ],
 )
 def test_operations_list_their_own_codes(spec: dict[str, Any], path: str, code: str):
     descriptions = ' '.join(response['description'] for response in spec['paths'][path]['post']['responses'].values())

@@ -48,6 +48,12 @@ class TooManyPages(SourceTooLarge):
     code = 'too_many_pages'
 
 
+class ResultTooLarge(ProblemError):
+    """Split results exceed their total size cap: the fix is fewer or smaller ranges, not another source"""
+
+    status, code = 413, 'result_too_large'
+
+
 class UnsupportedFormat(ProblemError):
     """Detected document format is not accepted by the operation"""
 
