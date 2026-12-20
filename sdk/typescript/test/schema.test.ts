@@ -22,8 +22,8 @@ const IGNORED = new Set([
   'additionalProperties',
   'default',
 ])
-// request envelopes (wire.ts builds them) and `GET /`, which the client does not call
-const NOT_MIRRORED = new Set(['HelloResponse', 'OutputMode'])
+// request envelopes (wire.ts builds them, `MergeSource` from any input) and `GET /`, which the client does not call
+const NOT_MIRRORED = new Set(['HelloResponse', 'MergeSource', 'OutputMode'])
 
 const MIRRORS = new Map(
   Object.entries(models).flatMap(([name, value]) => {
@@ -126,7 +126,16 @@ type Operation = Exclude<keyof Papyrus, 'health' | 'ready'>
 /** Whether the parameters take a destination, checked against the client by the compiler */
 const DESTINATION: {
   [K in Operation]: 'destination' extends keyof NonNullable<Parameters<Papyrus[K]>[1]> ? true : false
-} = { markdown: true, render: true, thumbnail: true, screenshot: true, convert: true, split: false, inspect: false }
+} = {
+  markdown: true,
+  render: true,
+  thumbnail: true,
+  screenshot: true,
+  convert: true,
+  split: false,
+  merge: true,
+  inspect: false,
+}
 
 // what the client keeps for itself among the parameters of an operation
 const CLIENT_FIELDS = ['ranges', 'filename', 'destination', 'timeout', 'signal']
@@ -154,7 +163,7 @@ describe('requests match', () => {
 
       assert.equal(properties.options.$ref, `#/components/schemas/${prefix}Options`)
       assert.equal('destination' in properties, destination, 'update src/client.ts')
-      const envelope = new Set(['source', 'options', 'output', 'destination', 'ranges'])
+      const envelope = new Set(['source', 'sources', 'options', 'output', 'destination', 'ranges'])
       assert.deepEqual(
         Object.keys(properties).filter((field) => !envelope.has(field)),
         [],

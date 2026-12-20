@@ -9,7 +9,9 @@ import {
   type Locator,
   type MarkdownOptions,
   type MarkdownResponse,
+  type MergeResponse,
   markdownResponse,
+  mergeResponse,
   type RenderOptions,
   type RenderResponse,
   renderResponse,
@@ -63,12 +65,13 @@ export type SplitParams = {
   ranges: readonly (string | SplitRange)[]
 } & UploadParams &
   RequestParams
+export type MergeParams = DestinationParams & RequestParams
 export type InspectParams = UploadParams & RequestParams
 
 /**
  * Client of the Papyrus API
  *
- * Every operation takes one document: a string or `URL` is always a URI, a `Blob`, `File`, `ArrayBuffer` or
+ * Every operation takes one document (`merge` a list of them): a string or `URL` is always a URI, a `Blob`, `File`, `ArrayBuffer` or
  * `Uint8Array` is uploaded, an `S3Locator` or `S3PresignedLocator` is sent as is. Local paths are never read. Options
  * left out take the server defaults.
  */
@@ -111,6 +114,14 @@ export class Papyrus {
     return this.#send(wire.operationCall('/v1/split', splitResponse, input, params, fields), params)
   }
 
+  /**
+   * One PDF with the pages of several, in `items` order; `{ input, pageRange, filename }` chooses the pages of a
+   * document or names it, and listing it more than once reorders its pages
+   */
+  async merge(items: readonly (wire.Input | wire.MergeSource)[], params: MergeParams = {}): Promise<MergeResponse> {
+    return this.#send(wire.mergeCall('/v1/merge', mergeResponse, items, params), params)
+  }
+
   /** Detected format and checks of a document, without processing it */
   async inspect(input: wire.Input, params: InspectParams = {}): Promise<InspectResponse> {
     return this.#send(wire.operationCall('/v1/inspect', inspectResponse, input, params), params)
@@ -149,7 +160,7 @@ export class Papyrus {
   async #attempt<T>(call: wire.Call<T>, timeout: number, signal: AbortSignal | undefined): Promise<T & Traced> {
     signal?.throwIfAborted()
     // a file deleted or changed since it was opened rejects here: inside fetch it would crash the Node process
-    await call.upload?.slice(0, 1).arrayBuffer()
+    for (const upload of call.uploads ?? []) await upload.slice(0, 1).arrayBuffer()
     const settings = this.#settings
     const expiry = AbortSignal.timeout(timeout)
     let response: Response

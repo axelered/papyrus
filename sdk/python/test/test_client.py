@@ -1,8 +1,11 @@
 """Requests, configuration, errors and retries of the sync client over a mock transport"""
 
 import base64
+import io
 import json
 import os
+from email import message_from_bytes
+from email.policy import HTTP
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +17,7 @@ from papyrus_sdk import (
     ConnectionFailed,
     Encoding,
     InvalidResponse,
+    MergeSource,
     Papyrus,
     ReadMode,
     S3Locator,
@@ -141,6 +145,104 @@ def test_split_takes_a_list_of_ranges():
     with pytest.raises(TypeError, match='list of page ranges'):
         _papyrus(server).split(URL, ranges='1-3')
 
+    assert server.requests == []
+
+
+def _multipart(request: httpx.Request) -> tuple[dict[str, Any], dict[str, tuple[str, bytes]]]:
+    """The metadata and the file parts, by name, of a multipart request"""
+    raw = b'Content-Type: ' + request.headers['content-type'].encode() + b'\r\n\r\n' + request.content
+    parts = {}
+    for part in message_from_bytes(raw, policy=HTTP).iter_parts():
+        name = part.get_param('name', header='content-disposition')
+        parts[name] = (part.get_filename(), part.get_payload(decode=True))
+    _, metadata = parts.pop('metadata')
+    return json.loads(metadata), parts
+
+
+def test_merge_sends_every_input_form_in_order(tmp_path: Path):
+    path = tmp_path / 'b.pdf'
+    path.write_bytes(b'from disk')
+    server = Server(problem(422, 'validation_error'))
+    located = S3Locator(type='s3', connector='prod', bucket='docs', key='d.pdf')
+
+    with pytest.raises(APIError):
+        _papyrus(server).merge(
+            [
+                URL,
+                str(path),
+                MergeSource(path, page_range='2-5'),
+                MergeSource(source=located, page_range='1'),
+                b'bytes',
+                MergeSource(file=io.BytesIO(b'stream'), filename='e.pdf'),
+            ],
+            destination='s3://prod/docs/all.pdf',
+        )
+
+    metadata, parts = _multipart(server.requests[0])
+    assert metadata == {
+        'sources': [
+            {'source': URL},
+            {'source': 'file://file1'},
+            {'source': 'file://file2', 'pageRange': '2-5'},
+            {'source': {'type': 's3', 'connector': 'prod', 'bucket': 'docs', 'key': 'd.pdf'}, 'pageRange': '1'},
+            {'source': 'file://file4'},
+            {'source': 'file://file5'},
+        ],
+        'options': {},
+        'output': 'json',
+        'destination': 's3://prod/docs/all.pdf',
+    }
+    assert parts == {
+        'file1': ('b.pdf', b'from disk'),
+        'file2': ('b.pdf', b'from disk'),
+        'file4': ('file', b'bytes'),
+        'file5': ('e.pdf', b'stream'),
+    }
+
+
+def test_merge_without_uploads_is_json():
+    server = Server(problem(422, 'validation_error'))
+
+    with pytest.raises(APIError):
+        _papyrus(server).merge([URL, MergeSource(source='s3://prod/docs/b.pdf')])
+
+    assert json.loads(server.requests[0].content) == {
+        'sources': [{'source': URL}, {'source': 's3://prod/docs/b.pdf'}],
+        'options': {},
+        'output': 'json',
+    }
+
+
+def test_merge_sends_every_upload_again_on_a_retry(sleeps: list[float]):
+    server = Server(problem(503, 'queue_full'), problem(422, 'validation_error'))
+    shared = io.BytesIO(b'one')
+
+    with pytest.raises(APIError):
+        _papyrus(server).merge([shared, b'two', shared])
+
+    first, second = (_multipart(request) for request in server.requests)
+    assert first == second
+    assert [content for _, content in second[1].values()] == [b'one', b'two', b'one']
+
+
+@pytest.mark.parametrize(
+    ('documents', 'message'),
+    [
+        (URL, 'list of documents'),
+        (b'x', 'list of documents'),
+        (Path('a.pdf'), 'list of documents'),
+        (MergeSource(URL), 'list of documents'),
+        ([b'x', 42], 'cannot upload int'),
+        ([b'x', MergeSource()], 'exactly one'),
+        ([b'x', MergeSource(URL, source=URL)], 'exactly one'),
+        ([b'x', MergeSource(URL, filename='a.pdf')], 'uploads only'),
+    ],
+)
+def test_invalid_merge_sends_nothing(documents: Any, message: str):
+    server = Server(OK)
+
+    with pytest.raises(TypeError, match=message):
+        _papyrus(server).merge(documents)
     assert server.requests == []
 
 

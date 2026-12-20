@@ -262,6 +262,13 @@ class SplitResult(Result):
     """Pages of the source in this file, normalized by the server (`8, 1-3` is `1-3,8`)"""
 
 
+class MergedSource(Source):
+    """One input document of a merge"""
+
+    page_range: str | None = None
+    """Pages taken from it, normalized by the server; None when all of them were"""
+
+
 class ChunkingOptions(ApiModel):
     """Only the fields set here are sent, the server applies its own defaults"""
 
@@ -315,6 +322,10 @@ class ConvertOptions(ApiModel):
 
 
 class SplitOptions(ApiModel):
+    pass
+
+
+class MergeOptions(ApiModel):
     pass
 
 
@@ -423,10 +434,13 @@ class PagedDocument(BlockBase):
     title: str | None = None
 
 
-class OpModel(ApiModel):
-    source: Source
+class TracedModel(ApiModel):
     request_id: str | None = Field(default=None, exclude=True)
     """`X-Request-ID` of the response, to find the request in the server logs"""
+
+
+class OpModel(TracedModel):
+    source: Source
 
 
 class OpResponse(OpModel):
@@ -461,6 +475,13 @@ class SplitResponse(OpModel):
     options: SplitOptions
     results: list[SplitResult]
     """One PDF per range, in request order"""
+
+
+class MergeResponse(TracedModel):
+    sources: list[MergedSource]
+    """The input documents, in request order"""
+    options: MergeOptions
+    result: Result
 
 
 class InspectResponse(OpModel):

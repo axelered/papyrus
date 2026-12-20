@@ -19,6 +19,7 @@ from papyrus_sdk.models import (
     InspectResponse,
     Locator,
     MarkdownResponse,
+    MergeResponse,
     ReadMode,
     RenderResponse,
     ScreenshotResponse,
@@ -43,7 +44,7 @@ Timeout = float | httpx.Timeout
 class Papyrus:
     """Synchronous client
 
-    Every operation takes one document, in one of three forms:
+    Every operation takes one document (`merge` a list of them), in one of three forms:
     - positional: a URI when the string contains `://`, otherwise a local path; bytes and binary files are uploaded;
       a location object is sent as the source
     - `source=`: a URI, sent as is. Use it for strings coming from users or LLMs: it never reads the local disk.
@@ -219,6 +220,20 @@ class Papyrus:
         target = wire.resolve_input(document, source, file, filename, disk=True)
         items = wire.page_ranges(ranges)
         return self._send(wire.op_call('/v1/split', SplitResponse, target, {}, ranges=items), timeout)
+
+    def merge(
+        self,
+        documents: Sequence[wire.File | Locator | wire.MergeSource],
+        *,
+        destination: str | Locator | None = None,
+        timeout: Timeout | None = None,
+    ) -> MergeResponse:
+        """One PDF with the pages of several, in `documents` order
+
+        A document is anything the other operations take, or a `MergeSource` to choose its pages or name it. List it
+        more than once to reorder its pages.
+        """
+        return self._send(wire.merge_call(documents, destination, disk=True), timeout)
 
     def inspect(
         self,
@@ -447,6 +462,20 @@ class AsyncPapyrus:
         target = wire.resolve_input(document, source, file, filename, disk=False)
         items = wire.page_ranges(ranges)
         return await self._send(wire.op_call('/v1/split', SplitResponse, target, {}, ranges=items), timeout)
+
+    async def merge(
+        self,
+        documents: Sequence[str | bytes | Locator | wire.MergeSource],
+        *,
+        destination: str | Locator | None = None,
+        timeout: Timeout | None = None,
+    ) -> MergeResponse:
+        """One PDF with the pages of several, in `documents` order
+
+        A document is anything the other operations take, or a `MergeSource` to choose its pages or name it. List it
+        more than once to reorder its pages.
+        """
+        return await self._send(wire.merge_call(documents, destination, disk=False), timeout)
 
     async def inspect(
         self,

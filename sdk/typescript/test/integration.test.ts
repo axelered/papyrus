@@ -158,6 +158,23 @@ describe('operations', () => {
     for (const result of results) assert.equal(magic(bytes(result)), '%PDF')
   })
 
+  test('merge of uploads', async () => {
+    const { sources, result } = await client.merge([
+      { input: PDF, filename: 'cover.pdf' },
+      { input: pdf(3), filename: 'contract.pdf', pageRange: '3,1' },
+    ])
+
+    assert.deepEqual(
+      sources.map(({ name, pageCount, pageRange }) => [name, pageCount, pageRange]),
+      [
+        ['cover.pdf', 2, undefined],
+        ['contract.pdf', 3, '1,3'],
+      ],
+    )
+    assert.deepEqual([result.name, result.pageCount], ['cover-merged.pdf', 4])
+    assert.equal(magic(bytes(result)), '%PDF')
+  })
+
   test('inspect of a file on disk', async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'papyrus-'))
     t.after(() => rm(dir, { recursive: true }))
@@ -182,6 +199,7 @@ describe('errors', () => {
       422,
       'unknown_connector',
     ],
+    ['a merge past the end', () => client.merge([PDF, { input: PDF, pageRange: '3' }]), 422, 'page_out_of_range'],
     ['an invalid option', () => client.render(PDF, { page: 0 }), 422, 'validation_error'],
     ['an unknown option', () => client.render(PDF, { pgae: 1 } as object), 422, 'validation_error'],
     [

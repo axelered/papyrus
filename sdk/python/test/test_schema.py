@@ -5,20 +5,20 @@ from enum import StrEnum
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
 import pytest
-from papyrus_sdk import AsyncPapyrus, Papyrus, models
+from papyrus_sdk import AsyncPapyrus, MergeSource, Papyrus, models
 from pydantic.alias_generators import to_camel
 
 # facts of the schema the client does not mirror: bounds are the server's, texts are not part of the contract
 _IGNORED = {'title', 'description', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'additionalProperties'}
-# request envelopes (wire.py builds them) and `GET /`, which the SDK does not call
-_NOT_MIRRORED = {'HelloResponse', 'OutputMode'}
+# request envelopes (wire.py builds them, `MergeSource` from any input form) and `GET /`, which the SDK does not call
+_NOT_MIRRORED = {'HelloResponse', 'MergeSource', 'OutputMode'}
 
 MODELS = {
     name: value
     for name, value in vars(models).items()
     if isinstance(value, type) and value.__module__ == models.__name__ and name not in {'ApiModel', 'FileInfo'}
 }
-BASES = {'OpModel', 'OpResponse', 'BlockBase'}
+BASES = {'TracedModel', 'OpModel', 'OpResponse', 'BlockBase'}
 
 
 @pytest.fixture
@@ -96,9 +96,9 @@ def test_models_match(components: dict[str, Any], name: str):
     assert set(mine.get('required', [])) == set(theirs.get('required', []))
 
 
-OPS = ['markdown', 'render', 'thumbnail', 'screenshot', 'convert', 'split', 'inspect']
+OPS = ['markdown', 'render', 'thumbnail', 'screenshot', 'convert', 'split', 'merge', 'inspect']
 # how a document is passed and the call itself, not options of the operation
-_INPUT = {'document', 'source', 'file', 'filename', 'url', 'timeout'}
+_INPUT = {'document', 'documents', 'source', 'file', 'filename', 'url', 'timeout'}
 
 
 def _parameters(operation: str) -> set[str]:
@@ -119,7 +119,16 @@ def test_parameters_match_the_request(components: dict[str, Any], operation: str
 
     assert {to_camel(name) for name in _parameters(operation)} == expected, 'update sdk/python/papyrus_sdk/client.py'
     # `output` is fixed to json, everything else of the envelope has a parameter
-    assert set(request) <= {'source', 'options', 'output', 'destination', 'ranges'}
+    assert set(request) <= {'source', 'sources', 'options', 'output', 'destination', 'ranges'}
+
+
+def test_merge_sources_match(components: dict[str, Any]):
+    forms = {'document', 'source', 'file', 'filename'}
+    mine = {to_camel(name) for name in set(inspect.signature(MergeSource).parameters) - forms}
+
+    assert mine == set(components['MergeSource']['properties']) - {'source'}, (
+        'update MergeSource in papyrus_sdk/wire.py'
+    )
 
 
 @pytest.mark.parametrize('operation', OPS)
@@ -144,7 +153,7 @@ def test_both_clients_have_the_same_methods_and_parameters():
     for name, signature in mine.items():
         # uploads are typed narrower in the async client
         for ours, other in zip(signature.parameters.values(), theirs[name].parameters.values(), strict=True):
-            narrowed = {'document', 'file'}
+            narrowed = {'document', 'documents', 'file'}
             assert (ours.name, ours.kind, ours.default) == (other.name, other.kind, other.default)
             assert ours.name in narrowed or ours.annotation == other.annotation
         assert signature.return_annotation == theirs[name].return_annotation

@@ -25,6 +25,9 @@ from papyrus_sdk.models import (
     Locator,
     MarkdownOptions,
     MarkdownResponse,
+    MergedSource,
+    MergeOptions,
+    MergeResponse,
     PageBlock,
     PagedDocument,
     ProblemIssue,
@@ -50,6 +53,7 @@ from papyrus_sdk.models import (
     WaitUntil,
 )
 from papyrus_sdk.version import __version__
+from papyrus_sdk.wire import MergeSource
 
 __all__ = [
     'APIError',
@@ -80,6 +84,10 @@ __all__ = [
     'Locator',
     'MarkdownOptions',
     'MarkdownResponse',
+    'MergeOptions',
+    'MergeResponse',
+    'MergeSource',
+    'MergedSource',
     'PageBlock',
     'PagedDocument',
     'Papyrus',

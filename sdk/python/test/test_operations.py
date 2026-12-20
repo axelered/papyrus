@@ -17,6 +17,7 @@ from papyrus_sdk import (
     HeaderBlock,
     ImageFormat,
     ImageMode,
+    MergeSource,
     Papyrus,
     ReadMode,
     S3Locator,
@@ -218,6 +219,29 @@ def test_split_past_the_end(sdk: Papyrus):
         sdk.split(pdf(PAGE), ranges=['1-2'])
 
     assert (error.value.status, error.value.code) == (422, 'page_out_of_range')
+
+
+def test_merge(sdk: Papyrus, tmp_path: Path):
+    path = tmp_path / 'cover.pdf'
+    path.write_bytes(pdf(PAGE))
+
+    response = sdk.merge([path, MergeSource(pdf(PAGE, PAGE, PAGE), filename='contract.pdf', page_range='3,1')])
+
+    assert [(s.name, s.page_count, s.page_range) for s in response.sources] == [
+        ('cover.pdf', 1, None),
+        ('contract.pdf', 3, '1,3'),
+    ]
+    assert (response.result.name, response.result.page_count) == ('cover-merged.pdf', 3)
+    assert response.result.save(tmp_path / 'all.pdf').read_bytes().startswith(b'%PDF')
+    assert response.request_id
+
+
+def test_merge_errors_name_the_document(sdk: Papyrus):
+    with pytest.raises(APIError) as error:
+        sdk.merge([pdf(PAGE), MergeSource(pdf(PAGE), page_range='2')])
+
+    assert (error.value.status, error.value.code) == (422, 'page_out_of_range')
+    assert error.value.detail and error.value.detail.startswith('sources[1]: ')
 
 
 def test_inspect(sdk: Papyrus):

@@ -164,6 +164,10 @@ export const splitResult = z.extend(result, { pageRange: z.string() })
 /** One file of a split, `pageRange` as normalized by the server */
 export type SplitResult = z.infer<typeof splitResult>
 
+export const mergedSource = z.extend(source, { pageRange: z.optional(z.string()) })
+/** One input document of a merge, `pageRange` as normalized by the server, undefined when all pages were taken */
+export type MergedSource = z.infer<typeof mergedSource>
+
 // - - - Options
 
 export const chunkingOptions = z.object({
@@ -211,6 +215,7 @@ export const convertOptions = z.object({ format: convertFormat })
 export const inspectOptions = z.object({})
 
 export const splitOptions = z.object({})
+export const mergeOptions = z.object({})
 
 /** Token budget of every chunk, tokens of overlap between prose chunks, and the tokenizer counting them */
 export type ChunkingOptions = z.infer<typeof chunkingOptions>
@@ -227,6 +232,7 @@ export type ScreenshotOptions = z.infer<typeof screenshotOptions>
 export type ConvertOptions = z.infer<typeof convertOptions>
 export type InspectOptions = z.infer<typeof inspectOptions>
 export type SplitOptions = z.infer<typeof splitOptions>
+export type MergeOptions = z.infer<typeof mergeOptions>
 
 // - - - Responses
 
@@ -326,6 +332,7 @@ export const renderResponse = z.object({ source, result, options: renderOptions 
 export const screenshotResponse = z.object({ source, result, options: screenshotOptions })
 export const convertResponse = z.object({ source, result, options: convertOptions })
 export const splitResponse = z.object({ source, options: splitOptions, results: z.array(splitResult) })
+export const mergeResponse = z.object({ sources: z.array(mergedSource), options: mergeOptions, result })
 export const inspectResponse = z.object({ source, options: inspectOptions, checks: inspectChecks })
 export const statusResponse = z.object({ status: z.literal('ok') })
 
@@ -349,6 +356,7 @@ export type ScreenshotResponse = z.infer<typeof screenshotResponse> & Traced
 export type ConvertResponse = z.infer<typeof convertResponse> & Traced
 /** `results` has one PDF per range, in request order */
 export type SplitResponse = z.infer<typeof splitResponse> & Traced
+export type MergeResponse = z.infer<typeof mergeResponse> & Traced
 export type InspectResponse = z.infer<typeof inspectResponse> & Traced
 export type StatusResponse = z.infer<typeof statusResponse>
 

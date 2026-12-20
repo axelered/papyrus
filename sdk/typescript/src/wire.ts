@@ -97,7 +97,7 @@ export interface Call<T> {
   readonly path: string
   readonly schema: z.ZodMiniType<T>
   readonly body?: string | FormData
-  readonly upload?: Blob
+  readonly uploads?: readonly Blob[]
 }
 
 export const HEALTH = { method: 'GET', path: '/health', schema: statusResponse } as const
@@ -115,8 +115,53 @@ export function operationCall<T>(
   path: string,
   schema: z.ZodMiniType<T>,
   input: Input,
-  { filename, destination, timeout: _timeout, signal: _signal, ...options }: OperationOptions,
+  { filename, ...params }: OperationOptions,
   fields: Record<string, unknown> = {},
+): Call<T> {
+  const target = resolveInput(input, filename)
+  return isUpload(target)
+    ? documentCall(path, schema, params, fields, new Map([['file', target]]))
+    : documentCall(path, schema, params, { source: target, ...fields })
+}
+
+/** One document of a merge: `pageRange` lists its pages from 1 (`'1-3,7'`), all of them by default */
+export interface MergeSource {
+  input: Input
+  /** Name of an upload, as in the other operations */
+  filename?: string | undefined
+  pageRange?: string | undefined
+}
+
+export function mergeCall<T>(
+  path: string,
+  schema: z.ZodMiniType<T>,
+  items: readonly (Input | MergeSource)[],
+  params: Omit<OperationOptions, 'filename'>,
+): Call<T> {
+  if (!Array.isArray(items)) throw new TypeError(`merge takes a list of documents, got ${describe(items)}`)
+  const uploads = new Map<string, Upload>()
+  const sources = items.map((item: Input | MergeSource, index) => {
+    const { input, pageRange, filename } = isMergeSource(item) ? item : { input: item }
+    const target = resolveInput(input, filename)
+    if (!isUpload(target)) return { source: target, pageRange }
+    const part = `file${index}`
+    uploads.set(part, target)
+    return { source: `file://${part}`, pageRange }
+  })
+  return documentCall(path, schema, params, { sources }, uploads)
+}
+
+function isMergeSource(item: unknown): item is MergeSource {
+  return typeof item === 'object' && item !== null && 'input' in item
+}
+
+/** `uploads` by part name, referenced in `fields` */
+function documentCall<T>(
+  path: string,
+  schema: z.ZodMiniType<T>,
+  { destination, timeout: _timeout, signal: _signal, ...options }: Omit<OperationOptions, 'filename'>,
+  fields: Record<string, unknown>,
+  uploads: ReadonlyMap<string, Upload> = new Map(),
 ): Call<T> {
   const body = {
     ...fields,
@@ -125,14 +170,11 @@ export function operationCall<T>(
     output: path === '/v1/inspect' ? undefined : 'json',
     destination,
   }
-  const target = resolveInput(input, filename)
-  if (!isUpload(target)) {
-    return { method: 'POST', path, schema, body: JSON.stringify({ source: target, ...body }) }
-  }
+  if (uploads.size === 0) return { method: 'POST', path, schema, body: JSON.stringify(body) }
   const form = new FormData()
   form.set('metadata', JSON.stringify(body))
-  form.set('file', target.content, target.filename)
-  return { method: 'POST', path, schema, body: form, upload: target.content }
+  for (const [part, { content, filename }] of uploads) form.set(part, content, filename)
+  return { method: 'POST', path, schema, body: form, uploads: [...uploads.values()].map(({ content }) => content) }
 }
 
 interface Upload {

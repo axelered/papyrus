@@ -4,8 +4,8 @@ import os
 import random
 import stat
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
-from dataclasses import dataclass, field
+from contextlib import ExitStack, contextmanager
+from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO, Generic, TypeVar
 
@@ -17,12 +17,13 @@ from papyrus_sdk.errors import APIError, ConnectionFailed, InvalidResponse, Papy
 from papyrus_sdk.models import (
     ApiModel,
     Locator,
-    OpModel,
+    MergeResponse,
     Problem,
     S3Locator,
     S3PresignedLocator,
     SplitRange,
     StatusResponse,
+    TracedModel,
 )
 from papyrus_sdk.version import __version__
 
@@ -168,18 +169,22 @@ class Call(Generic[M]):
     path: str
     model: type[M]
     body: dict[str, Any] | None = None
-    upload: Upload | None = None
+    uploads: dict[str, Upload] = field(default_factory=dict)
+    """By part name"""
 
     @contextmanager
     def content(self) -> Iterator[dict[str, Any]]:
-        """httpx arguments of the body; a path is open until the last attempt, httpx rewinds it on each one"""
+        """httpx arguments of the body; paths are open until the last attempt, httpx rewinds it on each one"""
         if self.body is None:
             yield {}
-        elif self.upload is None:
+        elif not self.uploads:
             yield {'json': self.body}
         else:
-            with self.upload.open() as file:
-                yield {'data': {'metadata': json.dumps(self.body)}, 'files': {'file': (self.upload.filename, file)}}
+            with ExitStack() as stack:
+                files = {
+                    part: (upload.filename, stack.enter_context(upload.open())) for part, upload in self.uploads.items()
+                }
+                yield {'data': {'metadata': json.dumps(self.body)}, 'files': files}
 
 
 HEALTH = Call('GET', '/health', StatusResponse)
@@ -189,12 +194,16 @@ READY = Call('GET', '/ready', StatusResponse)
 def op_call(
     path: str,
     model: type[M],
-    target: str | Locator | Upload,
+    target: str | Locator | Upload | None,
     options: dict[str, Any],
     destination: str | Locator | None = None,
+    uploads: dict[str, Upload] | None = None,
     **fields: Any,
 ) -> Call[M]:
-    """Only options that are set are sent, defaults belong to the server; `fields` sit next to `options`"""
+    """Only options that are set are sent, defaults belong to the server; `fields` sit next to `options`
+
+    Without a `target` the documents are in `fields`, and their `uploads` by part name.
+    """
     body: dict[str, Any] = {
         **fields,
         'options': {to_camel(name): _wire(value) for name, value in options.items() if value is not None},
@@ -204,8 +213,46 @@ def op_call(
     if destination is not None:
         body['destination'] = _wire(destination)
     if isinstance(target, Upload):
-        return Call('POST', path, model, body, target)
+        return Call('POST', path, model, body, {'file': target})
+    if target is None:
+        return Call('POST', path, model, body, uploads or {})
     return Call('POST', path, model, {'source': _wire(target), **body})
+
+
+@dataclass(frozen=True)
+class MergeSource:
+    """One document of a merge, in one of the three forms every operation takes, and the pages to take from it
+
+    Strings coming from users or LLMs go in `source=`, which never reads the local disk.
+    """
+
+    document: File | Locator | None = field(default=None, repr=False)
+    _: KW_ONLY
+    source: str | Locator | None = None
+    file: File | None = field(default=None, repr=False)
+    filename: str | None = None
+    page_range: str | None = None
+    """Pages from 1 (`1-3,7`), always taken in document order; all of them by default"""
+
+
+def merge_call(
+    documents: Sequence[File | Locator | MergeSource], destination: str | Locator | None, *, disk: bool
+) -> Call[MergeResponse]:
+    # strings and bytes are sequences too
+    if isinstance(documents, (str, bytes)) or not isinstance(documents, Sequence):
+        raise TypeError("merge takes a list of documents, e.g. ['a.pdf', MergeSource('b.pdf', page_range='2-5')]")
+    sources: list[dict[str, Any]] = []
+    uploads: dict[str, Upload] = {}
+    for index, item in enumerate(documents):
+        item = item if isinstance(item, MergeSource) else MergeSource(item)
+        target = resolve_input(item.document, item.source, item.file, item.filename, disk=disk)
+        if isinstance(target, Upload):
+            part = f'file{index}'
+            uploads[part] = target
+            target = f'file://{part}'
+        pages = {} if item.page_range is None else {'pageRange': item.page_range}
+        sources.append({'source': _wire(target), **pages})
+    return op_call('/v1/merge', MergeResponse, None, {}, destination, uploads, sources=sources)
 
 
 def page_ranges(ranges: Sequence[str | SplitRange]) -> list[dict[str, Any]]:
@@ -231,7 +278,7 @@ def parse(call: Call[M], response: httpx.Response) -> M:
         raise InvalidResponse(
             f'{call.path} did not return a valid {call.model.__name__} (request {request_id}): {e}'
         ) from e
-    if isinstance(parsed, OpModel):
+    if isinstance(parsed, TracedModel):
         parsed.request_id = request_id
     return parsed
 

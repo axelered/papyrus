@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 import pytest
-from papyrus_sdk import APIError, AsyncPapyrus, ConnectionFailed, TimedOut
+from papyrus_sdk import APIError, AsyncPapyrus, ConnectionFailed, MergeSource, TimedOut
 from support import CSV, HTML, JPEG, WEBP, Server, pdf, problem
 
 pytestmark = pytest.mark.anyio
@@ -29,6 +29,7 @@ async def test_operations(async_sdk: AsyncPapyrus):
     rendered = await async_sdk.render(pdf(PAGE), page=1, width=100, format='jpeg')
     thumbnail = await async_sdk.thumbnail(file=pdf(PAGE), width=64, fit='cover')
     inspected = await async_sdk.inspect(CSV, filename='data.csv')
+    merged = await async_sdk.merge([pdf(PAGE), MergeSource(pdf(PAGE, PAGE), page_range='2')])
     converted = await async_sdk.convert(HTML, filename='report.html', format='pdf')
 
     assert markdown.result.text.startswith('# Report') and markdown.source.name == 'rapporto è.html'
@@ -36,6 +37,7 @@ async def test_operations(async_sdk: AsyncPapyrus):
     assert rendered.result.data.startswith(JPEG)
     assert thumbnail.result.width == 64 and thumbnail.result.data.startswith(WEBP)
     assert inspected.source.label == 'csv' and inspected.request_id
+    assert [source.page_count for source in merged.sources] == [1, 2] and merged.result.page_count == 2
     assert converted.result.name == 'report.pdf' and converted.result.data.startswith(b'%PDF-')
 
 
@@ -67,6 +69,16 @@ async def test_only_bytes_are_uploaded(tmp_path: Path, form: str):
     for upload in (str(path), path, io.BytesIO(CSV), 'missing.csv'):
         with pytest.raises(NotImplementedError, match='bytes'):
             await (client.inspect(upload) if form == 'positional' else client.inspect(file=upload))  # type: ignore[arg-type]
+
+    assert server.requests == []
+
+
+async def test_merge_uploads_only_bytes(tmp_path: Path):
+    server = Server(OK)
+
+    for item in ('a.pdf', MergeSource(tmp_path / 'a.pdf'), MergeSource(file=io.BytesIO(CSV))):
+        with pytest.raises(NotImplementedError, match='bytes'):
+            await _papyrus(server).merge([CSV, item])  # type: ignore[list-item]
 
     assert server.requests == []
 

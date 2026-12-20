@@ -29,6 +29,7 @@ import {
   ok,
   problem,
   recordSleeps,
+  type Sent,
   URI,
 } from './server.ts'
 
@@ -59,6 +60,16 @@ async function apiError(promise: Promise<unknown>): Promise<APIError> {
   const error = await caught(promise)
   assert.ok(error instanceof APIError, String(error))
   return error
+}
+
+async function formOf(sent: Sent | undefined): Promise<FormData> {
+  return new Response(sent?.text, { headers: sent?.headers ?? {} }).formData()
+}
+
+/** Part name, file name and content of every upload */
+async function filesOf(form: FormData): Promise<string[][]> {
+  const files = [...form.entries()].filter((entry): entry is [string, File] => typeof entry[1] !== 'string')
+  return Promise.all(files.map(async ([part, file]) => [part, file.name, await file.text()]))
 }
 
 describe('requests', () => {
@@ -155,6 +166,104 @@ describe('requests', () => {
     for (const result of results) assert.throws(() => bytes(result), TypeError)
   })
 
+  test('merge sends every input form in order', async () => {
+    const server = new FakeServer(problem(422, 'validation_error'))
+    const located: S3Locator = { type: 's3', connector: 'prod', bucket: 'docs', key: 'd.pdf' }
+
+    await apiError(
+      server
+        .client()
+        .merge(
+          [
+            URI,
+            new File(['one'], 'b.pdf'),
+            { input: new Blob(['two']), pageRange: '2-5', filename: 'c.pdf' },
+            { input: located, pageRange: '1' },
+            { input: new URL('https://axelered.com/e.pdf') },
+            new TextEncoder().encode('three'),
+          ],
+          { destination: 's3://prod/docs/all.pdf' },
+        ),
+    )
+
+    const form = await formOf(server.sent[0])
+    assert.deepEqual(JSON.parse(String(form.get('metadata'))), {
+      sources: [
+        { source: URI },
+        { source: 'file://file1' },
+        { source: 'file://file2', pageRange: '2-5' },
+        { source: located, pageRange: '1' },
+        { source: 'https://axelered.com/e.pdf' },
+        { source: 'file://file5' },
+      ],
+      options: {},
+      output: 'json',
+      destination: 's3://prod/docs/all.pdf',
+    })
+    assert.deepEqual(await filesOf(form), [
+      ['file1', 'b.pdf', 'one'],
+      ['file2', 'c.pdf', 'two'],
+      ['file5', 'file', 'three'],
+    ])
+  })
+
+  test('merge without uploads is JSON', async () => {
+    const server = new FakeServer(problem(422, 'validation_error'))
+
+    await apiError(server.client().merge([URI, { input: 's3://prod/docs/b.pdf' }]))
+
+    assert.deepEqual(JSON.parse(server.sent[0]?.text ?? ''), {
+      sources: [{ source: URI }, { source: 's3://prod/docs/b.pdf' }],
+      options: {},
+      output: 'json',
+    })
+  })
+
+  test('merge sends every upload again on a retry', async (t) => {
+    recordSleeps(t)
+    const server = new FakeServer(problem(503, 'queue_full'), problem(422, 'validation_error'))
+
+    await apiError(server.client().merge([new Blob(['one']), new Blob(['two'])]))
+
+    assert.equal(server.sent.length, 2)
+    for (const sent of server.sent) {
+      assert.deepEqual(await filesOf(await formOf(sent)), [
+        ['file0', 'file', 'one'],
+        ['file1', 'file', 'two'],
+      ])
+    }
+  })
+
+  test('merge checks that every upload is still readable', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'papyrus-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const path = join(dir, 'b.pdf')
+    await writeFile(path, 'content')
+    const deleted = await openAsBlob(path)
+    await rm(path)
+    const server = new FakeServer(ok())
+
+    await assert.rejects(server.client().merge([new Blob(['one']), deleted]))
+    assert.equal(server.sent.length, 0)
+  })
+
+  const invalidMerges: [unknown, RegExp][] = [
+    [URI, /list of documents/],
+    [new Blob(['x']), /list of documents/],
+    [[URI, 42], /cannot send number/],
+    [[URI, { pageRange: '1' }], /cannot send Object/],
+    [[URI, { input: undefined }], /cannot send undefined/],
+    [[{ input: URI, filename: 'a.pdf' }], /uploads only/],
+  ]
+  for (const [items, message] of invalidMerges) {
+    test(`merge refuses ${inspect(items)}`, async () => {
+      const server = new FakeServer(ok())
+
+      await assert.rejects(server.client().merge(items as Input[]), { name: 'TypeError', message })
+      assert.equal(server.sent.length, 0)
+    })
+  }
+
   test('unknown options reach the server', async () => {
     const server = new FakeServer(problem(422, 'validation_error'))
     const typo = { pgae: 2 }
@@ -233,7 +342,7 @@ describe('input', () => {
       await server.client().inspect(content, { filename })
 
       const [sent] = server.sent
-      const form = await new Response(sent?.text, { headers: sent?.headers ?? {} }).formData()
+      const form = await formOf(sent)
       const file = form.get('file')
       assert.deepEqual(JSON.parse(String(form.get('metadata'))), { options: {} })
       assert.ok(file instanceof Blob)

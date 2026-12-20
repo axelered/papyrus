@@ -3,6 +3,7 @@ export {
   type DestinationParams,
   type InspectParams,
   type MarkdownParams,
+  type MergeParams,
   Papyrus,
   type ProbeParams,
   type RenderParams,
@@ -37,6 +38,9 @@ export type {
   Locator,
   MarkdownOptions,
   MarkdownResponse,
+  MergedSource,
+  MergeOptions,
+  MergeResponse,
   PageBlock,
   PagedDocument,
   ProblemCode,
@@ -64,4 +68,4 @@ export type {
 } from './models.ts'
 export { bytes, text } from './models.ts'
 export { VERSION } from './version.ts'
-export type { FetchFunction, Input, PapyrusOptions } from './wire.ts'
+export type { FetchFunction, Input, MergeSource, PapyrusOptions } from './wire.ts'
