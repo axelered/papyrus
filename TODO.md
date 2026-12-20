@@ -18,7 +18,6 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 ### Architecture (spec: `specs/architecture.md`)
 
 - [!] Pipeline endpoint with a step DSL over existing services
-- [!] Multiple file parts referenced from metadata via `file://<key>`
 - [!] Per-service sizing, timeouts and `max_tasks` configurable in YAML
 - [!] Per-service queue caps against head-of-line blocking
 - [!] Metrics
@@ -43,6 +42,30 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 - [ ] Bootstrap: PyPI pending publisher, npm `axelered` organization and first manual publish, `pypi` and `npm` environments
 - [!] Enable `push` to `main` and `pull_request` in `ci.yml` (dispatch only for now) and protect `main` with the three checks
 - [ ] Review and simplify the Dockerfile stage layout
+
+### Split and Merge (spec: `specs/pdf.md`)
+
+- [ ] 1. `POST /v1/split` by Page Ranges, returned as a zip or JSON, whole forms and bookmarks kept, with SDKs, Bruno and guide (done: Split without Destinations, What Survives, Limits and Errors)
+  - First check `pikepdf` in the dev image inside a hardened pool worker (only tried on macOS); stop and report if it fails
+  - `pikepdf>=10.18`: older versions do not carry bookmarks and layers. Copy with `Pdf.add_pages_from`, `pages.extend` loses the form
+  - New `server/services/pdf.py`, `server/api/split.py`, `server/types/pdf.py`; `factory.py`, `errors.py` (`ResultTooLarge`); `pikepdf` imported only in the worker
+  - `respond()` in `server/api/output.py` assumes one `result`: `results[]` and the zip need their own path. `SplitResponse` is not an `OpResponse`, as `InspectResponse`
+  - `PageRange` in `server/utils/pages.py` is reused as is; follow `server/api/convert.py` and its tests
+  - Add `pikepdf` and its new transitive packages to `specs/license.md`, the Operation and the Service to `AGENTS.md`
+  - Guide: one page "Split and merge" in `docs/`, group Utilities, only the split part; `docs/errors.mdx` gets `result_too_large`
+  - Do not release before ticket 2: a split can carry hidden form values until then
+- [ ] 2. Partial forms flattened, reported with `formRemoved` (done: Partial Forms)
+  - `PageCopyResult.partial_fields` detects the case; flatten the Source, then copy again with `forms='strip'`. `strip` alone blanks the visible values
+  - Fields without an appearance stream need one generated before flattening; hidden annotations must stay hidden (check the `flatten_annotations` modes)
+  - No such file in `test/data`: build a PDF with a parent field whose children sit on two Pages, and look for the excluded value in the decompressed bytes
+- [ ] 3. `ranges[].destination`: every split Result uploaded, with `SplitRange` in the SDKs (done: Split, Destinations and all or nothing)
+  - `op_context` in `server/api/request.py` resolves one Destination: resolve all of them in the parse stage, closed with the op
+  - Guide: the agent workflow, markdown with Page Markers, then split to storage; add split to `docs/storage.mdx` where Destinations are explained
+- [ ] 4. `POST /v1/merge` in every Output Mode, with several uploads and `MergeSource` in the SDKs, Bruno and guide (done: Merge)
+  - `op_context`, `parse_body` and `openapi_body` assume one `source`; `_MAX_FILE_PARTS` becomes 50 for merge only
+  - The partial form handling of ticket 2 applies to each Source with a `pageRange`
+  - A worker error must keep its Error Code when the position of the Source is added to `detail`
+  - The SDK wire modules send one upload today: `sdk/python/papyrus_sdk/wire.py`, `sdk/typescript/src/wire.ts`
 
 ### Conversion (spec: `specs/convert.md`)
 

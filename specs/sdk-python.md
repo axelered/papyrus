@@ -88,6 +88,8 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 | `render` | `RenderResponse` | render options |
 | `thumbnail` | `ThumbnailResponse` | thumbnail options |
 | `screenshot(url)` | `ScreenshotResponse` | screenshot options |
+| `split` | `SplitResponse` | `ranges`, no `destination` |
+| `merge(documents)` | `MergeResponse` | none |
 | `inspect` | `InspectResponse` | none, no `destination` |
 | `health` | `StatusResponse` | none |
 | `ready` | `bool` | none |
@@ -95,6 +97,19 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 - Options are flat keyword arguments in snake_case. Only arguments that are not `None` are sent, so defaults stay the server's. `ChunkingOptions` is dumped with `exclude_unset`.
 - Enum parameters accept the enum or its literal value (`ImageFormat | Literal['png', 'jpeg', 'webp']`).
 - The SDK does not validate options: bounds and combinations are the server's `422`.
+
+### Split and Merge
+
+```python
+client.split('bundle.pdf', ranges=['1-3', '4-17'])
+client.split(source='s3://prod/docs/bundle.pdf', ranges=[SplitRange('1-3', destination='s3://prod/docs/invoice.pdf')])
+client.merge(['a.pdf', MergeSource('b.pdf', page_range='2-5')])
+```
+
+- A `ranges` item is a Page Range string, or a `SplitRange` when it has a `destination`.
+- A `merge` item is anything the positional form of Input takes, or a `MergeSource`: the three forms of Input, `filename` and `page_range`. Strings coming from users or LLMs go in `MergeSource(source=...)`, which never reads the disk.
+- Uploads of a merge become file parts with generated names.
+- `SplitResponse.results` is a list of `Result`, each with `data` and `save()`.
 
 ### Health
 
@@ -104,7 +119,7 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 
 ### Input
 
-`markdown`, `render`, `thumbnail` and `inspect` take exactly one of the three forms, otherwise `TypeError`:
+`markdown`, `render`, `thumbnail`, `split` and `inspect` take exactly one of the three forms, otherwise `TypeError`:
 
 | Form | `Papyrus` | `AsyncPapyrus` |
 |---|---|---|
@@ -197,5 +212,5 @@ Operations are safe to repeat, but expensive: only failures where the server did
 ## Out of Scope
 
 - todo: add `hatchling` (MIT) to the development table of `specs/license.md` once `feat/license` is merged.
-- todo: disk uploads in `AsyncPapyrus`, multiple file parts, `GET /`.
+- todo: disk uploads in `AsyncPapyrus`, `GET /`.
 - SDKs in languages other than Python and TypeScript (`specs/sdk-typescript.md`).

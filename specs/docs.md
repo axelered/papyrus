@@ -63,7 +63,7 @@ carries the rest.
 | (top)        | builder | Introduction (`index`): what Papyrus does, one diagram · Quickstart: Docker run, first Markdown request, first chunked request |
 | Markdown     | builder | Markdown extraction · OCR (read modes, backends, page limits) · RAG chunking       |
 | Images       | builder | Image rendering · Web screenshots                                                  |
-| Utilities    | builder | Inspect · later document tools that are neither Markdown nor images (scan, sign, lock, strip, split, form detection) |
+| Utilities    | builder | Inspect · Split and merge · later document tools that are neither Markdown nor images (scan, sign, lock, strip, form detection) |
 | Concepts     | both    | Request format (`source`, `options`, `result`) · URI formats · Remote storage · File formats · Error codes |
 | SDKs         | builder | Python SDK · TypeScript SDK                                                        |
 | Deploy       | operator | Docker setup · Configuration · Security (SSRF, sandbox, limits, reverse proxy) · Sizing |

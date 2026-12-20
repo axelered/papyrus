@@ -1,6 +1,6 @@
 # Papyrus Architecture
 
-Stateless document processing HTTP service. One request processes one document through one or more internal services
+Stateless document processing HTTP service. One request runs one operation, on one document or several for a merge, through one or more internal services
 and returns the result as a file or JSON, or writes it to a configured destination.
 
 ## Goals
@@ -23,6 +23,7 @@ and returns the result as a file or JSON, or writes it to a configured destinati
 | Storage              | s3fs for `s3` locations, httpx for `s3presigned`, see Locations |
 | Markdown extraction  | markitdown with `pdf,docx,pptx,xlsx,xls,outlook` extras        |
 | Rendering            | pypdfium2 + Pillow (PyMuPDF rejected: AGPL)                    |
+| PDF split and merge  | pikepdf, see `specs/pdf.md`                                    |
 | Browser              | Playwright + chrome-headless-shell, see `specs/browser.md`       |
 | OCR                  | `openai` and `mistralai` SDKs, `tenacity`, see `specs/ocr.md`    |
 | Errors               | RFC 9457 `application/problem+json`                            |
@@ -71,7 +72,7 @@ backend and hides its kind from coordinators. Services compose in coordinators
 
 | Kind      | Backend                                 | Capacity control                     | Examples                |
 |-----------|-----------------------------------------|--------------------------------------|-------------------------|
-| Pool      | `pebble.ProcessPool`, top-level worker fn | `processes`, `timeout`, `max_tasks`  | markdown, render, convert |
+| Pool      | `pebble.ProcessPool`, top-level worker fn | `processes`, `timeout`, `max_tasks`  | markdown, render, convert, pdf |
 | Daemon    | N supervised long-lived processes       | async queue of instances or semaphore | browser (one Chromium, context per request) |
 | Remote    | TCP / HTTP client                       | `asyncio.Semaphore(concurrency)`     | ocr (`specs/ocr.md`)      |
 | Inline    | In-process, `asyncio.to_thread`         | admission only (ms-scale, GIL-free)  | detect (magika)         |
@@ -96,7 +97,7 @@ Rules:
 - **Registry** (`factory.py`): a `Services` dataclass built from `workers` config that enters, warms and closes
   every service.
 - **Sizing:** YAML sets only `workers.processes` (default and `auto`: `utils/cpu.py` `available_cpus()`, the process CPU affinity capped by the cgroup v2 `cpu.max` quota, rounded down; an oversubscribed pool turns contention into `file_too_complex`). Per-service sizes are derived by
-  heuristics in code: markdown = render = `processes`, convert = `max(1, processes // 2)` (LibreOffice RAM).
+  heuristics in code: markdown = render = `processes`, convert = `max(1, processes // 2)` (LibreOffice RAM), pdf the same.
   todo: make per-service sizes, timeouts and `max_tasks` configurable in YAML.
 - **Daemon services** own their instance supervision: health checks, restart on crash, restart of the leased instance
   after a timeout before it is returned to the queue.
@@ -136,7 +137,7 @@ is built into `ProcessPool`, services never opt in.
 - On non-Linux hosts (development) `harden()` is a no-op logged at debug. On Linux every failure (no
   `libseccomp.so.2`, no kernel support, `seccomp()` denied by the runtime) is an error, never a silent skip.
 - `network=True` skips the filter for a pool that needs the network; initialize and the `_task` check still run.
-  All current pools (markdown, render, convert) keep the default: OCR calls run in the API process and tokenizers
+  All current pools (markdown, render, convert, pdf) keep the default: OCR calls run in the API process and tokenizers
   and grammars are prefetched at build (`scripts/prefetch.py`), so a missing asset fails instead of downloading.
 - No config switch to turn the filter off.
 - The Chromium daemon is not a pool and is out of scope (`specs/browser.md`, Sandbox).
@@ -158,8 +159,8 @@ envelope of `specs/api.md`:
 
 | Field         | Rules                                                                              |
 |---------------|------------------------------------------------------------------------------------|
-| `source`      | Required locator (see Locations). Defaults to `file://file` in multipart when a `file` part is present |
-| `destination` | Optional locator of a writable location. When set, the result is written there and a JSON receipt is returned |
+| `source`      | Required locator (see Locations); `/v1/merge` takes `sources` instead (`specs/pdf.md`). Defaults to `file://file` in multipart when a `file` part is present |
+| `destination` | Optional locator of a writable location; `/v1/split` takes one per range (`specs/pdf.md`). When set, the result is written there and a JSON receipt is returned |
 | `output`      | `file` or `json`; per-op default (thumbnail=render=`file`, markdown=`json`) |
 | `options`     | Op-specific typed model                                                             |
 
@@ -171,12 +172,11 @@ caps, size-limited upload copy) lives in `utils/body.py`:
 - `application/json`: the body is the model. `file://` sources are rejected (`422`).
 - `multipart/form-data`: the `metadata` field holds the model as a JSON string; file parts are referenced as
   `file://<part-name>`. A missing referenced part or malformed metadata gives `422 validation_error`.
-- Multipart accepts only `metadata` plus file parts (at most 8, unique names); any other form field is rejected so
+- Multipart accepts only `metadata` plus file parts (at most 8, 50 for `/v1/merge`, unique names); any other form field is rejected so
   options misplaced outside `metadata` never get silently ignored.
 - Anything other than JSON or multipart gives `415 unsupported_media_type`.
 - Model errors use the wrapped validation shape; `loc` is relative to the request model (no `body` prefix).
 - Both forms are documented in OpenAPI via `openapi_extra` (`$ref` components, see `specs/api.md`).
-- todo: multiple file parts referenced from metadata by `file://<key>` (the URI scheme already supports it).
 
 ### Body Limits
 
@@ -189,7 +189,7 @@ and `request.body()` holds the whole body in memory before any route check. The 
 | JSON body          | 1 MiB (`MAX_JSON_BODY`)       | `read_with_limit()` in `utils/body.py`               | `413 payload_too_large` |
 | `metadata` field   | 1 MiB (`MAX_JSON_BODY`)       | Starlette `max_part_size`                            | `400 bad_request`       |
 | Each file part     | `max_file_size`               | `save_upload` copy into the workspace                | `413 payload_too_large` |
-| File parts         | 8                             | Starlette `max_files`                                | `400 bad_request`       |
+| File parts         | 8, 50 for `/v1/merge`         | Starlette `max_files`                                | `400 bad_request`       |
 
 - The request body limit is the one bounding disk and memory. The 1 MiB covers `metadata` and multipart framing. It
   is derived, not configured; all file parts share it.
@@ -209,7 +209,7 @@ and `request.body()` holds the whole body in memory before any route check. The 
   both `/tmp` in the image): temp sizing counts `2 × max_file_size` per request in flight. The single write would need our own multipart parser, not worth it yet.
 - After a streamed `413` uvicorn reads and discards the rest of the body (measured: RSS flat over a 2 GiB chunked
   upload), so only bandwidth is spent. A reverse proxy body limit is optional defense in depth that saves it.
-- todo: the body limit becomes `max_files × max_file_size + 1 MiB` (or a config key) with multiple file parts.
+- The sources of a merge total at most `max_file_size` (`specs/pdf.md`), so its file parts fit the same body limit.
 
 ### Locations
 
@@ -374,6 +374,8 @@ Defined in `specs/api.md`: every JSON response is the `{source, options, result}
 | `POST /v1/markdown`   | yes  | Extract markdown (markitdown or OCR), see `specs/markdown.md`, `specs/ocr.md` |
 | `POST /v1/thumbnail`  | yes  | Render one page / image into a fixed box, see `specs/render.md`  |
 | `POST /v1/render`     | yes  | Render one page / image by width, height or dpi, see `specs/render.md` |
+| `POST /v1/split`      | yes  | Cut a PDF into one file per page range, see `specs/pdf.md`    |
+| `POST /v1/merge`      | yes  | Join pages of several PDFs, see `specs/pdf.md`                |
 | `POST /v1/screenshot` | yes  | Screenshot a web page in headless Chromium, see `specs/browser.md` |
 
 Op-specific options and results are defined in each task's ADR.

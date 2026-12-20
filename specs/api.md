@@ -35,6 +35,8 @@ Every JSON response of an operation has three fixed keys plus op-specific data s
 | `result`   | `Result`: exactly one primary artifact                                                     |
 | `<section>`| Op data sections, e.g. `chunks` for markdown                                               |
 
+`/v1/merge` has `sources`, a list of `Source`, instead of `source`; `/v1/split` has `results`, a list of `Result`, instead of `result` (`specs/pdf.md`).
+
 - Unknown optional fields are omitted, never `null` (serialization uses `exclude_none` everywhere, chunks included).
 - Facts derivable from `options` are not repeated in `result` (no `result.page`).
 - Resolved defaults are set on the model, not inside services, so the echo is exact (e.g. render `dpi` becomes `150`
@@ -70,12 +72,12 @@ Shared by `source` and `result`.
 ### Artifacts and data
 
 - An **artifact** is a produced file: it has a `FileInfo`, can be delivered and returned as `output=file`. `result`
-  is always the one primary artifact.
+  is always the one primary artifact; only `/v1/split`, whose artifacts are equal, has `results`.
 - **Data** is structured information about the content (chunks today; bbox, links, page structure later): JSON only,
   typed per op, in top-level sections. Additional artifacts, if ever needed, are a data section listing `FileInfo`
   entries (additive).
 - Composing several operations in one call belongs to the future `/v1/pipeline`, where one step's `result` feeds the
-  next step's `source`. todo: `results[]` only if a single-op multi-artifact need appears.
+  next step's `source`.
 
 ## Output Modes
 
@@ -101,6 +103,8 @@ inline JSON body, `result.content` included). The stored file is then self-descr
 | `/v1/thumbnail`           | `pageCount`, `width`/`height` (images)  | `<stem>.<ext>`, `width`, `height`, `base64`| none       |
 | `/v1/render`              | `pageCount`, `width`/`height` (images)  | `<stem>-<page>.<ext>`, `width`, `height`, `base64` | none |
 | `/v1/screenshot`          | `uri`, `fetch` only                     | `<host>.<ext>`, `width`, `height`, `base64`| none       |
+| `/v1/split`               | `pageCount`                             | `results`: `<stem>-<range>.pdf` each, `pageCount`, `pageRange`, `formRemoved?`, `base64`; `output=file` is `<stem>.zip` | none |
+| `/v1/merge`               | `sources`: `pageCount`, `pageRange?` each | `<stem>-merged.pdf`, `pageCount`, `formRemoved?`, `base64` | none |
 | `/v1/inspect`             | none                                    | none                                       | `checks`   |
 
 - Ops that produce no artifact (`/v1/inspect`, `specs/inspect.md`) omit `result` and reject `output` and
@@ -149,7 +153,7 @@ The problem+json shape of `specs/architecture.md` is unchanged except for camelC
   of being repeated per route, so each reference page shows the errors that matter for it.
 - Routes list only their own errors, as error classes: markdown `UnsupportedFormat`, `UnreadableFile`,
   `ImageTooLarge`, `TooManyPages`, `OcrNotConfigured`, `OcrFailed`, `OcrRateLimited`; thumbnail and render
-  `UnsupportedFormat`, `UnreadableFile`, `ImageTooLarge`, `PageOutOfRange`; convert `UnsupportedFormat`, `UnreadableFile`; screenshot none.
+  `UnsupportedFormat`, `UnreadableFile`, `ImageTooLarge`, `PageOutOfRange`; convert `UnsupportedFormat`, `UnreadableFile`; split `UnsupportedFormat`, `UnreadableFile`, `PageOutOfRange`, `ResultTooLarge`; merge `UnsupportedFormat`, `UnreadableFile`, `PageOutOfRange`; screenshot none.
 - A listed status carries every code it can return, shared ones included (render `422`: `page_out_of_range`,
   `validation_error`, `unsupported_uri`, `unknown_connector`). Headers come from the error classes' `headers()`;
   shared headers (`WWW-Authenticate` on `401`, `Retry-After` on `503`) are documented in the guides.
@@ -212,5 +216,5 @@ Aligned with the codes of the idp error catalog (`unreadable_file`, `file_too_co
 
 ## Out of Scope
 
-- Header metadata for file responses, data URI content, multi-artifact `results[]`.
+- Header metadata for file responses, data URI content.
 - Source dimensions or page counts that need an extra read in ops that do not already open the file.

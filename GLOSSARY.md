@@ -1,6 +1,6 @@
 # Papyrus
 
-A stateless document API: each request reads one Source and runs one Operation on it, returning or uploading the Result. Nothing is stored between requests.
+A stateless document API: each request runs one Operation on a Source, returning or uploading the Result. Nothing is stored between requests.
 
 
 ## Rules
@@ -14,11 +14,11 @@ A stateless document API: each request reads one Source and runs one Operation o
 ## Requests
 
 **Operation**:
-One call to a public endpoint that reads a Source and yields a Result: markdown, Conversion, render, Thumbnail, Screenshot or Inspection.
+One call to a public endpoint that reads a Source and yields a Result: markdown, Conversion, render, Thumbnail, Screenshot, Split, Merge or Inspection. A Merge reads several Sources, a Split yields several Results.
 _Avoid_: Job, task, endpoint (the HTTP route of an Operation); `op` only in code identifiers
 
 **Source**:
-The input document of an Operation, named by a Locator.
+An input document of an Operation, named by a Locator. Every Operation has one, except a Merge.
 _Avoid_: Input, original, file (the raw bytes only)
 
 **Destination**:
@@ -56,7 +56,7 @@ _Avoid_: Token, password
 ## Responses
 
 **Envelope**:
-The JSON response of an Operation: `source`, `options`, `result` and its Data Sections.
+The JSON response of an Operation: `source` (`sources` for a Merge), `options`, `result` (`results` for a Split) and its Data Sections.
 _Avoid_: Payload, wrapper
 
 **Artifact**:
@@ -64,7 +64,7 @@ A file an Operation produces, described by its file facts and deliverable to a D
 _Avoid_: Output, asset, product
 
 **Result**:
-The one primary Artifact of an Operation.
+The primary Artifact of an Operation. Every Operation has one, except a Split, which has one per Page Range.
 _Avoid_: Output, response
 
 **Data Section**:
@@ -123,7 +123,7 @@ A positional slice of a document. Formats without pages are one Page.
 _Avoid_: Sheet, slide (a Page of those formats), frame
 
 **Page Range**:
-The selection of Pages an Operation reads, such as `1-3,7`, numbered from 1.
+The selection of Pages an Operation takes from a Source, such as `1-3,7`, numbered from 1.
 _Avoid_: Pages, page selection
 
 **Page Marker**:
@@ -175,6 +175,14 @@ _Avoid_: Preview, icon
 **Screenshot**:
 An image of a web page navigated in the browser, not downloaded as a file.
 _Avoid_: Capture, snapshot
+
+**Split**:
+Cutting one PDF Source into one Result per Page Range.
+_Avoid_: Extract, burst, part (a multipart part)
+
+**Merge**:
+Joining Pages of several PDF Sources, in request order, into one Result.
+_Avoid_: Combine, concatenate
 
 **Inspection**:
 Reading a Source's file facts and Checks without producing an Artifact.
