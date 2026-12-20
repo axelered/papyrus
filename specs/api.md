@@ -103,8 +103,8 @@ inline JSON body, `result.content` included). The stored file is then self-descr
 | `/v1/thumbnail`           | `pageCount`, `width`/`height` (images)  | `<stem>.<ext>`, `width`, `height`, `base64`| none       |
 | `/v1/render`              | `pageCount`, `width`/`height` (images)  | `<stem>-<page>.<ext>`, `width`, `height`, `base64` | none |
 | `/v1/screenshot`          | `uri`, `fetch` only                     | `<host>.<ext>`, `width`, `height`, `base64`| none       |
-| `/v1/split`               | `pageCount`                             | `results`: `<stem>-<range>.pdf` each, `pageCount`, `pageRange`, `formRemoved?`, `base64`; `output=file` is `<stem>.zip` | none |
-| `/v1/merge`               | `sources`: `pageCount`, `pageRange?` each | `<stem>-merged.pdf`, `pageCount`, `formRemoved?`, `base64` | none |
+| `/v1/split`               | `pageCount`                             | `results`: `<stem>-<range>.pdf` each, `pageCount`, `pageRange`, `base64`; `output=file` is `<stem>.zip` | none |
+| `/v1/merge`               | `sources`: `pageCount`, `pageRange?` each | `<stem>-merged.pdf`, `pageCount`, `base64` | none |
 | `/v1/inspect`             | none                                    | none                                       | `checks`   |
 
 - Ops that produce no artifact (`/v1/inspect`, `specs/inspect.md`) omit `result` and reject `output` and

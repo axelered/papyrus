@@ -8,10 +8,12 @@ from server.utils.pool import ProcessPool
 from server.utils.problem import ProblemError
 
 if TYPE_CHECKING:
-    from pikepdf import Object, Pdf
+    from pikepdf import Object, Page, Pdf
 
 TIMEOUT = 120
 MAX_TASKS = 200
+# private key on the fields of an open source, never saved
+_MARK = '/PapyrusField'
 
 
 def init_worker() -> None:
@@ -56,41 +58,142 @@ def _take_form(document: 'Pdf') -> 'Object | None':
 
     form = document.Root.get('/AcroForm')
     if not isinstance(form, Dictionary):
+        form = None
+    _mark_fields(document, form)
+    if form is None:
         return None
     del document.Root.AcroForm
     defaults = {key: form[key] for key in ('/DA', '/DR', '/Q', '/NeedAppearances') if key in form}
     return document.make_indirect(Dictionary(defaults))
 
 
-def _attach_form(result: 'Pdf', form: 'Object') -> None:
-    """Registers each field behind the widgets of `result` once; copied pages share the fields they had in common"""
-    from pikepdf import Array, Dictionary, Name
+def _mark_fields(document: 'Pdf', form: 'Object | None') -> None:
+    """Marks every field of the source to tell its copies from other objects: a field may carry no key of its own"""
+    from pikepdf import Array, Dictionary
 
-    fields: dict[tuple[int, int], Object] = {}
+    fields = list(form.get('/Fields', [])) if form is not None else []
+    for page in document.pages:
+        for widget in _widgets(page):
+            fields.extend(_lineage(widget))
+    while fields:
+        field = fields.pop()
+        if not isinstance(field, Dictionary) or not field.is_indirect or _MARK in field:
+            continue
+        field[_MARK] = True
+        if isinstance(kids := field.get('/Kids'), Array):
+            fields.extend(kids)
+
+
+def _keep_fields(result: 'Pdf') -> 'list[Object]':
+    """Cuts the form down to the fields shown on the pages of `result` and returns its top-level ones
+
+    A copied widget brings its whole field group along, with the names and values of pages left out. Those fields are
+    taken out of their group and emptied.
+    """
+    from pikepdf import Array
+
+    kept: dict[tuple[int, int], Object] = {}
+    roots: dict[tuple[int, int], Object] = {}
+    shown: dict[tuple[int, int], list[Object]] = {}
     for page in result.pages:
-        for widget in page.obj.get('/Annots', []):
-            if not isinstance(widget, Dictionary) or widget.get('/Subtype') != Name.Widget or not widget.is_indirect:
+        for index, widget in enumerate(page.obj.get('/Annots', [])):
+            if not _is_widget(widget):
                 continue
+            if not widget.is_indirect:
+                widget = page.obj.Annots[index] = result.make_indirect(widget)
             # the link to a page copied later is empty
             widget.P = page.obj
-            field, seen = widget, {widget.objgen}
-            while isinstance(parent := field.get('/Parent'), Dictionary) and parent.objgen not in seen:
-                field = parent
-                seen.add(field.objgen)
-            fields[field.objgen] = field
-    if fields:
-        result.Root.AcroForm = result.copy_foreign(form)
-        result.Root.AcroForm.Fields = Array(list(fields.values()))
+            lineage = _lineage(widget)
+            for field in lineage:
+                kept[field.objgen] = field
+                shown.setdefault(field.objgen, []).append(widget)
+            roots[lineage[-1].objgen] = lineage[-1]
+    cut: dict[tuple[int, int], Object] = {}
+    for field in kept.values():
+        if isinstance(kids := field.get('/Kids'), Array):
+            left = [kid for kid in kids if kid.is_indirect and kid.objgen in kept]
+            if len(left) < len(kids):
+                field.Kids = Array(left)
+                cut.update((item.objgen, item) for item in _lineage(field))
+    for key, field in cut.items():
+        _forget_choice(field, shown[key])
+    _empty_fields(result, kept)
+    return list(roots.values())
+
+
+def _forget_choice(field: 'Object', widgets: 'list[Object]') -> None:
+    """Drops the value and default of a button group that name a choice of a page left out"""
+    from pikepdf import Dictionary, Name
+
+    if not any(item.get('/FT') == Name.Btn for widget in widgets for item in _lineage(widget)):
+        return
+    selected, offered = set(), set()
+    for widget in widgets:
+        appearances = widget.get('/AP', {}).get('/N')
+        states = set(appearances.keys()) if isinstance(appearances, Dictionary) else set()
+        state = str(widget.get('/AS', ''))
+        offered |= states | {state}
+        # without a state of its own a widget shows the value of its group
+        selected |= {state} if state else states
+    if '/V' in field and _state_name(field.V) not in selected:
+        field.V = Name.Off
+    if '/DV' in field and _state_name(field.DV) not in offered:
+        del field.DV
+
+
+def _state_name(value: 'Object') -> str:
+    """Some writers store a choice as text instead of a name"""
+    return '/' + str(value).removeprefix('/')
+
+
+def _empty_fields(result: 'Pdf', kept: 'dict[tuple[int, int], Object]') -> None:
+    """Empties the copied fields not in `kept`: actions point to them too, such as the ones a reset button clears"""
+    from pikepdf import Dictionary
+
+    for item in result.objects:
+        if not isinstance(item, Dictionary) or _MARK not in item:
+            continue
+        if item.objgen not in kept:
+            for key in list(item.keys()):
+                del item[key]
+            continue
+        del item[_MARK]
+        # a signature can point to the whole source document, and is not valid on the copy anyway
+        if isinstance(value := item.get('/V'), Dictionary) and '/Reference' in value:
+            del value['/Reference']
+
+
+def _is_widget(annotation: 'Object') -> bool:
+    from pikepdf import Dictionary, Name
+
+    return isinstance(annotation, Dictionary) and annotation.get('/Subtype') == Name.Widget
+
+
+def _widgets(page: 'Page') -> 'list[Object]':
+    return [item for item in page.obj.get('/Annots', []) if _is_widget(item)]
+
+
+def _lineage(field: 'Object') -> 'list[Object]':
+    """The field and its parents, up to the top-level one"""
+    from pikepdf import Dictionary
+
+    lineage, seen = [field], {field.objgen}
+    while isinstance(parent := lineage[-1].get('/Parent'), Dictionary) and parent.objgen not in seen:
+        lineage.append(parent)
+        seen.add(parent.objgen)
+    return lineage
 
 
 def _copy_pages(document: 'Pdf', form: 'Object | None', pages: PageRange, target: str) -> None:
     import pikepdf
+    from pikepdf import Array
 
     with pikepdf.new() as result:
         result.add_pages_from(document, [number - 1 for number in pages.numbers(len(document.pages))])
-        if form is not None:
-            # todo: flatten partial forms before any release (specs/pdf.md), they carry values of excluded pages
-            _attach_form(result, form)
+        fields = _keep_fields(result)
+        if form is not None and fields:
+            result.Root.AcroForm = result.copy_foreign(form)
+            result.Root.AcroForm.Fields = Array(fields)
         # a new PDF declares 1.3, older than what the copied pages may use
         result.save(target, min_version=document.pdf_version, object_stream_mode=pikepdf.ObjectStreamMode.generate)
 

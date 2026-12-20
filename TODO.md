@@ -54,16 +54,13 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
   - Add `pikepdf` and its new transitive packages to `specs/license.md`, the Operation and the Service to `AGENTS.md`
   - Guide: one page "Split and merge" in `docs/`, group Utilities, only the split part; `docs/errors.mdx` gets `result_too_large`
   - Do not release before ticket 2: a split can carry hidden form values until then
-- [ ] 2. Partial forms flattened, reported with `formRemoved` (done: Partial Forms)
-  - `server/services/pdf.py` attaches the form itself, so `PageCopyResult.partial_fields` is always empty: a field is partial when a widget under it is on no copied Page; flatten the Source, then copy again with `forms='strip'`. `strip` alone blanks the visible values
-  - Fields without an appearance stream need one generated before flattening; hidden annotations must stay hidden (check the `flatten_annotations` modes)
-  - No such file in `test/data`: build a PDF with a parent field whose children sit on two Pages, and look for the excluded value in the decompressed bytes
+- [x] 2. Fields of excluded Pages removed from a split, the others kept fillable (done: Partial Forms)
 - [ ] 3. `ranges[].destination`: every split Result uploaded, with `SplitRange` in the SDKs (done: Split, Destinations and all or nothing)
   - `op_context` in `server/api/request.py` resolves one Destination: resolve all of them in the parse stage, closed with the op
   - Guide: the agent workflow, markdown with Page Markers, then split to storage; add split to `docs/storage.mdx` where Destinations are explained
 - [ ] 4. `POST /v1/merge` in every Output Mode, with several uploads and `MergeSource` in the SDKs, Bruno and guide (done: Merge)
   - `op_context`, `parse_body` and `openapi_body` assume one `source`; `_MAX_FILE_PARTS` becomes 50 for merge only
-  - The partial form handling of ticket 2 applies to each Source with a `pageRange`
+  - The form cut of ticket 2 (`_keep_fields` in `server/services/pdf.py`) applies to each Source with a `pageRange`
   - A worker error must keep its Error Code when the position of the Source is added to `detail`
   - The SDK wire modules send one upload today: `sdk/python/papyrus_sdk/wire.py`, `sdk/typescript/src/wire.ts`
 

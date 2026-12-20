@@ -434,6 +434,30 @@ def pdf_shared_form(pages: int = 3) -> bytes:
     return buffer.getvalue()
 
 
+def pdf_radio_group() -> bytes:
+    """PDF with one radio group over three pages, `choice<n>` on page n and the second one selected"""
+    import pikepdf
+    from pikepdf import Array, Dictionary, Name
+
+    document = pikepdf.new()
+    group = document.make_indirect(Dictionary(T='radio', FT=Name.Btn, Ff=1 << 15, V=Name.choice2, Kids=Array()))
+    for number in range(1, 4):
+        document.add_blank_page(page_size=(200, 200))
+        page = document.pages[-1].obj
+        appearances = {
+            state: document.make_stream(b'', Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 20, 20])
+            for state in (f'/choice{number}', '/Off')
+        }
+        widget = Dictionary(Type=Name.Annot, Subtype=Name.Widget, Rect=[10, 10, 30, 30], Parent=group, P=page)
+        widget.AP, widget.AS = Dictionary(N=Dictionary(appearances)), Name.choice2 if number == 2 else Name.Off
+        group.Kids.append(document.make_indirect(widget))
+        page.Annots = Array([group.Kids[-1]])
+    document.Root.AcroForm = Dictionary(Fields=Array([group]))
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
 def png_header(width: int, height: int) -> bytes:
     """PNG that declares a huge size with no pixel data: trips the bomb guard at open, without decoding"""
     import struct

@@ -31,7 +31,7 @@ docs:
   content: |-
     Cuts a PDF into one PDF per page range and returns them in a zip, in the order of `ranges`. Use it to take the single documents out of a scanned bundle, or to send only some pages of a file. Ranges can overlap, repeat and leave pages out.
 
-    Split accepts PDFs only: convert other documents to PDF first. One range with a page past the end of the document fails the whole request.
+    Split accepts PDFs only: convert other documents to PDF first. One range with a page past the end of the document fails the whole request. Each file keeps only the form fields shown on its pages.
   type: text/markdown
 
 examples:

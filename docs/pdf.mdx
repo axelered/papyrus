@@ -56,7 +56,8 @@ curl http://127.0.0.1:8000/v1/split \
 |---|---|
 | Page content, text layer, annotations, layers | Kept |
 | Bookmarks | Kept when they lead to a page in the file |
-| Form fields | Kept and fillable |
+| Form fields on the pages in the file | Kept and fillable, with their values |
+| Form fields on other pages | Removed with their values, also when they belong to the same group |
 | Title, author and other document properties | Dropped |
 | Digital signatures | No longer valid, because the file is different |
 | Restrictions on printing or copying | Dropped; the new file is not encrypted |

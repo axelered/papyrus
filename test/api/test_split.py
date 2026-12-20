@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +69,14 @@ def _everything(content: bytes) -> bytes:
     with pikepdf.open(io.BytesIO(content)) as document:
         streams = [item.read_bytes() for item in document.objects if isinstance(item, pikepdf.Stream)]
         return b'\n'.join([*(repr(item).encode() for item in document.objects), *streams])
+
+
+def _edited(content: bytes, edit: Callable[[pikepdf.Pdf], None]) -> bytes:
+    buffer = io.BytesIO()
+    with pikepdf.open(io.BytesIO(content)) as document:
+        edit(document)
+        document.save(buffer)
+    return buffer.getvalue()
 
 
 def _leftovers(work_dir: Path) -> list[Path]:
@@ -170,6 +179,180 @@ def test_form_spanning_pages_is_copied_once(client: TestClient, auth_headers: di
         assert str(form.DA) == '/Helv 12 Tf 0 g'
         # a second copy of every value, which would go stale and cover excluded pages too
         assert '/XFA' not in form
+
+
+def test_fields_of_excluded_pages_are_dropped_from_their_group(client: TestClient, auth_headers: dict[str, str]):
+    content = _one(client, auth_headers, '2', content=samples.pdf_shared_form())
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        group, total = result.Root.AcroForm.Fields
+        assert [(str(field.T), str(field.V)) for field in group.Kids] == [('line2', 'value 2')]
+        # one field shown on every page: its value is on this page too
+        assert (str(total.T), str(total.V), len(total.Kids)) == ('total', 'sum', 1)
+        assert [a.objgen for a in result.pages[0].Annots] == [group.Kids[0].objgen, total.Kids[0].objgen]
+    everything = _everything(content)
+    for leak in (b'line1', b'value 1', b'line3', b'value 3'):
+        assert leak not in everything
+
+
+def test_each_range_keeps_its_own_fields(client: TestClient, auth_headers: dict[str, str]):
+    files = _unzip(_split(client, auth_headers, '1', '1-3', '3', content=samples.pdf_shared_form()))
+
+    names = []
+    for content in files.values():
+        with pikepdf.open(io.BytesIO(content)) as result:
+            names.append([str(field.T) for field in result.Root.AcroForm.Fields[0].Kids])
+    assert names == [['line1'], ['line1', 'line2', 'line3'], ['line3']]
+
+
+def test_fields_shown_on_no_page_are_dropped(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        group = document.Root.AcroForm.Fields[0]
+        hidden = pikepdf.Dictionary(FT=pikepdf.Name.Tx, T='hidden', V='unseen value', Parent=group)
+        group.Kids.append(document.make_indirect(hidden))
+
+    content = _everything(_one(client, auth_headers, '2', content=_edited(samples.pdf_shared_form(), edit)))
+
+    assert b'value 2' in content
+    assert b'unseen value' not in content
+
+
+def test_widgets_without_a_form_leave_nothing_behind(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        del document.Root.AcroForm
+
+    content = _everything(_one(client, auth_headers, '2', content=_edited(samples.pdf_shared_form(), edit)))
+
+    assert b'value 2' in content
+    assert b'value 1' not in content and b'value 3' not in content
+
+
+def test_actions_do_not_carry_excluded_fields(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        fields = document.Root.AcroForm.Fields
+        # a reset button names the fields it clears by reference
+        fields[1].A = pikepdf.Dictionary(S=pikepdf.Name.ResetForm, Fields=pikepdf.Array([fields[0], fields[1]]))
+
+    content = _everything(_one(client, auth_headers, '2', content=_edited(BUNDLE, edit)))
+
+    assert b'value 2' in content
+    assert b'value 1' not in content
+
+
+@pytest.mark.parametrize(('page', 'selected'), [('2', '/choice2'), ('1', '/Off')], ids=['copied', 'excluded'])
+def test_radio_group_does_not_tell_a_choice_of_an_excluded_page(
+    client: TestClient, auth_headers: dict[str, str], page: str, selected: str
+):
+    content = _one(client, auth_headers, page, content=samples.pdf_radio_group())
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        group = result.Root.AcroForm.Fields[0]
+        assert (str(group.V), len(group.Kids)) == (selected, 1)
+        assert str(group.Kids[0].AS) == selected
+    assert (b'choice2' in _everything(content)) == (page == '2')
+
+
+def test_actions_do_not_carry_fields_typed_by_their_group(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        group = document.Root.AcroForm.Fields[0]
+        first, second = group.Kids[0], group.Kids[1]
+        group.FT = pikepdf.Name.Tx
+        field = document.make_indirect(pikepdf.Dictionary(T='line1', V='value 1', Parent=group, Kids=[first]))
+        for key in ('/FT', '/T', '/V'):
+            del first[key]
+        first.Parent = group.Kids[0] = field
+        second.A = pikepdf.Dictionary(S=pikepdf.Name.ResetForm, Fields=pikepdf.Array([field]))
+
+    content = _everything(_one(client, auth_headers, '2', content=_edited(samples.pdf_shared_form(), edit)))
+
+    assert b'value 2' in content
+    assert b'line1' not in content and b'value 1' not in content
+
+
+def test_resources_named_like_a_field_key_are_kept(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        resources = document.pages[0].Resources
+        resources.Font = document.make_indirect(pikepdf.Dictionary(F1=resources.Font.F1, FT=resources.Font.F1))
+
+    with pikepdf.open(io.BytesIO(_one(client, auth_headers, '1', content=_edited(BUNDLE, edit)))) as result:
+        assert set(result.pages[0].Resources.Font.keys()) == {'/F1', '/FT'}
+
+
+def test_signature_does_not_carry_the_source_document(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        document.Root.StructTreeRoot = document.make_indirect(pikepdf.Dictionary(ActualText='spoken text'))
+        field = document.Root.AcroForm.Fields[1]
+        reference = pikepdf.Dictionary(Type=pikepdf.Name.SigRef, Data=document.Root)
+        field.FT = pikepdf.Name.Sig
+        field.V = pikepdf.Dictionary(Type=pikepdf.Name.Sig, Name='Signer', Reference=pikepdf.Array([reference]))
+
+    content = _everything(_one(client, auth_headers, '2', content=_edited(BUNDLE, edit)))
+
+    assert b'Signer' in content
+    for leak in (b'spoken text', b'Page text 1', b'value 1'):
+        assert leak not in content
+
+
+@pytest.mark.parametrize('as_text', [False, True], ids=['name', 'text'])
+def test_radio_group_drops_excluded_value_and_default(client: TestClient, auth_headers: dict[str, str], as_text: bool):
+    def edit(document: pikepdf.Pdf) -> None:
+        group = document.Root.AcroForm.Fields[0]
+        group.V = group.DV = pikepdf.String('choice2') if as_text else pikepdf.Name.choice2
+
+    source = _edited(samples.pdf_radio_group(), edit)
+
+    assert b'choice2' not in _everything(_one(client, auth_headers, '1', content=source))
+    with pikepdf.open(io.BytesIO(_one(client, auth_headers, '2', content=source))) as result:
+        group = result.Root.AcroForm.Fields[0]
+        assert [str(group[key]).lstrip('/') for key in ('/V', '/DV')] == ['choice2', 'choice2']
+
+
+def test_checkbox_without_appearance_keeps_its_value(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        box = document.Root.AcroForm.Fields[0]
+        box.Ff, box.V = 0, pikepdf.Name.Yes
+        for widget in box.Kids:
+            del widget.AP
+            widget.AS = pikepdf.Name.Yes
+
+    content = _one(client, auth_headers, '1', content=_edited(samples.pdf_radio_group(), edit))
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        assert str(result.Root.AcroForm.Fields[0].V) == '/Yes'
+
+
+@pytest.mark.parametrize(('page', 'selected'), [('2', '/choice2'), ('1', '/Off')], ids=['copied', 'excluded'])
+def test_nested_radio_group_keeps_a_copied_choice(
+    client: TestClient, auth_headers: dict[str, str], page: str, selected: str
+):
+    def edit(document: pikepdf.Pdf) -> None:
+        group = document.Root.AcroForm.Fields[0]
+        for index, widget in enumerate(list(group.Kids)):
+            widget.Parent = group.Kids[index] = document.make_indirect(
+                pikepdf.Dictionary(Parent=group, Kids=pikepdf.Array([widget]))
+            )
+
+    content = _one(client, auth_headers, page, content=_edited(samples.pdf_radio_group(), edit))
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        assert str(result.Root.AcroForm.Fields[0].V) == selected
+
+
+def test_radio_choices_with_the_same_name_do_not_tell_the_excluded_one(
+    client: TestClient, auth_headers: dict[str, str]
+):
+    def edit(document: pikepdf.Pdf) -> None:
+        group = document.Root.AcroForm.Fields[0]
+        group.V = pikepdf.Name.Yes
+        for number, widget in enumerate(group.Kids, 1):
+            widget.AP.N = pikepdf.Dictionary(Yes=widget.AP.N[f'/choice{number}'], Off=widget.AP.N.Off)
+            widget.AS = pikepdf.Name.Yes if number == 2 else pikepdf.Name.Off
+
+    source = _edited(samples.pdf_radio_group(), edit)
+
+    for page, selected in (('1', '/Off'), ('2', '/Yes')):
+        with pikepdf.open(io.BytesIO(_one(client, auth_headers, page, content=source))) as result:
+            assert str(result.Root.AcroForm.Fields[0].V) == selected
 
 
 def test_annotations_and_layers_are_kept(client: TestClient, auth_headers: dict[str, str]):

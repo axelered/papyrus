@@ -80,7 +80,7 @@ The Envelope has `results` instead of `result`, one per range in request order:
 |---|---|
 | Page content, text layer, annotations, layers | Kept |
 | Bookmarks | Kept when they lead to a copied Page |
-| Form fields | Kept and fillable. A name already taken by another Source is renamed (`name+1`) |
+| Form fields | Those on the copied Pages kept and fillable (Partial Forms). A name already taken by another Source is renamed (`name+1`) |
 | Title, author and other document properties | Dropped |
 | Digital signatures | Not valid on the new file: its bytes are different |
 | Open restrictions (a PDF that opens without a password but limits printing or copying) | Dropped, the Result is not encrypted |
@@ -89,12 +89,15 @@ A PDF that needs a password is `422 unreadable_file`, as everywhere else.
 
 ### Partial Forms
 
-Form fields under one parent are copied as a whole group. A Page Range that takes only some of them would carry the values of Pages it does not contain, invisible but readable in the file.
+A copied field brings its whole group along: every field under the same parent, with the values of Pages the Result does not contain, invisible but readable in the file.
 
-- In that case the copied Pages lose their form: the values shown on them are drawn into the page, no field is left, and no value of another Page is in the file.
-- The Result says so with `formRemoved: true`, omitted otherwise. In a merge only the Pages of that Source lose their form.
-- Flattened, not only stripped: removing the fields alone also removes the filled values the reader sees.
-- Chosen over refusing the request, which would block the split, and over a documented risk, because a split is often made to share only some Pages.
+- The Result keeps only the fields shown on its Pages, fillable and with their values. The others are removed from their group, and so is a field shown on no Page. No value of an excluded Page is in the file.
+- A field shown on several Pages keeps its value wherever one of them is copied.
+- A radio group whose selected choice is on an excluded Page has no choice selected.
+- Actions lose their links to removed fields, such as the fields a reset button clears.
+- A signature loses its references to the source document, which can carry the whole of it.
+- The same holds for a PDF whose fields are not registered in a form.
+- Chosen over flattening the form, which would also remove the fields the reader can still fill.
 
 ## Limits and Errors
 
@@ -115,7 +118,7 @@ Form fields under one parent are copied as a whole group. A Page Range that take
 - **Routes** `/v1/split` and `/v1/merge` through the `client` fixture with the real `PdfService`, following the convert and render API tests. They prove the contracts above in every Output Mode, reading the produced PDFs back for Pages, order, fields and bookmarks:
   - split: overlapping, repeated and partial ranges, zip names and order, Destinations on some ranges only, a Page past the end uploads nothing, a failed upload midway
   - merge: order, the same Source twice, `pageRange` per Source, mixed uploads and URLs, two Sources with the same field names and different values, the position in errors
-  - partial forms: a field group spread over two Pages; the excluded value is not in the decompressed bytes, the included one is still rendered, `formRemoved` is set
+  - partial forms: a field group spread over two Pages; the excluded value is not in the decompressed bytes, the included one is still fillable; a field on no Page, fields outside a form, a reset button, a signature, checkboxes and radio groups
   - a PDF that needs a password, a corrupt one, another format, both totals
 - **SDKs** at their clients, as the other Operations (`specs/sdk-python.md`).
 - Faked: HTTP (`test/fixtures/http.py`) and S3 (`test/fixtures/storage.py`).
@@ -125,7 +128,8 @@ Form fields under one parent are copied as a whole group. A Page Range that take
 - Small splits can weigh more together than the Source, and merging them back does not remove the duplicates.
 - Two ranges with the same Destination are accepted: the later one overwrites the earlier.
 - A Source listed twice in a merge is fetched twice and counts twice in the total. todo: fetch equal Locators once if callers reorder large files.
-- Flattening a partial form also draws the other visible annotations of those Pages, such as comments, into the page.
+- Scripts of a kept field that read a removed one stop working.
+- The export labels of a radio group (`/Opt`) are kept whole, so they can name a choice of an excluded Page, never whether it was selected.
 
 ## Out of Scope
 
