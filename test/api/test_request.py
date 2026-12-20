@@ -104,6 +104,13 @@ def test_multipart_metadata_references_named_part(echo: TestClient):
     assert response.json()['result']['content'] == 'named'
 
 
+@pytest.mark.parametrize(('count', 'status'), [(8, 200), (9, 400)])
+def test_file_parts_are_capped(echo: TestClient, count: int, status: int):
+    response = echo.post('/echo', files={'file': b'x', **{f'part{number}': b'x' for number in range(1, count)}})
+
+    assert response.status_code == status
+
+
 def test_wire_keys_are_camel_case(echo: TestClient):
     response = echo.post('/echo', data=_metadata(output='json', options={'upperCase': True}), files={'file': b'ab'})
 

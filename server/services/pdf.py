@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -5,7 +7,7 @@ from server.errors import PageOutOfRange, ProcessingFailed, ResultTooLarge, Unre
 from server.services.base import Service, pool_errors
 from server.utils.pages import PageRange
 from server.utils.pool import ProcessPool
-from server.utils.problem import ProblemError
+from server.utils.problem import ProblemError, located
 
 if TYPE_CHECKING:
     from pikepdf import Object, Page, Pdf
@@ -25,28 +27,69 @@ def split_pdf(source: str, cuts: list[tuple[PageRange, str]], max_total: int) ->
     """Pool worker: writes the pages of each range to its target and returns the page count of the source"""
     import pikepdf
 
+    with _problems('splitting'), pikepdf.open(source) as document:
+        count = _count_pages(document)
+        form = _take_form(document)
+        for pages, _ in cuts:
+            _check_range(pages, count)
+        total = 0
+        for pages, target in cuts:
+            _copy_pages(document, form, pages, target)
+            total += Path(target).stat().st_size
+            if total > max_total:
+                raise ResultTooLarge(f'results exceed {max_total} bytes in total, ask for fewer or smaller ranges')
+        return count
+
+
+def merge_pdfs(sources: list[tuple[str, PageRange | None]], target: str) -> list[int]:
+    """Pool worker: writes the pages of every source to `target` in order and returns the page count of each"""
+    import pikepdf
+
+    counts, versions = [], []
+    with _problems('merging'), ExitStack() as stack:
+        result = stack.enter_context(pikepdf.new())
+        for index, (source, pages) in enumerate(sources):
+            with located(f'sources[{index}]'), _problems('merging'):
+                # open until the result is saved: the copied streams are read then
+                document = stack.enter_context(pikepdf.open(source))
+                count = _count_pages(document)
+                if pages is not None:
+                    _check_range(pages, count)
+                result.add_pages_from(document, _indices(pages, count))
+            counts.append(count)
+            versions.append(document.pdf_version)
+        _save(result, target, max(versions))
+    return counts
+
+
+@contextmanager
+def _problems(work: str) -> Iterator[None]:
+    import pikepdf
+
     try:
-        with pikepdf.open(source) as document:
-            count = len(document.pages)
-            if not count:
-                raise UnreadableFile('PDF has no pages')
-            form = _take_form(document)
-            for pages, _ in cuts:
-                if pages.last > count:
-                    raise PageOutOfRange(f'page {pages.last} is out of range, the document has {count}')
-            total = 0
-            for pages, target in cuts:
-                _copy_pages(document, form, pages, target)
-                total += Path(target).stat().st_size
-                if total > max_total:
-                    raise ResultTooLarge(f'results exceed {max_total} bytes in total, ask for fewer or smaller ranges')
-            return count
+        yield
     except ProblemError:
         raise
     except pikepdf.PikepdfError:
         raise UnreadableFile('PDF could not be read, it may be corrupted or encrypted') from None
     except Exception as e:
-        raise ProcessingFailed(f'splitting failed ({type(e).__name__})') from None
+        raise ProcessingFailed(f'{work} failed ({type(e).__name__})') from None
+
+
+def _count_pages(document: 'Pdf') -> int:
+    count = len(document.pages)
+    if not count:
+        raise UnreadableFile('PDF has no pages')
+    return count
+
+
+def _check_range(pages: PageRange, count: int) -> None:
+    if pages.last > count:
+        raise PageOutOfRange(f'page {pages.last} is out of range, the document has {count}')
+
+
+def _indices(pages: PageRange | None, count: int) -> list[int]:
+    return list(range(count)) if pages is None else [number - 1 for number in pages.numbers(count)]
 
 
 def _take_form(document: 'Pdf') -> 'Object | None':
@@ -189,13 +232,19 @@ def _copy_pages(document: 'Pdf', form: 'Object | None', pages: PageRange, target
     from pikepdf import Array
 
     with pikepdf.new() as result:
-        result.add_pages_from(document, [number - 1 for number in pages.numbers(len(document.pages))])
+        result.add_pages_from(document, _indices(pages, len(document.pages)))
         fields = _keep_fields(result)
         if form is not None and fields:
             result.Root.AcroForm = result.copy_foreign(form)
             result.Root.AcroForm.Fields = Array(fields)
-        # a new PDF declares 1.3, older than what the copied pages may use
-        result.save(target, min_version=document.pdf_version, object_stream_mode=pikepdf.ObjectStreamMode.generate)
+        _save(result, target, document.pdf_version)
+
+
+def _save(result: 'Pdf', target: str, version: str) -> None:
+    import pikepdf
+
+    # a new PDF declares 1.3, older than what the copied pages may use
+    result.save(target, min_version=version, object_stream_mode=pikepdf.ObjectStreamMode.generate)
 
 
 class PdfService(Service):
@@ -211,6 +260,11 @@ class PdfService(Service):
             return await self._pool.run(
                 split_pdf, str(source), [(pages, str(target)) for pages, target in cuts], max_total
             )
+
+    async def merge(self, sources: list[tuple[Path, PageRange | None]], target: Path) -> list[int]:
+        """Writes the pages of every source to `target`, all of them without a range; returns their page counts"""
+        with pool_errors():
+            return await self._pool.run(merge_pdfs, [(str(path), pages) for path, pages in sources], str(target))
 
     async def aclose(self) -> None:
         await self._pool.aclose()

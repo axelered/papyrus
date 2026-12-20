@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AbstractContextManager, AsyncExitStack, asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from server.config import Config
 from server.errors import DeadlineExceeded, UnsupportedUri
@@ -16,9 +16,10 @@ from server.io.locations import HttpLocation, Location
 from server.io.resolver import PART_SCHEME, Direction, Resolver
 from server.io.workspace import Workspace
 from server.services.detect import Document
-from server.types.common import SourceRequest
+from server.types.common import InputRequest
 from server.utils.body import JSON, MULTIPART, read_body
 from server.utils.openapi import components
+from server.utils.problem import located
 from server.utils.timing import stage
 
 DEFAULT_PART = 'file'
@@ -31,12 +32,17 @@ DOCUMENT_ORIGIN = 'http://document.invalid'
 
 
 @dataclass
-class Op[M: SourceRequest]:
+class Op[M: InputRequest]:
     model: M
     parts: dict[str, Path]
     workspace: Workspace
-    source: Location
+    sources: list[Location]
     destinations: list[Location] = field(default_factory=list)
+
+    @property
+    def source(self) -> Location:
+        """The only source of every op but merge"""
+        return self.sources[0]
 
     @property
     def destination(self) -> Location | None:
@@ -45,7 +51,7 @@ class Op[M: SourceRequest]:
 
 
 @asynccontextmanager
-async def op_context[M: SourceRequest](request: Request, model: type[M]) -> AsyncIterator[Op[M]]:
+async def op_context[M: InputRequest](request: Request, model: type[M]) -> AsyncIterator[Op[M]]:
     """Admission slot, workspace and deadline around one operation; parses the body and resolves its locations
 
     Locations are resolved before any processing, so a bad source or destination never wastes work.
@@ -59,21 +65,24 @@ async def op_context[M: SourceRequest](request: Request, model: type[M]) -> Asyn
                 with stage('parse'):
                     parsed, parts = await parse_body(request, model, workspace, int(config.limits.max_file_size))
                     if parsed.navigated:
-                        source = resolver.page(parsed.source)
+                        sources = [resolver.page(locator) for locator in parsed.locators]
                     else:
-                        source = _enter(stack, resolver.resolve(parsed.source, parts, Direction.SOURCE))
+                        sources = []
+                        for index, locator in enumerate(parsed.locators):
+                            with source_errors(model, index):
+                                sources.append(_enter(stack, resolver.resolve(locator, parts, Direction.SOURCE)))
                     destinations = [
                         _enter(stack, resolver.resolve(locator, parts, Direction.DESTINATION))
                         for locator in parsed.destinations
                     ]
-                yield Op(parsed, parts, workspace, source, destinations)
+                yield Op(parsed, parts, workspace, sources, destinations)
         except TimeoutError as e:
             if deadline.expired():
                 raise DeadlineExceeded(f'request exceeded {config.limits.deadline}s') from e
             raise
 
 
-async def parse_body[M: SourceRequest](
+async def parse_body[M: InputRequest](
     request: Request, model: type[M], workspace: Workspace, max_size: int
 ) -> tuple[M, dict[str, Path]]:
     """The validated model and the file parts saved in the workspace"""
@@ -82,19 +91,28 @@ async def parse_body[M: SourceRequest](
         new_file=workspace.new_file,
         data_field=METADATA_FIELD,
         max_file_size=max_size,
-        max_files=_MAX_FILE_PARTS,
+        max_files=max(_MAX_FILE_PARTS, model.max_sources),
     )
     data = body.data
-    if body.content_type == MULTIPART and 'source' not in data and DEFAULT_PART in body.files:
+    single = model.max_sources == 1
+    if single and body.content_type == MULTIPART and 'source' not in data and DEFAULT_PART in body.files:
         data['source'] = f'{PART_SCHEME}://{DEFAULT_PART}'
     try:
         # camelCase only on the wire; Python names stay valid for constructors in code
         parsed = model.model_validate(data, by_alias=True, by_name=False)
     except ValidationError as e:
         raise RequestValidationError(e.errors()) from e
-    if body.content_type == JSON and isinstance(parsed.source, str) and parsed.source.startswith(f'{PART_SCHEME}://'):
-        raise UnsupportedUri('file:// sources require multipart/form-data')
+    if body.content_type == JSON:
+        for index, locator in enumerate(parsed.locators):
+            if isinstance(locator, str) and locator.startswith(f'{PART_SCHEME}://'):
+                with source_errors(model, index):
+                    raise UnsupportedUri('file:// sources require multipart/form-data')
     return parsed, body.files
+
+
+def source_errors(model: type[InputRequest], index: int) -> AbstractContextManager[None]:
+    """Names the source in the problems it causes, when the request has several"""
+    return located(f'sources[{index}]') if model.max_sources > 1 else nullcontext()
 
 
 def document_origin(op: Op, document: Document) -> str:
@@ -109,9 +127,18 @@ def _enter(stack: AsyncExitStack, location: Location) -> Location:
     return location
 
 
-def openapi_body(model: type[BaseModel]) -> dict[str, Any]:
+def openapi_body(model: type[InputRequest]) -> dict[str, Any]:
     """Documents both transports; the request is parsed manually so FastAPI cannot infer it"""
     ref = components.ref(model)
+    part = {'type': 'string', 'format': 'binary'}
+    if model.max_sources > 1:
+        metadata = 'The request as JSON; each uploaded source is file://<part>'
+        parts = {'additionalProperties': {**part, 'description': 'A source document, under any part name'}}
+        files = {}
+    else:
+        metadata = 'The request as JSON; source defaults to file://file'
+        parts = {}
+        files = {DEFAULT_PART: {**part, 'description': 'The source document'}}
     return {
         'requestBody': {
             'required': True,
@@ -121,12 +148,10 @@ def openapi_body(model: type[BaseModel]) -> dict[str, Any]:
                     'schema': {
                         'type': 'object',
                         'properties': {
-                            METADATA_FIELD: {
-                                **ref,
-                                'description': 'The request as JSON; source defaults to file://file',
-                            },
-                            DEFAULT_PART: {'type': 'string', 'format': 'binary', 'description': 'The source document'},
+                            METADATA_FIELD: {**ref, 'description': metadata},
+                            **files,
                         },
+                        **parts,
                     },
                     'encoding': {METADATA_FIELD: {'contentType': 'application/json'}},
                 },

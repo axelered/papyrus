@@ -7,7 +7,16 @@ from openapi_spec_validator import validate
 
 from server.utils.problem import PROBLEM_JSON
 
-OPS = ['/v1/markdown', '/v1/thumbnail', '/v1/render', '/v1/screenshot', '/v1/inspect', '/v1/convert', '/v1/split']
+OPS = [
+    '/v1/markdown',
+    '/v1/thumbnail',
+    '/v1/render',
+    '/v1/screenshot',
+    '/v1/inspect',
+    '/v1/convert',
+    '/v1/split',
+    '/v1/merge',
+]
 # only op-specific statuses are listed, the shared catalog falls under `4XX` and `5XX` (specs/api.md)
 OP_STATUSES = {
     '/v1/markdown': {'200', '413', '415', '422', '502', '503', '4XX', '5XX'},
@@ -17,6 +26,7 @@ OP_STATUSES = {
     '/v1/inspect': {'200', '4XX', '5XX'},
     '/v1/convert': {'200', '415', '422', '4XX', '5XX'},
     '/v1/split': {'200', '413', '415', '422', '4XX', '5XX'},
+    '/v1/merge': {'200', '415', '422', '4XX', '5XX'},
 }
 
 
@@ -49,6 +59,7 @@ def test_listed_status_keeps_its_shared_codes(spec: dict[str, Any]):
         ('/v1/markdown', 'unsupported_format'),
         ('/v1/render', 'page_out_of_range'),
         ('/v1/split', 'result_too_large'),
+        ('/v1/merge', 'page_out_of_range'),
     ],
 )
 def test_operations_list_their_own_codes(spec: dict[str, Any], path: str, code: str):
@@ -71,6 +82,13 @@ def test_multipart_metadata_is_the_request_as_json(spec: dict[str, Any]):
 
     assert multipart['schema']['properties']['metadata']['$ref'] == '#/components/schemas/RenderRequest'
     assert multipart['encoding'] == {'metadata': {'contentType': 'application/json'}}
+
+
+def test_merge_documents_any_file_part(spec: dict[str, Any]):
+    multipart = spec['paths']['/v1/merge']['post']['requestBody']['content']['multipart/form-data']
+
+    assert set(multipart['schema']['properties']) == {'metadata'}
+    assert multipart['schema']['additionalProperties']['format'] == 'binary'
 
 
 def test_problem_code_is_an_enum_of_the_catalog(spec: dict[str, Any]):

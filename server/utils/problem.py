@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -30,6 +32,15 @@ class ProblemError(Exception):
 
     def headers(self) -> dict[str, str]:
         return {}
+
+
+@contextmanager
+def located(place: str) -> Iterator[None]:
+    """Starts the detail of a problem raised inside with the place in the request that caused it"""
+    try:
+        yield
+    except ProblemError as e:
+        raise type(e)(f'{place}: {e.detail}' if e.detail else place) from e
 
 
 def default_retryable(status: int) -> bool:

@@ -99,14 +99,19 @@ DESTINATION = (
 )
 
 
-class SourceRequest(ApiModel):
-    """Request reading one source; ops without an artifact (inspect) take it as is and reject output fields"""
+class InputRequest(ApiModel):
+    """What `op_context` reads from any request, whatever the number of its sources"""
 
     model_config = ConfigDict(extra='forbid')
     # the source is a page the browser navigates, never materialized: only http(s) URLs resolve
     navigated: ClassVar[bool] = False
+    # over 1 the request has `sources` instead of `source`
+    max_sources: ClassVar[int] = 1
 
-    source: Locator = Field(description=SOURCE)
+    @property
+    def locators(self) -> list[Locator]:
+        """The sources, in request order"""
+        raise NotImplementedError
 
     @property
     def destinations(self) -> list[Locator]:
@@ -114,8 +119,18 @@ class SourceRequest(ApiModel):
         return []
 
 
-class OpRequest(SourceRequest):
-    """Common request contract; operations subclass it, override `output` defaults and add typed `options`"""
+class SourceRequest(InputRequest):
+    """Request reading one source; ops without an artifact (inspect) take it as is and reject output fields"""
+
+    source: Locator = Field(description=SOURCE)
+
+    @property
+    def locators(self) -> list[Locator]:
+        return [self.source]
+
+
+class OutputRequest(InputRequest):
+    """Request with one result"""
 
     destination: Locator | None = Field(default=None, description=DESTINATION)
     output: OutputMode = Field(default=OutputMode.JSON, description=OUTPUT)
@@ -123,6 +138,10 @@ class OpRequest(SourceRequest):
     @property
     def destinations(self) -> list[Locator]:
         return [self.destination] if self.destination else []
+
+
+class OpRequest(OutputRequest, SourceRequest):
+    """Common request contract; operations subclass it, override `output` defaults and add typed `options`"""
 
 
 class OptionsModel(ApiModel):

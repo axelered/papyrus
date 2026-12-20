@@ -2,12 +2,10 @@ import base64
 import io
 import json
 import zipfile
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pikepdf
-import pypdfium2 as pdfium
 import pytest
 from fastapi.testclient import TestClient
 from fsspec import AbstractFileSystem
@@ -15,6 +13,7 @@ from httpx import Response
 
 from server.config import Config, LimitsConfig, LocationsConfig
 from test.fixtures import samples
+from test.fixtures.pdfs import edited, everything, page_texts
 
 BUNDLE = samples.pdf_bundle()
 # a broken page and no page count: qpdf opens the file, then fails on its page tree
@@ -66,26 +65,6 @@ def _unzip(response: Response) -> dict[str, bytes]:
         return {name: archive.read(name) for name in archive.namelist()}
 
 
-def _texts(content: bytes) -> list[str]:
-    document = pdfium.PdfDocument(content)
-    return [page.get_textpage().get_text_range().strip() for page in document]
-
-
-def _everything(content: bytes) -> bytes:
-    """Every object and decompressed stream of a PDF, to look for data no viewer shows"""
-    with pikepdf.open(io.BytesIO(content)) as document:
-        streams = [item.read_bytes() for item in document.objects if isinstance(item, pikepdf.Stream)]
-        return b'\n'.join([*(repr(item).encode() for item in document.objects), *streams])
-
-
-def _edited(content: bytes, edit: Callable[[pikepdf.Pdf], None]) -> bytes:
-    buffer = io.BytesIO()
-    with pikepdf.open(io.BytesIO(content)) as document:
-        edit(document)
-        document.save(buffer)
-    return buffer.getvalue()
-
-
 def _leftovers(work_dir: Path) -> list[Path]:
     return [path for path in work_dir.iterdir() if path.name.startswith('req-')] if work_dir.exists() else []
 
@@ -100,7 +79,7 @@ def test_returns_a_zip_in_request_order(client: TestClient, auth_headers: dict[s
     assert 'filename="bundle.zip"' in response.headers['content-disposition']
     files = _unzip(response)
     assert list(files) == ['bundle-2-3.pdf', 'bundle-1_3.pdf']
-    assert [_texts(content) for content in files.values()] == [
+    assert [page_texts(content) for content in files.values()] == [
         ['Page text 2', 'Page text 3'],
         ['Page text 1', 'Page text 3'],
     ]
@@ -129,7 +108,7 @@ def test_json_lists_one_result_per_range(client: TestClient, auth_headers: dict[
     ]
     contents = [base64.b64decode(result['content']) for result in body['results']]
     assert [len(content) for content in contents] == [result['size'] for result in body['results']]
-    assert _texts(contents[1]) == ['Page text 2']
+    assert page_texts(contents[1]) == ['Page text 2']
     assert _leftovers(work_dir) == []
 
 
@@ -137,13 +116,13 @@ def test_repeated_ranges_get_their_own_file(client: TestClient, auth_headers: di
     files = _unzip(_split(client, auth_headers, '1', '1', '1-2', '1'))
 
     assert list(files) == ['bundle-1.pdf', 'bundle-1 (2).pdf', 'bundle-1-2.pdf', 'bundle-1 (3).pdf']
-    assert [len(_texts(content)) for content in files.values()] == [1, 1, 2, 1]
+    assert [len(page_texts(content)) for content in files.values()] == [1, 1, 2, 1]
 
 
 def test_long_names_stay_unique(client: TestClient, auth_headers: dict[str, str]):
     files = _unzip(_split(client, auth_headers, '1', '2', '2', name=f'{"x" * 200}.pdf'))
 
-    assert [_texts(content) for content in files.values()] == [['Page text 1'], ['Page text 2'], ['Page text 2']]
+    assert [page_texts(content) for content in files.values()] == [['Page text 1'], ['Page text 2'], ['Page text 2']]
     assert all(name.endswith('.pdf') and len(name) <= 128 for name in files)
 
 
@@ -191,7 +170,7 @@ def test_destinations_receive_every_result(
             **facts,
         },
     ]
-    assert [_texts(content) for content in stored] == [['Page text 2', 'Page text 3'], ['Page text 1']]
+    assert [page_texts(content) for content in stored] == [['Page text 2', 'Page text 3'], ['Page text 1']]
     assert s3_fs.info('out/last.pdf')['ContentType'] == 'application/pdf'
     assert _leftovers(work_dir) == []
 
@@ -214,7 +193,7 @@ def test_destination_objects_keep_their_secrets(
     assert uris == [f'{s3_endpoint}/out/a.pdf', signed.split('?')[0]]
     for secret in ('inline-id', 'inline-secret', 'Signature'):
         assert secret not in response.text
-    assert [_texts(s3_fs.cat(path)) for path in ('out/a.pdf', 'out/b.pdf')] == [['Page text 1'], ['Page text 2']]
+    assert [page_texts(s3_fs.cat(path)) for path in ('out/a.pdf', 'out/b.pdf')] == [['Page text 1'], ['Page text 2']]
 
 
 def test_destination_on_some_ranges_only(client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem):
@@ -326,9 +305,9 @@ def test_fields_of_excluded_pages_are_dropped_from_their_group(client: TestClien
         # one field shown on every page: its value is on this page too
         assert (str(total.T), str(total.V), len(total.Kids)) == ('total', 'sum', 1)
         assert [a.objgen for a in result.pages[0].Annots] == [group.Kids[0].objgen, total.Kids[0].objgen]
-    everything = _everything(content)
+    leftover = everything(content)
     for leak in (b'line1', b'value 1', b'line3', b'value 3'):
-        assert leak not in everything
+        assert leak not in leftover
 
 
 def test_each_range_keeps_its_own_fields(client: TestClient, auth_headers: dict[str, str]):
@@ -347,7 +326,7 @@ def test_fields_shown_on_no_page_are_dropped(client: TestClient, auth_headers: d
         hidden = pikepdf.Dictionary(FT=pikepdf.Name.Tx, T='hidden', V='unseen value', Parent=group)
         group.Kids.append(document.make_indirect(hidden))
 
-    content = _everything(_one(client, auth_headers, '2', content=_edited(samples.pdf_shared_form(), edit)))
+    content = everything(_one(client, auth_headers, '2', content=edited(samples.pdf_shared_form(), edit)))
 
     assert b'value 2' in content
     assert b'unseen value' not in content
@@ -357,7 +336,7 @@ def test_widgets_without_a_form_leave_nothing_behind(client: TestClient, auth_he
     def edit(document: pikepdf.Pdf) -> None:
         del document.Root.AcroForm
 
-    content = _everything(_one(client, auth_headers, '2', content=_edited(samples.pdf_shared_form(), edit)))
+    content = everything(_one(client, auth_headers, '2', content=edited(samples.pdf_shared_form(), edit)))
 
     assert b'value 2' in content
     assert b'value 1' not in content and b'value 3' not in content
@@ -369,7 +348,7 @@ def test_actions_do_not_carry_excluded_fields(client: TestClient, auth_headers: 
         # a reset button names the fields it clears by reference
         fields[1].A = pikepdf.Dictionary(S=pikepdf.Name.ResetForm, Fields=pikepdf.Array([fields[0], fields[1]]))
 
-    content = _everything(_one(client, auth_headers, '2', content=_edited(BUNDLE, edit)))
+    content = everything(_one(client, auth_headers, '2', content=edited(BUNDLE, edit)))
 
     assert b'value 2' in content
     assert b'value 1' not in content
@@ -385,7 +364,7 @@ def test_radio_group_does_not_tell_a_choice_of_an_excluded_page(
         group = result.Root.AcroForm.Fields[0]
         assert (str(group.V), len(group.Kids)) == (selected, 1)
         assert str(group.Kids[0].AS) == selected
-    assert (b'choice2' in _everything(content)) == (page == '2')
+    assert (b'choice2' in everything(content)) == (page == '2')
 
 
 def test_actions_do_not_carry_fields_typed_by_their_group(client: TestClient, auth_headers: dict[str, str]):
@@ -399,7 +378,7 @@ def test_actions_do_not_carry_fields_typed_by_their_group(client: TestClient, au
         first.Parent = group.Kids[0] = field
         second.A = pikepdf.Dictionary(S=pikepdf.Name.ResetForm, Fields=pikepdf.Array([field]))
 
-    content = _everything(_one(client, auth_headers, '2', content=_edited(samples.pdf_shared_form(), edit)))
+    content = everything(_one(client, auth_headers, '2', content=edited(samples.pdf_shared_form(), edit)))
 
     assert b'value 2' in content
     assert b'line1' not in content and b'value 1' not in content
@@ -410,7 +389,7 @@ def test_resources_named_like_a_field_key_are_kept(client: TestClient, auth_head
         resources = document.pages[0].Resources
         resources.Font = document.make_indirect(pikepdf.Dictionary(F1=resources.Font.F1, FT=resources.Font.F1))
 
-    with pikepdf.open(io.BytesIO(_one(client, auth_headers, '1', content=_edited(BUNDLE, edit)))) as result:
+    with pikepdf.open(io.BytesIO(_one(client, auth_headers, '1', content=edited(BUNDLE, edit)))) as result:
         assert set(result.pages[0].Resources.Font.keys()) == {'/F1', '/FT'}
 
 
@@ -422,7 +401,7 @@ def test_signature_does_not_carry_the_source_document(client: TestClient, auth_h
         field.FT = pikepdf.Name.Sig
         field.V = pikepdf.Dictionary(Type=pikepdf.Name.Sig, Name='Signer', Reference=pikepdf.Array([reference]))
 
-    content = _everything(_one(client, auth_headers, '2', content=_edited(BUNDLE, edit)))
+    content = everything(_one(client, auth_headers, '2', content=edited(BUNDLE, edit)))
 
     assert b'Signer' in content
     for leak in (b'spoken text', b'Page text 1', b'value 1'):
@@ -435,9 +414,9 @@ def test_radio_group_drops_excluded_value_and_default(client: TestClient, auth_h
         group = document.Root.AcroForm.Fields[0]
         group.V = group.DV = pikepdf.String('choice2') if as_text else pikepdf.Name.choice2
 
-    source = _edited(samples.pdf_radio_group(), edit)
+    source = edited(samples.pdf_radio_group(), edit)
 
-    assert b'choice2' not in _everything(_one(client, auth_headers, '1', content=source))
+    assert b'choice2' not in everything(_one(client, auth_headers, '1', content=source))
     with pikepdf.open(io.BytesIO(_one(client, auth_headers, '2', content=source))) as result:
         group = result.Root.AcroForm.Fields[0]
         assert [str(group[key]).lstrip('/') for key in ('/V', '/DV')] == ['choice2', 'choice2']
@@ -451,7 +430,7 @@ def test_checkbox_without_appearance_keeps_its_value(client: TestClient, auth_he
             del widget.AP
             widget.AS = pikepdf.Name.Yes
 
-    content = _one(client, auth_headers, '1', content=_edited(samples.pdf_radio_group(), edit))
+    content = _one(client, auth_headers, '1', content=edited(samples.pdf_radio_group(), edit))
 
     with pikepdf.open(io.BytesIO(content)) as result:
         assert str(result.Root.AcroForm.Fields[0].V) == '/Yes'
@@ -468,7 +447,7 @@ def test_nested_radio_group_keeps_a_copied_choice(
                 pikepdf.Dictionary(Parent=group, Kids=pikepdf.Array([widget]))
             )
 
-    content = _one(client, auth_headers, page, content=_edited(samples.pdf_radio_group(), edit))
+    content = _one(client, auth_headers, page, content=edited(samples.pdf_radio_group(), edit))
 
     with pikepdf.open(io.BytesIO(content)) as result:
         assert str(result.Root.AcroForm.Fields[0].V) == selected
@@ -484,7 +463,7 @@ def test_radio_choices_with_the_same_name_do_not_tell_the_excluded_one(
             widget.AP.N = pikepdf.Dictionary(Yes=widget.AP.N[f'/choice{number}'], Off=widget.AP.N.Off)
             widget.AS = pikepdf.Name.Yes if number == 2 else pikepdf.Name.Off
 
-    source = _edited(samples.pdf_radio_group(), edit)
+    source = edited(samples.pdf_radio_group(), edit)
 
     for page, selected in (('1', '/Off'), ('2', '/Yes')):
         with pikepdf.open(io.BytesIO(_one(client, auth_headers, page, content=source))) as result:
@@ -509,7 +488,7 @@ def test_bookmarks_follow_their_page(client: TestClient, auth_headers: dict[str,
 
 
 def test_excluded_pages_leave_nothing_behind(client: TestClient, auth_headers: dict[str, str]):
-    content = _everything(_one(client, auth_headers, '2'))
+    content = everything(_one(client, auth_headers, '2'))
 
     assert b'Page text 2' in content and b'value 2' in content
     for leak in (b'Page text 1', b'value 1', b'comment 1', b'Bookmark 1', b'Page text 3', b'value 3'):
@@ -527,7 +506,7 @@ def test_open_restrictions_are_dropped(client: TestClient, auth_headers: dict[st
 
     with pikepdf.open(io.BytesIO(content)) as result:
         assert not result.is_encrypted
-    assert _texts(content) == ['Page text 1']
+    assert page_texts(content) == ['Page text 1']
 
 
 # - - - Errors

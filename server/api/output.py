@@ -30,7 +30,7 @@ from server.io.workspace import Workspace
 from server.services.detect import Document, lookup
 from server.types.base import ApiModel
 from server.types.common import Encoding, Fetch, FormatLabel, ImageFormat, OpResponse, OutputMode, Result, Source
-from server.types.pdf import SplitResponse
+from server.types.pdf import MergeResponse, SplitResponse
 from server.utils.openapi import problem_ranges, problem_responses
 from server.utils.problem import (
     BadRequest,
@@ -41,7 +41,7 @@ from server.utils.problem import (
 )
 from server.utils.timing import stage
 
-_ENVELOPE = frozenset({'source', 'options', 'result'})
+_ENVELOPE = frozenset({'source', 'sources', 'options', 'result'})
 
 # errors every operation can return: transport, auth, admission, source and destination, deadline (specs/api.md);
 # documented once in the guides and covered by the `4XX` and `5XX` responses, not listed per operation
@@ -143,7 +143,7 @@ class WorkspaceFileResponse(FileResponse):
             self._workspace.cleanup()
 
 
-async def respond(op: Op, response: OpResponse, artifact: Path, encoding: Encoding) -> Response:
+async def respond(op: Op, response: OpResponse | MergeResponse, artifact: Path, encoding: Encoding) -> Response:
     """Builds the reply for `response`, whose result describes `artifact` without content (specs/api.md, Output Modes)
 
     The op file is the artifact, or the full JSON document when the response has data sections.
@@ -209,13 +209,13 @@ def _media_type(mime_type: str, encoding: Encoding) -> str:
     return f'{mime_type}; charset=utf-8' if encoding == Encoding.UTF8 and mime_type.startswith('text/') else mime_type
 
 
-def _has_data(response: OpResponse) -> bool:
+def _has_data(response: ApiModel) -> bool:
     return any(getattr(response, name) is not None for name in type(response).model_fields if name not in _ENVELOPE)
 
 
-def _envelope(response: OpResponse) -> dict[str, Any]:
-    """The three fixed keys only; data sections stay behind with the heavy content"""
-    return {name: getattr(response, name) for name in _ENVELOPE}
+def _envelope(response: ApiModel) -> dict[str, Any]:
+    """The fixed keys only; data sections stay behind with the heavy content"""
+    return {name: getattr(response, name) for name in _ENVELOPE & type(response).model_fields.keys()}
 
 
 def _json(response: ApiModel) -> JSONResponse:

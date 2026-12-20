@@ -1,13 +1,26 @@
-from typing import Annotated
+from typing import Annotated, ClassVar
 
 from pydantic import ConfigDict, Field, field_validator
 
 from server.types.base import ApiModel
-from server.types.common import DESTINATION, OPTIONS, RESOLVED, OptionsModel, OutputMode, Result, Source, SourceRequest
+from server.types.common import (
+    DESTINATION,
+    OPTIONS,
+    OUTPUT,
+    RESOLVED,
+    SOURCE,
+    OptionsModel,
+    OutputMode,
+    OutputRequest,
+    Result,
+    Source,
+    SourceRequest,
+)
 from server.types.storage import Locator
 from server.utils.pages import PageRange
 
 MAX_RANGES = 100
+MAX_SOURCES = 50
 
 
 class SplitOptions(OptionsModel):
@@ -63,3 +76,54 @@ class SplitResponse(ApiModel):
     source: Source = Field(description='The input document')
     options: SplitOptions = Field(description=RESOLVED)
     results: list[SplitResult] = Field(description='One PDF per range, in request order')
+
+
+class MergeOptions(OptionsModel):
+    """No options: `sources` stays out of the echoed `options` (specs/pdf.md, Merge)"""
+
+
+class MergeSource(ApiModel):
+    model_config = ConfigDict(extra='forbid')
+
+    source: Locator = Field(description=SOURCE)
+    page_range: str | None = Field(
+        default=None,
+        description='Pages to take, from 1, such as `1-3,7`, always in document order; all of them when omitted',
+    )
+
+    @field_validator('page_range')
+    @classmethod
+    def _normalize(cls, value: str | None) -> str | None:
+        return None if value is None else str(PageRange.parse(value))
+
+    @property
+    def pages(self) -> PageRange | None:
+        return None if self.page_range is None else PageRange.parse(self.page_range)
+
+
+class MergeRequest(OutputRequest):
+    max_sources: ClassVar[int] = MAX_SOURCES
+
+    sources: Annotated[list[MergeSource], Field(min_length=1, max_length=MAX_SOURCES)] = Field(
+        description='PDFs to join, in order; list one more than once to reorder its pages'
+    )
+    output: OutputMode = Field(default=OutputMode.FILE, description=OUTPUT)
+    options: MergeOptions = Field(default_factory=MergeOptions, description=OPTIONS)
+
+    @property
+    def locators(self) -> list[Locator]:
+        return [item.source for item in self.sources]
+
+
+class MergedSource(Source):
+    page_range: str | None = Field(
+        default=None, description='Pages taken from this source, normalized; omitted when the request did not set it'
+    )
+
+
+class MergeResponse(ApiModel):
+    """Several equal inputs, so `sources` instead of `source` (specs/pdf.md)"""
+
+    sources: list[MergedSource] = Field(description='The input documents, in request order')
+    options: MergeOptions = Field(description=RESOLVED)
+    result: Result = Field(description='The merged PDF')

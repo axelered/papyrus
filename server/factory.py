@@ -11,7 +11,7 @@ from typing import Self
 from fastapi import FastAPI
 
 from server import version
-from server.api import convert, health, inspect, markdown, render, screenshot, split
+from server.api import convert, health, inspect, markdown, merge, render, screenshot, split
 from server.api.admission import Admission
 from server.config import Config, ConfigError, Settings
 from server.io.http import HttpFetcher
@@ -238,5 +238,6 @@ def create_app(settings: Settings | None = None, config: Config | None = None) -
     app.include_router(screenshot.router)
     app.include_router(convert.router)
     app.include_router(split.router)
+    app.include_router(merge.router)
     app.include_router(inspect.router)
     return app
