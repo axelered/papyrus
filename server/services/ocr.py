@@ -125,9 +125,9 @@ class OcrService(Service):
         """Writes the pages read by the backend to `target` and chunks them (specs/ocr.md, Scheduling)
 
         `pages` selects the pages to read: the first selected page is rendered first and tells the page count, the
-        selection is checked against it and `max_pages` counts the selected pages (specs/liteparse.md, OCR). The markdown
-        is serialized from the page blocks (specs/blocks.md), written as JSON to `document_target`; `images` asks the
-        backend for image bytes, `sha256` of the source as received keys the block ids.
+        selection is checked against it and `max_pages` counts the selected pages (specs/liteparse.md, OCR). The
+        markdown is serialized from the page blocks (specs/blocks.md), written as JSON to `document_target`; `images`
+        asks the backend for image bytes, `sha256` of the source as received keys the block ids.
         """
         source = await self._pdf(document, workspace)
         start = pages.spans[0][0] if pages is not None else 1
