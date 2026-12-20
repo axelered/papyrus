@@ -69,7 +69,6 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### Conversion (spec: `specs/convert.md`)
 
-- [ ] Three `test/services/test_convert.py` tests fail with LibreOffice 26.8.3 in the dev image: a truncated `.doc` converts, the unguarded control no longer fetches linked images, the SVG image test passes unexpectedly
 - [!] `options.pageRange` for pdf targets, `options.sheet` for csv, PDF/A
 
 ### Rendering (spec: `specs/render.md`)

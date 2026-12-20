@@ -42,7 +42,7 @@ REGISTRY = (
     + _prop('/org.openoffice.Office.Common/Misc', 'UseDocumentSystemFileLocking', 'false')
     # links stay off where the host allowlist is not checked (specs/convert.md, Security); not DisableActiveContent,
     # which also drops embedded charts from the output. It also keeps images linked by local path in HTML, ODT or DOCX
-    # out of the output. todo: images referenced inside an SVG bypass it (specs/convert.md)
+    # out of the output
     + _prop('/org.openoffice.Office.Common/Security/Scripting', 'BlockUntrustedRefererLinks', 'true')
     # never: Calc ScLkUpdMode LM_NEVER, Writer linkenum NEVER; both defaults are "on request"
     + _prop('/org.openoffice.Office.Calc/Content/Update', 'Link', '1')
@@ -75,6 +75,7 @@ def convert_document(
 
     `page` exports that single page of a PDF target.
     """
+    _check_container(Path(source))
     if page is not None:
         save_options = page_range(page)
     office = _ensure_office(Path(profiles))
@@ -94,6 +95,20 @@ def convert_document(
         raise ProcessingFailed(f'conversion failed ({e})') from None
     if not Path(target).is_file():
         raise ProcessingFailed('conversion produced no output')
+
+
+def _check_container(source: Path) -> None:
+    """Rejects a damaged OLE file (doc, xls, ppt): LibreOffice would import its bytes as text and convert garbage"""
+    import olefile
+
+    with source.open('rb') as file:
+        if file.read(len(olefile.MAGIC)) != olefile.MAGIC:
+            return
+        try:
+            olefile.OleFileIO(file).close()
+        # untrusted bytes: its parser fails in more ways than its own error
+        except Exception:
+            raise UnreadableFile('file could not be opened, it may be corrupted or truncated') from None
 
 
 def page_range(page: int) -> str:

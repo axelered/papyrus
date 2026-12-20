@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from server.errors import PageOutOfRange, UnreadableFile
-from server.services.convert import REGISTRY, ConvertService
+from server.services.convert import ConvertService
 from server.types.convert import ConvertFormat
 from server.utils.pool import PoolTimeout, ProcessPool
 from test.fixtures import samples
@@ -173,14 +173,24 @@ async def test_csv_input_opens_as_a_sheet(
     assert 'alpha,1,eu' not in strings
 
 
+@pytest.mark.parametrize('key', ['doc', 'ppt', 'xls'])
+@pytest.mark.parametrize('kept', [0.1, 0.5], ids=['header', 'half'])
 async def test_rejects_truncated_legacy_input(
-    service: ConvertService, legacy: dict[str, Path], make_document: DocumentFactory, tmp_path: Path
+    service: ConvertService,
+    legacy: dict[str, Path],
+    make_document: DocumentFactory,
+    tmp_path: Path,
+    key: str,
+    kept: float,
 ):
-    content = legacy['doc'].read_bytes()
-    target = tmp_path / 'out.docx'
+    """LibreOffice alone would import the bytes as text and convert garbage"""
+    content = legacy[key].read_bytes()
+    target = tmp_path / 'out.pdf'
 
     with pytest.raises(UnreadableFile):
-        await service.convert(make_document('broken.doc', content[: len(content) // 2]), target, ConvertFormat.DOCX)
+        await service.convert(
+            make_document(f'broken.{key}', content[: int(len(content) * kept)]), target, ConvertFormat.PDF
+        )
 
     assert not target.exists()
 
@@ -229,33 +239,24 @@ async def test_does_not_fetch_remote_images(
     assert seen == []
 
 
-@pytest.mark.parametrize(
-    ('network', 'registry', 'fetched'),
-    [(True, workers.BARE_REGISTRY, True), (False, workers.BARE_REGISTRY, False), (True, REGISTRY, False)],
-    ids=['control', 'filter', 'registry'],
-)
-async def test_each_layer_alone_keeps_linked_images_local(
-    make_document: DocumentFactory,
-    tmp_path: Path,
-    requests_seen: tuple[str, list[str]],
-    network: bool,
-    registry: str,
-    fetched: bool,
+async def test_libreoffice_alone_keeps_linked_images_local(
+    make_document: DocumentFactory, tmp_path: Path, requests_seen: tuple[str, list[str]]
 ):
-    """Defense in depth: without the host allowlist, the network filter and the registry keys each block the fetch"""
+    """Without any of our layers, which are then insurance: a failure means a release follows links again
+
+    In that case test each layer on its own again (specs/convert.md, Security).
+    """
     base, seen = requests_seen
     source = make_document(
         'linked.odt', samples.odt(samples.ODT_REPORT + samples.odt_linked_image(f'{base}/pixel.png'))
     )
     target = tmp_path / 'out.pdf'
 
-    async with ProcessPool('unguarded', processes=1, timeout=120, network=network) as pool:
-        await pool.run(
-            workers.convert_without_allowlist, str(source), str(target), str(tmp_path / 'profiles'), registry
-        )
+    async with ProcessPool('unguarded', processes=1, timeout=120, network=True) as pool:
+        await pool.run(workers.convert_without_link_layers, str(source), str(target), str(tmp_path / 'profiles'))
 
     assert target.read_bytes().startswith(b'%PDF-')
-    assert bool(seen) is fetched
+    assert seen == []
 
 
 async def test_link_hardening_keeps_embedded_charts(
@@ -339,7 +340,6 @@ async def test_does_not_embed_local_linked_images(
     assert _pdf_image_sizes(target) == []
 
 
-@pytest.mark.xfail(strict=True, reason='SVG import loads <image href> outside the link manager (specs/convert.md)')
 async def test_does_not_embed_local_images_referenced_by_svg(
     service: ConvertService, make_document: DocumentFactory, tmp_path: Path, local_image: Path
 ):

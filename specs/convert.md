@@ -12,8 +12,7 @@ endpoint follows the envelope, output modes and errors of `specs/api.md`.
 - One Python interpreter (3.14 venv), no RPC, no ports, no daemon supervision code.
 - Structure survives conversion: legacy text formats become OOXML, not PDF, so markitdown keeps headings and tables.
 - Untrusted documents can neither run macros nor reach the network or the local filesystem through links, and a
-  document that exploits LibreOffice cannot open a network connection. todo: images referenced inside an SVG still
-  read local files (see Security).
+  document that exploits LibreOffice cannot open a network connection.
 - Gotenberg-like public conversion on the same engine: no new service, pool, dependency or configuration.
 
 ## Decisions
@@ -135,11 +134,11 @@ A source converts to the formats of its own family and to PDF, never to its own 
 - `full` service tests in the image (`test/services/test_convert.py`, no LibreOffice on the host): `ctypes` loads LOK
   from Debian trixie and converts `doc`, `ppt`, `xls`, `rtf`, `odt`, OOXML keeping `Heading1` (legacy fixtures are
   produced by the engine, encrypted ones through the `,Password=...PASSWORDEND` save option); truncated and
-  encrypted input fails with `415` without hanging; recycling (`max_tasks=1`) re-initializes LibreOffice in a fresh
+  encrypted input fails with `unreadable_file` without hanging; recycling (`max_tasks=1`) re-initializes LibreOffice in a fresh
   worker; a timed out conversion kills the worker, the next converts the same file and the stale profile is
-  pruned; remote linked images are not fetched and `file://` sections not embedded; without
-  `LOK_HOST_ALLOWLIST` a linked image is fetched with a bare profile and `network=True` (control) and not with only
-  the network filter or only `REGISTRY`, each layer holding on its own; a pptx chart keeps its bars in the PDF,
+  pruned; remote linked images are not fetched and `file://` sections not embedded, nor local images linked by the document
+  or by an SVG inside it; LibreOffice with a bare profile, `network=True` and no `LOK_HOST_ALLOWLIST` fetches nothing
+  either, and a failure there means a release follows links again; a pptx chart keeps its bars in the PDF,
   guarding against `DisableActiveContent`.
 
 ## Security
@@ -157,8 +156,9 @@ Set in the worker environment before `lok_init`:
 - `LOK_ALLOWED_EXTREF_PATHS=` (empty): blocks all `file://` external references, so a document cannot pull local
   files (`/etc/...`, other workspaces) into its output. Defense in depth: linked Writer sections were not updated on
   load even without it, so no positive control exists yet.
-- The remote guard is proven: without `LOK_HOST_ALLOWLIST` a linked image is fetched during both `pdf` and `docx`
-  export, with it nothing is requested.
+- LibreOffice 26.8.3 follows no linked image, remote or local, whatever these variables and the registry say, so
+  every layer here is insurance without a positive control. On 25.2.3 the allowlist and `BlockUntrustedRefererLinks`
+  each blocked the fetch alone, and `LOK_ALLOWED_EXTREF_PATHS` did not exist yet.
 
 Written to the profile `registrymodifications.xcu` (`REGISTRY`), so link paths outside the allowlist check stay off
 (keys checked against LibreOffice 25.2.3 of the image):
@@ -169,16 +169,14 @@ Written to the profile `registrymodifications.xcu` (`REGISTRY`), so link paths o
 | `Office.Calc/Content/Update/Link`                            | `2`     | `1`    | external sheet links, never updated   |
 | `Office.Writer/Content/Update/Link`                          | `1`     | `0`    | linked sections, never updated        |
 
-- `BlockUntrustedRefererLinks` alone stops the linked image fetch without `LOK_HOST_ALLOWLIST`: a second, independent
-  layer for remote resources.
-- It also covers local paths: the link manager follows no link of a document outside the trusted locations, and the
+- `BlockUntrustedRefererLinks` is a second, independent layer for remote resources. It also covers local paths: the link manager follows no link of a document outside the trusted locations, and the
   trusted list is empty. Linked images are not external references, so without it an image linked by local path
   (`file://` URI, absolute or relative path) in HTML, ODT or DOCX (`TargetMode="External"`) is read from the worker's
   filesystem and embedded in a `pdf` export, through render and convert. Pictures stored in the document (package
   paths, `data:` URIs) are kept. `full` tests cover the four linked cases and three embedded pictures.
-- Gap: the SVG importer loads `<image href>` without the link manager. An SVG inlined in HTML as a `data:` URI whose `<image>` points to a local file embeds that file in the `pdf`; SVGs inside ODT, DOCX and PPTX packages leak the same way (probe on 2026-12-02, with a `data:` image control per format); HTML to `pdf` no longer goes through LibreOffice, office files still do. A strict `xfail` test records it. Low risk: only files that decode as images leak (no text, keys or config), workspaces have random `mkdtemp` names so other requests' files are hard to target, and the image holds only icons and LibreOffice's own pictures. It matters when a deployment mounts image data the API user can read (a volume, a `protocol: file` connector). A probe found that `http://` hrefs inside an SVG are not fetched.
+- Images an SVG links by local path stay out of the output only since LibreOffice 26.8.3: the 25.2.3 SVG importer skipped the link manager, so images built with it still embed them.
 - todo: a filesystem sandbox for the convert workers (Landlock, set up in the worker, no new deployment unit) closes
-  the SVG gap and every other local read, and contains a LibreOffice exploit that runs code.
+  every local read, and contains a LibreOffice exploit that runs code.
 - "Never" follows the LibreOffice enums (Calc `ScLkUpdMode` `LM_NEVER = 1`, Writer `linkenum` `NEVER = 0`), each
   default being "on request"; the compiled schema has no descriptions. The update keys have no positive control: in
   LOK with `Batch=true`, Writer linked sections, DDE fields (no DDE on Linux), Calc `WEBSERVICE()` cells, external
@@ -206,7 +204,8 @@ linked content.
 | Exceeds 120s                                          | `504 processing_timeout`     |
 
 - Bytes no import filter recognizes are not rejected: LibreOffice falls back to its text filter and converts them as
-  plain text. Routing only sends magika-detected formats, so this cannot be reached through the API.
+  plain text. A truncated `doc`, `ppt` or `xls` is still detected as its format, so the worker opens its OLE container
+  with `olefile` first and fails with `unreadable_file` when it is damaged.
 
 ## Resources
 

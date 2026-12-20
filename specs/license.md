@@ -22,6 +22,7 @@ Licenses as SPDX expressions, derived from the locked package metadata (`uv.lock
 | httpx              | 0.28.1   | BSD-3-Clause               | Yes             |
 | magika             | 1.0.3    | Apache-2.0                 | Yes             |
 | markitdown         | 0.1.9    | MIT                        | Yes             |
+| olefile            | 0.47     | BSD-2-Clause               | Yes             |
 | pebble             | 5.2.3    | LGPL-3.0                   | Yes, unmodified |
 | pikepdf            | 10.18.5  | MPL-2.0                    | Yes, unmodified |
 | pillow             | 13.0.0   | MIT-CMU                    | Yes             |
@@ -98,7 +99,6 @@ Licenses as SPDX expressions, derived from the locked package metadata (`uv.lock
 | markdownify               | 1.2.3       | MIT                                                | Yes              |
 | multidict                 | 7.2.1       | Apache-2.0                                         | Yes              |
 | numpy                     | 2.5.5       | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | Yes              |
-| olefile                   | 0.47        | BSD-2-Clause                                       | Yes              |
 | onnxruntime               | 1.32.0      | MIT                                                | Yes              |
 | openpyxl                  | 3.1.5       | MIT                                                | Yes              |
 | opentelemetry-api         | 1.45.2      | Apache-2.0                                         | Yes              |

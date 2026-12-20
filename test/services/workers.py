@@ -9,12 +9,12 @@ BARE_REGISTRY = '<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="htt
 _office: lok.Office | None = None
 
 
-def convert_without_allowlist(source: str, target: str, profiles: str, registry: str) -> None:
-    """The convert worker without `LOK_HOST_ALLOWLIST` and with `registry`, to test each other layer on its own"""
+def convert_without_link_layers(source: str, target: str, profiles: str) -> None:
+    """The convert worker without `LOK_HOST_ALLOWLIST` and with a bare profile"""
     global _office
     if _office is None:
         profile = convert._worker_profile(Path(profiles))
-        (profile / 'user' / 'registrymodifications.xcu').write_text(registry, encoding='utf-8')
+        (profile / 'user' / 'registrymodifications.xcu').write_text(BARE_REGISTRY, encoding='utf-8')
         os.environ['XDG_CACHE_HOME'] = str(profile / 'cache')
         _office = lok.Office(profile)
     _office.convert(Path(source), Path(target), 'pdf', convert.LOAD_OPTIONS, '')
