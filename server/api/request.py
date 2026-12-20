@@ -16,7 +16,7 @@ from server.io.locations import HttpLocation, Location
 from server.io.resolver import PART_SCHEME, Direction, Resolver
 from server.io.workspace import Workspace
 from server.services.detect import Document
-from server.types.common import InputRequest
+from server.types.common import BaseRequest
 from server.utils.body import JSON, MULTIPART, read_body
 from server.utils.openapi import components
 from server.utils.problem import located
@@ -32,7 +32,7 @@ DOCUMENT_ORIGIN = 'http://document.invalid'
 
 
 @dataclass
-class Op[M: InputRequest]:
+class Op[M: BaseRequest]:
     model: M
     parts: dict[str, Path]
     workspace: Workspace
@@ -51,7 +51,7 @@ class Op[M: InputRequest]:
 
 
 @asynccontextmanager
-async def op_context[M: InputRequest](request: Request, model: type[M]) -> AsyncIterator[Op[M]]:
+async def op_context[M: BaseRequest](request: Request, model: type[M]) -> AsyncIterator[Op[M]]:
     """Admission slot, workspace and deadline around one operation; parses the body and resolves its locations
 
     Locations are resolved before any processing, so a bad source or destination never wastes work.
@@ -82,7 +82,7 @@ async def op_context[M: InputRequest](request: Request, model: type[M]) -> Async
             raise
 
 
-async def parse_body[M: InputRequest](
+async def parse_body[M: BaseRequest](
     request: Request, model: type[M], workspace: Workspace, max_size: int
 ) -> tuple[M, dict[str, Path]]:
     """The validated model and the file parts saved in the workspace"""
@@ -110,7 +110,7 @@ async def parse_body[M: InputRequest](
     return parsed, body.files
 
 
-def source_errors(model: type[InputRequest], index: int) -> AbstractContextManager[None]:
+def source_errors(model: type[BaseRequest], index: int) -> AbstractContextManager[None]:
     """Names the source in the problems it causes, when the request has several"""
     return located(f'sources[{index}]') if model.max_sources > 1 else nullcontext()
 
@@ -127,7 +127,7 @@ def _enter(stack: AsyncExitStack, location: Location) -> Location:
     return location
 
 
-def openapi_body(model: type[InputRequest]) -> dict[str, Any]:
+def openapi_body(model: type[BaseRequest]) -> dict[str, Any]:
     """Documents both transports; the request is parsed manually so FastAPI cannot infer it"""
     ref = components.ref(model)
     part = {'type': 'string', 'format': 'binary'}

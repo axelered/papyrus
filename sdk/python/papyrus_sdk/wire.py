@@ -194,16 +194,26 @@ READY = Call('GET', '/ready', StatusResponse)
 def op_call(
     path: str,
     model: type[M],
-    target: str | Locator | Upload | None,
+    target: str | Locator | Upload,
     options: dict[str, Any],
     destination: str | Locator | None = None,
-    uploads: dict[str, Upload] | None = None,
     **fields: Any,
 ) -> Call[M]:
-    """Only options that are set are sent, defaults belong to the server; `fields` sit next to `options`
+    """`fields` sit next to `options`"""
+    if isinstance(target, Upload):
+        return _document_call(path, model, fields, {'file': target}, options, destination)
+    return _document_call(path, model, {'source': _wire(target), **fields}, {}, options, destination)
 
-    Without a `target` the documents are in `fields`, and their `uploads` by part name.
-    """
+
+def _document_call(
+    path: str,
+    model: type[M],
+    fields: dict[str, Any],
+    uploads: dict[str, Upload],
+    options: dict[str, Any],
+    destination: str | Locator | None,
+) -> Call[M]:
+    """Only options that are set are sent, defaults belong to the server; `uploads` by part name"""
     body: dict[str, Any] = {
         **fields,
         'options': {to_camel(name): _wire(value) for name, value in options.items() if value is not None},
@@ -212,11 +222,7 @@ def op_call(
         body['output'] = 'json'
     if destination is not None:
         body['destination'] = _wire(destination)
-    if isinstance(target, Upload):
-        return Call('POST', path, model, body, {'file': target})
-    if target is None:
-        return Call('POST', path, model, body, uploads or {})
-    return Call('POST', path, model, {'source': _wire(target), **body})
+    return Call('POST', path, model, body, uploads)
 
 
 @dataclass(frozen=True)
@@ -252,7 +258,7 @@ def merge_call(
             target = f'file://{part}'
         pages = {} if item.page_range is None else {'pageRange': item.page_range}
         sources.append({'source': _wire(target), **pages})
-    return op_call('/v1/merge', MergeResponse, None, {}, destination, uploads, sources=sources)
+    return _document_call('/v1/merge', MergeResponse, {'sources': sources}, uploads, {}, destination)
 
 
 def page_ranges(ranges: Sequence[str | SplitRange]) -> list[dict[str, Any]]:

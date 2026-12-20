@@ -30,7 +30,7 @@ docs:
   content: |-
     Papyrus is a self-hosted HTTP API that converts documents and web pages into Markdown, chunks and images for LLM and agent pipelines. Send a PDF, an Office file, an email or a URL.
 
-    Every operation is a `POST` under `/v1` that takes a `source` to process and its `options`, as JSON or as a multipart upload. All of them except Inspect can also write to a `destination` in your storage (Split takes one per page range), and describe the source and the result in one shared envelope. Errors are `application/problem+json` with a stable `code`; the Request format and Error codes pages under Concepts cover both.
+    Every operation is a `POST` under `/v1` that takes a `source` to process (Merge takes several, in `sources`) and its `options`, as JSON or as a multipart upload. All of them except Inspect can also write to a `destination` in your storage (Split takes one per page range), and describe the source and the result in one shared envelope. Errors are `application/problem+json` with a stable `code`; the Request format and Error codes pages under Concepts cover both.
 
     ## Authentication
 

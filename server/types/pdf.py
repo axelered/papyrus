@@ -122,8 +122,8 @@ class MergedSource(Source):
 
 
 class MergeResponse(ApiModel):
-    """Several equal inputs, so `sources` instead of `source` (specs/pdf.md)"""
+    """Several equal sources, so `sources` instead of `source` (specs/pdf.md)"""
 
-    sources: list[MergedSource] = Field(description='The input documents, in request order')
+    sources: list[MergedSource] = Field(description='The source documents, in request order')
     options: MergeOptions = Field(description=RESOLVED)
     result: Result = Field(description='The merged PDF')

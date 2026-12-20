@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import ByteSize
 
 from server.config import Config, LimitsConfig, S3Connector, Settings, WorkersConfig
 from server.factory import create_app
@@ -22,10 +23,16 @@ def work_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def config(work_dir: Path, s3_connectors: dict[str, S3Connector]) -> Config:
+def max_file_size() -> ByteSize:
+    """`limits.max_file_size`, parametrized by the tests of a limit"""
+    return LimitsConfig().max_file_size
+
+
+@pytest.fixture
+def config(work_dir: Path, max_file_size: int, s3_connectors: dict[str, S3Connector]) -> Config:
     return Config(
         workers=WorkersConfig(processes=1, warmup=False),
-        limits=LimitsConfig(tmp_dir=work_dir),
+        limits=LimitsConfig(tmp_dir=work_dir, max_file_size=max_file_size),
         connectors=s3_connectors,
     )
 

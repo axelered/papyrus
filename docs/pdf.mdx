@@ -1,10 +1,10 @@
 ---
 title: Split and merge
-description: Cut a PDF into one file per page range
+description: Cut a PDF into one file per page range, or join pages of several PDFs
 icon: Scissors
 ---
 
-`POST /v1/split` cuts a PDF into one PDF per page range, for example a scanned bundle into the invoice and the contract it holds. List the pages of each file in `ranges`. By default the response body is a zip with the files in the order you listed them.
+`POST /v1/split` cuts a PDF into one PDF per page range, and [`POST /v1/merge`](#merge-pdfs) joins pages of several PDFs into one. Use split, for example, to cut a scanned bundle into the invoice and the contract it holds. List the pages of each file in `ranges`. By default the response body is a zip with the files in the order you listed them.
 
 ```shell
 curl http://127.0.0.1:8000/v1/split \
@@ -111,6 +111,53 @@ Every page of a PDF starts with a marker that carries its number:
 
 Scanned pages need an [OCR](./ocr) backend on the server, otherwise they come back empty. For a scan, set `readMode: ocr`, and read a bundle over the server's [page limit](./ocr#long-documents), 100 by default, in slices with `options.pageRange`: the markers keep the page numbers of the whole document. Pass `result.content` to your model and ask for the first and last page of each document. The numbers in the markers are the ones `pageRange` takes: an invoice that ends on page 3, followed by a contract up to page 17, gives the ranges `1-3` and `4-17`. Send them to `/v1/split` with a `destination` each, as in [the request above](#write-the-files-to-storage). Each stored file can then be the `source` of another request, for example to extract its Markdown alone.
 
+## Merge PDFs
+
+`POST /v1/merge` joins up to 50 PDFs in the order of `sources`. Upload each file in its own part, with a name of your choice, and refer to it as `file://<part>`:
+
+```shell
+curl http://127.0.0.1:8000/v1/merge \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"sources": [{"source": "file://invoice"}, {"source": "file://contract", "pageRange": "4-17"}]};type=application/json' \
+  -F invoice=@invoice.pdf \
+  -F contract=@contract.pdf \
+  -o final.pdf
+```
+
+The response body is the merged PDF, named after the first source: `invoice-merged.pdf`. Without a `pageRange` a source gives all its pages. With one, the pages keep the order of the document, as in split. To change their order, list the same source more than once: `17` and then `1-16` move the last page of a 17-page PDF to the front.
+
+A source can also be a URL or a storage object, and one request can mix them with uploads. With a `destination`, Papyrus writes the merged PDF to [your bucket](./storage):
+
+```shell
+curl http://127.0.0.1:8000/v1/merge \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "sources": [
+      {"source": "s3://prod/docs/invoice.pdf"},
+      {"source": "s3://prod/docs/contract.pdf", "pageRange": "4-17"}
+    ],
+    "destination": "s3://prod/docs/final.pdf"
+  }'
+```
+
+The JSON response has `sources`, a list in request order, in place of `source`:
+
+```json
+{
+  "sources": [
+    {"uri": "s3://prod/docs/invoice.pdf", "name": "invoice.pdf", "pageCount": 6, "...": "..."},
+    {"uri": "s3://prod/docs/contract.pdf", "name": "contract.pdf", "pageCount": 17, "pageRange": "4-17", "...": "..."}
+  ],
+  "options": {},
+  "result": {"uri": "s3://prod/docs/final.pdf", "name": "invoice-merged.pdf", "size": 2658171, "pageCount": 20, "...": "..."}
+}
+```
+
+`pageCount` in a source counts all the pages of the document, and `pageRange` is present when you set it. When one source causes an error, the request fails and `detail` starts with the position of that source, counted from 0: `sources[1]: page 18 is out of range, the document has 17`.
+
+When two sources have a form field with the same name, the later one is renamed, for example from `total` to `total+1`, and both keep their values.
+
 ## What each file keeps
 
 | Content | In the new file |
@@ -119,13 +166,15 @@ Scanned pages need an [OCR](./ocr) backend on the server, otherwise they come ba
 | Bookmarks | Kept when they lead to a page in the file |
 | Form fields on the pages in the file | Kept and fillable, with their values |
 | Form fields on other pages | Removed with their values, also when they belong to the same group |
+| Calculated fields | Kept, but their automatic calculation can stop |
 | Title, author and other document properties | Dropped |
 | Digital signatures | No longer valid, because the file is different |
 | Restrictions on printing or copying | Dropped; the new file is not encrypted |
 
 ## Limits
 
-- Split reads PDFs only, and any other format fails with `415 unsupported_format`. [Convert](./convert) Office files and web pages to PDF first.
+- Split and merge read PDFs only, and any other format fails with `415 unsupported_format`. [Convert](./convert) Office files and web pages to PDF first.
 - A corrupt PDF, or one that needs a password to open, fails with `422 unreadable_file`.
-- The files of one request can total twice `limits.max_file_size`, 200 MiB by default. Beyond that the request fails with `413 result_too_large`: ask for fewer or smaller ranges. Fonts and images that several pages share are copied into every file, so the files can weigh more together than the source.
-- A split that runs over 120 seconds fails with `422 file_too_complex`.
+- The files of one split can total twice `limits.max_file_size`, 200 MiB by default. Beyond that the request fails with `413 result_too_large`: ask for fewer or smaller ranges. Fonts and images that several pages share are copied into every file, so the files can weigh more together than the source.
+- The sources of one merge can total `limits.max_file_size`, 100 MiB by default, and a source listed twice counts twice. Beyond that the request fails with `413 source_too_large`, or `413 payload_too_large` when the upload itself is too large.
+- A split or a merge that runs over 120 seconds fails with `422 file_too_complex`.

@@ -48,7 +48,7 @@ async def split(request: Request) -> Response:
             page_count = await services.pdf.split(document.path, cuts, max_total)
         results = [
             SplitResult(
-                **dict(result_of(file, FormatLabel.PDF, page_count=len(list(pages.numbers(page_count))))),
+                **dict(result_of(file, FormatLabel.PDF, page_count=pages.count(page_count))),
                 page_range=str(pages),
             )
             for pages, file in cuts

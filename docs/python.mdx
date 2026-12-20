@@ -107,6 +107,23 @@ client.split(
 )
 ```
 
+`merge` takes a list of documents and returns one PDF. Each item is anything you can pass to the other operations, or a `MergeSource` to choose its pages:
+
+```python
+from papyrus_sdk import MergeSource
+
+merged = client.merge([Path('invoice.pdf'), MergeSource(Path('contract.pdf'), page_range='4-17')])
+merged.result.save('final.pdf')
+
+print([source.page_count for source in merged.sources], merged.result.page_count)
+```
+
+```text
+[6, 17] 20
+```
+
+`MergeSource` takes the same three forms, so pass strings that come from users or models as `MergeSource(source=...)`. `AsyncPapyrus` uploads `bytes` only, in a merge too.
+
 ## Read scans and images
 
 By default, `read_mode` is `auto`: the server reads scans, images and presentations from their page images when your operator has [configured an OCR backend](./configuration#ocr), and everything else from its text. Set `read_mode='ocr'` to read every page from its image, or `'text'` to never use OCR. [OCR](./ocr) covers how `auto` decides, the formats, the backends and the limits.

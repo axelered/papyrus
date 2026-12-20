@@ -49,6 +49,10 @@ class PageRange:
     def last(self) -> int:
         return self.spans[-1][1]
 
+    def count(self, total: int) -> int:
+        """How many pages of a document of `total` pages are selected"""
+        return sum(1 for _ in self.numbers(total))
+
     def numbers(self, count: int) -> Iterator[int]:
         """Selected pages of a document of `count` pages, in order"""
         for start, end in self.spans:

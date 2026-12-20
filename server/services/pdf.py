@@ -1,5 +1,5 @@
 import re
-from collections.abc import Container, Iterator
+from collections.abc import Container, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from itertools import count as count_from
 from pathlib import Path
@@ -20,6 +20,9 @@ MAX_TASKS = 200
 _MARK = '/PapyrusField'
 # the font in a default appearance: `/F1 12 Tf 0 g`
 _FONT = re.compile(rb'/[^\s/()<>\[\]{}%]+(?=\s+[-+.\d]+\s+Tf\b)')
+# escapes in a PDF name, and the characters that need one
+_ESCAPE = re.compile(rb'#([0-9A-Fa-f]{2})')
+_IRREGULAR = re.compile(rb'[^!-~]|[#/()<>\[\]{}%]')
 
 
 def init_worker() -> None:
@@ -190,7 +193,9 @@ def _join_forms(result: 'Pdf', forms: 'list[tuple[Object | None, range]]') -> No
         widgets = [widget for number in pages for widget in _widgets(result.pages[number])]
         lineages = [_lineage(widget) for widget in widgets]
         own = {lineage[-1].objgen: lineage[-1] for lineage in lineages}
-        taken |= _rename_fields(list(own.values()), taken)
+        # a field without a name adds nothing to the names below it
+        named = [next((field for field in reversed(lineage) if '/T' in field), None) for lineage in lineages]
+        taken |= _rename_fields({field.objgen: field for field in named if field is not None}.values(), taken)
         if form is None or not own:
             continue
         defaults = result.copy_foreign(form)
@@ -211,13 +216,16 @@ def _join_forms(result: 'Pdf', forms: 'list[tuple[Object | None, range]]') -> No
         result.Root.AcroForm.NeedAppearances = True
 
 
-def _rename_fields(fields: 'list[Object]', taken: set[str]) -> set[str]:
-    """Gives the top-level fields of one source names not in `taken` and returns the names it uses"""
-    names = {str(field.T) for field in fields if '/T' in field}
+def _rename_fields(fields: 'Iterable[Object]', taken: set[str]) -> set[str]:
+    """Gives the top named fields of one source names not in `taken` and returns the names it uses"""
+    names = {str(field.T) for field in fields}
+    renamed: dict[str, str] = {}
+    for name in sorted(names & taken):
+        renamed[name] = _free_name(f'{name}+', taken | names)
+        names.add(renamed[name])
     for field in fields:
-        if '/T' in field and (name := str(field.T)) in taken:
-            field.T = _free_name(f'{name}+', taken | names)
-            names.add(str(field.T))
+        if (name := str(field.T)) in renamed:
+            field.T = renamed[name]
     return names
 
 
@@ -225,11 +233,11 @@ def _free_name(prefix: str, used: Container[str]) -> str:
     return next(name for number in count_from(1) if (name := f'{prefix}{number}') not in used)
 
 
-def _add_resources(resources: 'Object', added: 'Object | None') -> dict[bytes, bytes]:
+def _add_resources(resources: 'Object', added: 'Object | None') -> dict[str, str]:
     """Adds the form resources of one source and returns the fonts renamed because another source has the name"""
     from pikepdf import Dictionary
 
-    renamed: dict[bytes, bytes] = {}
+    renamed: dict[str, str] = {}
     if not isinstance(added, Dictionary):
         return renamed
     for kind, items in added.items():
@@ -244,15 +252,23 @@ def _add_resources(resources: 'Object', added: 'Object | None') -> dict[bytes, b
                 # the only resource a field calls by name
                 free = _free_name(f'{name}_', resources[kind])
                 resources[kind][free] = item
-                renamed[name.encode()] = free.encode()
+                renamed[name] = free
     return renamed
 
 
-def _rename_fonts(field: 'Object', fonts: dict[bytes, bytes]) -> None:
+def _rename_fonts(field: 'Object', fonts: dict[str, str]) -> None:
     from pikepdf import String
 
+    def rename(match: re.Match[bytes]) -> bytes:
+        # pikepdf gives resource names unescaped, a default appearance holds them as written: `/Arial#20Bold`
+        name = _ESCAPE.sub(lambda code: bytes.fromhex(code[1].decode()), match[0]).decode(errors='surrogateescape')
+        if name not in fonts:
+            return match[0]
+        renamed = fonts[name][1:].encode(errors='surrogateescape')
+        return b'/' + _IRREGULAR.sub(lambda char: b'#%02X' % char[0][0], renamed)
+
     if isinstance(style := field.get('/DA'), String):
-        field.DA = String(_FONT.sub(lambda match: fonts.get(match[0], match[0]), bytes(style)))
+        field.DA = String(_FONT.sub(rename, bytes(style)))
 
 
 def _forget_choice(field: 'Object', widgets: 'list[Object]') -> None:

@@ -1,0 +1,535 @@
+info:
+  name: Merge
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{host}}/v1/merge"
+  body:
+    type: multipart-form
+    data:
+      - name: metadata
+        type: text
+        value: '{"sources": [{"source": "file://invoice"}, {"source": "file://contract", "pageRange": "4-17"}]}'
+        contentType: application/json
+      - name: invoice
+        type: file
+        value:
+          - invoice.pdf
+        contentType: application/pdf
+      - name: contract
+        type: file
+        value:
+          - contract.pdf
+        contentType: application/pdf
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  content: |-
+    Joins the pages of up to 50 PDFs into one PDF, in the order of `sources`. Use it to put a cover in front of a document, or to assemble a file from pages that Split or a storage bucket already holds. Each item takes the whole PDF, or the pages in its `pageRange`.
+
+    Merge accepts PDFs only: convert other documents to PDF first. Uploads go in file parts with names of your choice, and each item of `sources` names its part as `file://<part>`. When one source causes an error, `detail` starts with its position, counted from 0.
+  type: text/markdown
+
+examples:
+  - name: Merge two uploads as JSON
+    description: Return the merged PDF as base64 in `result`, with the page count of each source in `sources`.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "sources": [{"source": "file://invoice"}, {"source": "file://contract"}]}'
+            contentType: application/json
+          - name: invoice
+            type: file
+            value:
+              - invoice.pdf
+            contentType: application/pdf
+          - name: contract
+            type: file
+            value:
+              - contract.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "sources": [
+              {
+                "uri": "file://invoice",
+                "name": "invoice.pdf",
+                "size": 1388909,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 6
+              },
+              {
+                "uri": "file://contract",
+                "name": "contract.pdf",
+                "size": 2039479,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 17
+              }
+            ],
+            "options": {},
+            "result": {
+              "name": "invoice-merged.pdf",
+              "size": 3373968,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 23,
+              "encoding": "base64",
+              "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…"
+            }
+          }
+  - name: Take some pages of a document
+    description: Join the whole invoice and pages 4 to 17 of the contract. `pageRange` in the response is the range as Papyrus read it.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "sources": [{"source": "file://invoice"}, {"source": "file://contract", "pageRange": "4-17"}]}'
+            contentType: application/json
+          - name: invoice
+            type: file
+            value:
+              - invoice.pdf
+            contentType: application/pdf
+          - name: contract
+            type: file
+            value:
+              - contract.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "sources": [
+              {
+                "uri": "file://invoice",
+                "name": "invoice.pdf",
+                "size": 1388909,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 6
+              },
+              {
+                "uri": "file://contract",
+                "name": "contract.pdf",
+                "size": 2039479,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 17,
+                "pageRange": "4-17"
+              }
+            ],
+            "options": {},
+            "result": {
+              "name": "invoice-merged.pdf",
+              "size": 2658171,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 20,
+              "encoding": "base64",
+              "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…"
+            }
+          }
+  - name: Reorder the pages of one document
+    description: List the same part twice to move its last page to the front.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "sources": [{"source": "file://contract", "pageRange": "17"}, {"source": "file://contract", "pageRange": "1-16"}]}'
+            contentType: application/json
+          - name: contract
+            type: file
+            value:
+              - contract.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "sources": [
+              {
+                "uri": "file://contract",
+                "name": "contract.pdf",
+                "size": 2039479,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 17,
+                "pageRange": "17"
+              },
+              {
+                "uri": "file://contract",
+                "name": "contract.pdf",
+                "size": 2039479,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 17,
+                "pageRange": "1-16"
+              }
+            ],
+            "options": {},
+            "result": {
+              "name": "contract-merged.pdf",
+              "size": 2056770,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 17,
+              "encoding": "base64",
+              "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…"
+            }
+          }
+  - name: Merge documents from a bucket into a bucket
+    description: Read every source from a storage connector, here an S3 connector named `demo-s3`, and write the merged PDF back to it. The response has the `uri` of the file instead of its `content`.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "sources": [
+              { "source": "s3://demo-s3/papyrus-test/invoice.pdf" },
+              { "source": "s3://demo-s3/papyrus-test/contract.pdf", "pageRange": "4-17" }
+            ],
+            "destination": "s3://demo-s3/papyrus-test/final.pdf"
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "sources": [
+              {
+                "uri": "s3://demo-s3/papyrus-test/invoice.pdf",
+                "name": "invoice.pdf",
+                "size": 1388909,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 6
+              },
+              {
+                "uri": "s3://demo-s3/papyrus-test/contract.pdf",
+                "name": "contract.pdf",
+                "size": 2039479,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 17,
+                "pageRange": "4-17"
+              }
+            ],
+            "options": {},
+            "result": {
+              "uri": "s3://demo-s3/papyrus-test/final.pdf",
+              "name": "invoice-merged.pdf",
+              "size": 2658171,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 20
+            }
+          }
+  - name: Mix an upload with a stored document
+    description: Put an uploaded invoice in front of a contract that is already in a bucket. URLs work the same way.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "sources": [{"source": "file://invoice"}, {"source": "s3://demo-s3/papyrus-test/contract.pdf"}]}'
+            contentType: application/json
+          - name: invoice
+            type: file
+            value:
+              - invoice.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "sources": [
+              {
+                "uri": "file://invoice",
+                "name": "invoice.pdf",
+                "size": 1388909,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 6
+              },
+              {
+                "uri": "s3://demo-s3/papyrus-test/contract.pdf",
+                "name": "contract.pdf",
+                "size": 2039479,
+                "mimeType": "application/pdf",
+                "extension": "pdf",
+                "label": "pdf",
+                "group": "document",
+                "pageCount": 17
+              }
+            ],
+            "options": {},
+            "result": {
+              "name": "invoice-merged.pdf",
+              "size": 3373968,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 23,
+              "encoding": "base64",
+              "content": "JVBERi0xLjUKJb/3ov4KMSAwIG9iago8PCAvVHlw…"
+            }
+          }
+  - name: Ask for a page past the end
+    description: The contract has 17 pages, so the request fails with `page_out_of_range`. `detail` names the second source, at position 1.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"sources": [{"source": "file://invoice"}, {"source": "file://contract", "pageRange": "16-18"}]}'
+            contentType: application/json
+          - name: invoice
+            type: file
+            value:
+              - invoice.pdf
+            contentType: application/pdf
+          - name: contract
+            type: file
+            value:
+              - contract.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "page_out_of_range",
+            "retryable": false,
+            "detail": "sources[1]: page 18 is out of range, the document has 17"
+          }
+  - name: Name a part that was not uploaded
+    description: Every `file://` source needs a file part with the same name.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"sources": [{"source": "file://invoice"}, {"source": "file://report"}]}'
+            contentType: application/json
+          - name: invoice
+            type: file
+            value:
+              - invoice.pdf
+            contentType: application/pdf
+          - name: contract
+            type: file
+            value:
+              - contract.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "validation_error",
+            "retryable": false,
+            "detail": "sources[1]: 'file://report' references a missing file part"
+          }
+  - name: Merge a Word document
+    description: Only PDFs can be merged. Convert the document to PDF first.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"sources": [{"source": "file://invoice"}, {"source": "file://report"}]}'
+            contentType: application/json
+          - name: invoice
+            type: file
+            value:
+              - invoice.pdf
+            contentType: application/pdf
+          - name: report
+            type: file
+            value:
+              - report.docx
+            contentType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    response:
+      status: 415
+      statusText: Unsupported Media Type
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unsupported Media Type",
+            "status": 415,
+            "code": "unsupported_format",
+            "retryable": false,
+            "detail": "sources[1]: only pdfs can be merged, the source is docx"
+          }
+  - name: Reject a corrupt file
+    description: The contract was cut off partway, so the request fails with `unreadable_file`. A PDF that needs a password fails the same way.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"sources": [{"source": "file://invoice"}, {"source": "file://contract"}]}'
+            contentType: application/json
+          - name: invoice
+            type: file
+            value:
+              - invoice.pdf
+            contentType: application/pdf
+          - name: contract
+            type: file
+            value:
+              - contract.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "unreadable_file",
+            "retryable": false,
+            "detail": "sources[1]: PDF could not be read, it may be corrupted or encrypted"
+          }
+  - name: Merge too much in one request
+    description: The sources together can be as large as one file, the server's `limits.max_file_size`, here 100 MiB. A source listed twice counts twice.
+    request:
+      url: "{{host}}/v1/merge"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "sources": [
+              { "source": "s3://demo-s3/papyrus-test/scans-2025.pdf" },
+              { "source": "s3://demo-s3/papyrus-test/scans-2026.pdf" }
+            ]
+          }
+    response:
+      status: 413
+      statusText: Content Too Large
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Content Too Large",
+            "status": 413,
+            "code": "source_too_large",
+            "retryable": false,
+            "detail": "sources exceed 104857600 bytes in total"
+          }

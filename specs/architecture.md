@@ -206,7 +206,7 @@ and `request.body()` holds the whole body in memory before any route check. The 
   `request.form(max_part_size=MAX_JSON_BODY)` ties its cap to the JSON one. Its `400` differs from the JSON `413`,
   a `413` would need our own multipart parser.
 - An upload is written twice on disk (Starlette spool in the system temp dir, then the workspace copy in `tmp_dir`,
-  both `/tmp` in the image): temp sizing counts `2 × max_file_size` per request in flight, about `5 ×` for a split (its Results, up to `2 ×`, and the largest of them again while the zip is written). The single write would need our own multipart parser, not worth it yet.
+  both `/tmp` in the image): temp sizing counts `2 × max_file_size` per request in flight, about `5 ×` for a split (its Results, up to `2 ×`, and the largest of them again while the zip is written) and `3 ×` for a merge (its Sources and the Result). The single write would need our own multipart parser, not worth it yet.
 - After a streamed `413` uvicorn reads and discards the rest of the body (measured: RSS flat over a 2 GiB chunked
   upload), so only bandwidth is spent. A reverse proxy body limit is optional defense in depth that saves it.
 - The sources of a merge total at most `max_file_size` (`specs/pdf.md`), so its file parts fit the same body limit.

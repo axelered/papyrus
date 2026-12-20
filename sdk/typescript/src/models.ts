@@ -165,7 +165,7 @@ export const splitResult = z.extend(result, { pageRange: z.string() })
 export type SplitResult = z.infer<typeof splitResult>
 
 export const mergedSource = z.extend(source, { pageRange: z.optional(z.string()) })
-/** One input document of a merge, `pageRange` as normalized by the server, undefined when all pages were taken */
+/** One source document of a merge, `pageRange` as normalized by the server, undefined when all pages were taken */
 export type MergedSource = z.infer<typeof mergedSource>
 
 // - - - Options

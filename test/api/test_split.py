@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from fsspec import AbstractFileSystem
 from httpx import Response
 
-from server.config import Config, LimitsConfig, LocationsConfig
+from server.config import Config, LocationsConfig
 from test.fixtures import samples
 from test.fixtures.pdfs import edited, everything, page_texts
 
@@ -21,22 +21,13 @@ DAMAGED = BUNDLE.replace(b'/Count 3', b'/Cxunt 3').replace(b'/Properties <', b'/
 
 
 @pytest.fixture
-def max_file_size() -> int | None:
-    return None
-
-
-@pytest.fixture
 def locations() -> LocationsConfig:
     return LocationsConfig()
 
 
 @pytest.fixture
-def config(config: Config, max_file_size: int | None, locations: LocationsConfig) -> Config:
-    config = config.model_copy(update={'locations': locations})
-    if max_file_size is None:
-        return config
-    limits = LimitsConfig(tmp_dir=config.limits.tmp_dir, max_file_size=max_file_size)
-    return config.model_copy(update={'limits': limits})
+def config(config: Config, locations: LocationsConfig) -> Config:
+    return config.model_copy(update={'locations': locations})
 
 
 def _split(

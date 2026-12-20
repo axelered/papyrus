@@ -11,7 +11,6 @@ import {
   type MarkdownResponse,
   type MergeResponse,
   markdownResponse,
-  mergeResponse,
   type RenderOptions,
   type RenderResponse,
   renderResponse,
@@ -119,7 +118,7 @@ export class Papyrus {
    * document or names it, and listing it more than once reorders its pages
    */
   async merge(items: readonly (wire.Input | wire.MergeSource)[], params: MergeParams = {}): Promise<MergeResponse> {
-    return this.#send(wire.mergeCall('/v1/merge', mergeResponse, items, params), params)
+    return this.#send(wire.mergeCall(items, params), params)
   }
 
   /** Detected format and checks of a document, without processing it */

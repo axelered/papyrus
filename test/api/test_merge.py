@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from fsspec import AbstractFileSystem
 from httpx import Response
 
-from server.config import Config, LimitsConfig
 from server.io.http import Fetched
 from test.fixtures import samples
 from test.fixtures.pdfs import edited, everything, page_texts
@@ -22,19 +21,6 @@ def _pages(*texts: str) -> bytes:
 
 A = _pages('A1', 'A2', 'A3')
 B = _pages('B1', 'B2')
-
-
-@pytest.fixture
-def max_file_size() -> int | None:
-    return None
-
-
-@pytest.fixture
-def config(config: Config, max_file_size: int | None) -> Config:
-    if max_file_size is None:
-        return config
-    limits = LimitsConfig(tmp_dir=config.limits.tmp_dir, max_file_size=max_file_size)
-    return config.model_copy(update={'limits': limits})
 
 
 def _merge(
@@ -197,6 +183,14 @@ def test_fifty_sources_are_accepted(client: TestClient, auth_headers: dict[str, 
     assert page_texts(content) == [f'P{number}' for number in range(50)]
 
 
+def test_more_than_fifty_parts_are_refused(client: TestClient, auth_headers: dict[str, str]):
+    files = {f'part{number}': (f'{number}.pdf', A) for number in range(51)}
+
+    response = _merge(client, auth_headers, ['file://part0'], files)
+
+    assert (response.status_code, response.json()['code']) == (400, 'bad_request')
+
+
 # - - - What Survives
 
 
@@ -341,6 +335,51 @@ def test_fields_with_their_own_style_follow_a_renamed_font(client: TestClient, a
         assert (gray, size, str(form.DR.Font[font].BaseFont)) == ('0.5', '7', '/Courier')
 
 
+def test_fonts_with_escaped_names_keep_their_style(client: TestClient, auth_headers: dict[str, str]):
+    def named(font: str) -> bytes:
+        def edit(document: pikepdf.Pdf) -> None:
+            form = document.Root.AcroForm
+            form.DR.Font = pikepdf.Dictionary({'/Arial Bold': form.DR.Font.F1})
+            form.DA = '/Arial#20Bold 9 Tf 0 g'
+
+        return edited(_styled(font, '/F1 9 Tf 0 g'), edit)
+
+    content = _two(client, auth_headers, named('/Helvetica'), named('/Courier'))
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        form = result.Root.AcroForm
+        names = [str(field.DA).split(' ', 1)[0].replace('#20', ' ') for field in form.Fields]
+        assert [str(form.DR.Font[name].BaseFont) for name in names] == ['/Helvetica', '/Courier']
+        # a space ends a name, so it must stay escaped
+        assert all(str(field.DA).split(' ')[1] == '9' for field in form.Fields)
+
+
+def test_fields_under_a_nameless_parent_are_renamed_too(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        form = document.Root.AcroForm
+        child = form.Fields[0]
+        parent = document.make_indirect(pikepdf.Dictionary(Kids=pikepdf.Array([child])))
+        child.Parent = parent
+        form.Fields = pikepdf.Array([parent])
+
+    nameless = edited(_filled('second'), edit)
+    content = _two(client, auth_headers, _filled('first'), nameless)
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        first, parent = result.Root.AcroForm.Fields
+        assert [(str(f.T), str(f.V)) for f in (first, parent.Kids[0])] == [('field1', 'first'), ('field1+1', 'second')]
+
+
+def test_fields_sharing_a_name_in_one_source_still_share_it(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        document.Root.AcroForm.Fields[1].T = 'field1'
+
+    content = _two(client, auth_headers, _filled('first'), edited(samples.pdf_bundle(pages=2), edit))
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        assert [str(field.T) for field in result.Root.AcroForm.Fields] == ['field1', 'field1+1', 'field1+1']
+
+
 def test_form_comes_from_any_source(client: TestClient, auth_headers: dict[str, str]):
     for sources in ((B, _filled('kept')), (_filled('kept'), B)):
         with pikepdf.open(io.BytesIO(_two(client, auth_headers, *sources))) as result:
@@ -452,4 +491,14 @@ def test_sources_over_the_file_size_limit_in_total(
 
     assert (response.status_code, response.json()['code']) == (413, 'source_too_large')
     assert 'in total' in response.json()['detail']
+    assert _leftovers(work_dir) == []
+
+
+@pytest.mark.parametrize('max_file_size', [2 * len(A)])
+def test_upload_over_the_file_size_limit(client: TestClient, auth_headers: dict[str, str], work_dir: Path):
+    files = {'a': ('a.pdf', A), 'b': ('b.pdf', A * 3)}
+
+    response = _merge(client, auth_headers, ['file://a', 'file://b'], files)
+
+    assert (response.status_code, response.json()['code']) == (413, 'payload_too_large')
     assert _leftovers(work_dir) == []

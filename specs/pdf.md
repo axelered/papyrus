@@ -81,6 +81,7 @@ The Envelope has `results` instead of `result`, one per range in request order:
 | Page content, text layer, annotations, layers | Kept |
 | Bookmarks | Kept when they lead to a copied Page |
 | Form fields | Those on the copied Pages kept and fillable (Partial Forms). A name already taken by another Source is renamed (`name+1`) |
+| Automatic calculation of form fields | Can stop: the calculation order and XFA cover the whole source document, so they are dropped. The values stay |
 | Title, author and other document properties | Dropped |
 | Digital signatures | Not valid on the new file: its bytes are different |
 | Open restrictions (a PDF that opens without a password but limits printing or copying) | Dropped, the Result is not encrypted |

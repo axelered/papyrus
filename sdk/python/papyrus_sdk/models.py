@@ -263,7 +263,7 @@ class SplitResult(Result):
 
 
 class MergedSource(Source):
-    """One input document of a merge"""
+    """One source document of a merge"""
 
     page_range: str | None = None
     """Pages taken from it, normalized by the server; None when all of them were"""
@@ -479,7 +479,7 @@ class SplitResponse(OpModel):
 
 class MergeResponse(TracedModel):
     sources: list[MergedSource]
-    """The input documents, in request order"""
+    """The source documents, in request order"""
     options: MergeOptions
     result: Result
 

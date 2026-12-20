@@ -99,7 +99,7 @@ DESTINATION = (
 )
 
 
-class InputRequest(ApiModel):
+class BaseRequest(ApiModel):
     """What `op_context` reads from any request, whatever the number of its sources"""
 
     model_config = ConfigDict(extra='forbid')
@@ -119,7 +119,7 @@ class InputRequest(ApiModel):
         return []
 
 
-class SourceRequest(InputRequest):
+class SourceRequest(BaseRequest):
     """Request reading one source; ops without an artifact (inspect) take it as is and reject output fields"""
 
     source: Locator = Field(description=SOURCE)
@@ -129,7 +129,7 @@ class SourceRequest(InputRequest):
         return [self.source]
 
 
-class OutputRequest(InputRequest):
+class OutputRequest(BaseRequest):
     """Request with one result"""
 
     destination: Locator | None = Field(default=None, description=DESTINATION)

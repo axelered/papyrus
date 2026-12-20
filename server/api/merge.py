@@ -51,8 +51,7 @@ async def merge(request: Request) -> Response:
                 [(document.path, pages) for document, pages in zip(files, ranges, strict=True)], target
             )
         page_count = sum(
-            count if pages is None else len(list(pages.numbers(count)))
-            for count, pages in zip(counts, ranges, strict=True)
+            count if pages is None else pages.count(count) for count, pages in zip(counts, ranges, strict=True)
         )
         reply = MergeResponse(
             sources=[
@@ -69,7 +68,7 @@ async def merge(request: Request) -> Response:
 
 
 async def _materialize(op: Op[MergeRequest], max_total: int) -> list[Materialized]:
-    """One source at a time, so the workspace never holds much more than `max_total` bytes of them"""
+    """One source at a time, so past `max_total` bytes at most one more is on disk"""
     sources, total = [], 0
     for index, location in enumerate(op.sources):
         with source_errors(MergeRequest, index):

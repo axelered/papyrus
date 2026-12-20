@@ -1,6 +1,6 @@
 import type * as z from 'zod/mini'
 import { APIError, ConnectionFailed, InvalidResponse, type PapyrusError, TimedOut } from './errors.ts'
-import { type Locator, problem, statusResponse, type Traced } from './models.ts'
+import { type Locator, mergeResponse, problem, statusResponse, type Traced } from './models.ts'
 import { VERSION } from './version.ts'
 
 /** A document: a URI (`string` or `URL`, sent as is) or the content of a file to upload */
@@ -132,12 +132,10 @@ export interface MergeSource {
   pageRange?: string | undefined
 }
 
-export function mergeCall<T>(
-  path: string,
-  schema: z.ZodMiniType<T>,
+export function mergeCall(
   items: readonly (Input | MergeSource)[],
   params: Omit<OperationOptions, 'filename'>,
-): Call<T> {
+): Call<z.infer<typeof mergeResponse>> {
   if (!Array.isArray(items)) throw new TypeError(`merge takes a list of documents, got ${describe(items)}`)
   const uploads = new Map<string, Upload>()
   const sources = items.map((item: Input | MergeSource, index) => {
@@ -148,7 +146,7 @@ export function mergeCall<T>(
     uploads.set(part, target)
     return { source: `file://${part}`, pageRange }
   })
-  return documentCall(path, schema, params, { sources }, uploads)
+  return documentCall('/v1/merge', mergeResponse, params, { sources }, uploads)
 }
 
 function isMergeSource(item: unknown): item is MergeSource {

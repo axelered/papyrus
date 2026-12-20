@@ -49,7 +49,7 @@ Any source works with a destination:
 | upload or URL | `s3://prod/…` | Store results for later, return only the location to your caller |
 | `s3://prod/…` | none | Read from storage, get the result in the response |
 
-[Split](./pdf#write-the-files-to-storage) returns several files, so it takes one `destination` in each item of `ranges` instead of one for the request, and lists the stored files in `results`.
+[Split](./pdf#write-the-files-to-storage) returns several files, so it takes one `destination` in each item of `ranges` instead of one for the request, and lists the stored files in `results`. [Merge](./pdf#merge-pdfs) reads several documents, each from its own `source`, and writes one file.
 
 A destination must be storage: a connector URI or a [location object](#location-objects). A URL or `file://` destination fails with `403 location_forbidden`.
 
@@ -128,6 +128,7 @@ locations:
 | Markdown with chunking | The full JSON document, envelope and chunks; name the destination `.json` |
 | Render, thumbnail, screenshot | The image |
 | Split | One PDF per range, each at its own destination |
+| Merge | The merged PDF |
 
 Papyrus writes to the exact key you give and overwrites an existing object. It does not add an extension, so name the key with the one you want.
 
