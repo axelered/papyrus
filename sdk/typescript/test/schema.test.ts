@@ -23,8 +23,7 @@ const IGNORED = new Set([
   'default',
 ])
 // request envelopes (wire.ts builds them) and `GET /`, which the client does not call
-// todo: mirror `SplitRange` when its `destination` lands (specs/pdf.md, Split)
-const NOT_MIRRORED = new Set(['HelloResponse', 'OutputMode', 'SplitRange'])
+const NOT_MIRRORED = new Set(['HelloResponse', 'OutputMode'])
 
 const MIRRORS = new Map(
   Object.entries(models).flatMap(([name, value]) => {
@@ -49,7 +48,9 @@ function normalize(value: unknown): unknown {
   if (typeof value.$ref === 'string') return normalize(component(value.$ref.split('/').at(-1) ?? ''))
   if (Array.isArray(value.anyOf) && value.anyOf.some(isNull)) {
     const [only, ...others] = value.anyOf.filter((item) => !isNull(item))
-    return normalize(others.length > 0 ? { ...value, anyOf: [only, ...others] } : only)
+    if (others.length > 0) return normalize({ ...value, anyOf: [only, ...others] })
+    // locators are a `oneOf` on the server, zod writes the same union as `anyOf`
+    return normalize(isRecord(only) && Array.isArray(only.oneOf) ? { anyOf: only.oneOf } : only)
   }
   const type = Array.isArray(value.type) ? value.type.find((item) => item !== 'null') : value.type
   const entries = Object.entries({ ...value, ...(type === undefined ? {} : { type }) })

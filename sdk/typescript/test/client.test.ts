@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 import { inspect } from 'node:util'
 import {
   APIError,
+  bytes,
   ConnectionFailed,
   type Input,
   InvalidResponse,
@@ -109,6 +110,49 @@ describe('requests', () => {
       options: {},
       output: 'json',
     })
+  })
+
+  test('split sends the destination of each range', async () => {
+    const server = new FakeServer(problem(422, 'validation_error'))
+    const signed: S3PresignedLocator = { type: 's3presigned', url: 'https://s3.test/b.pdf?X-Amz-Signature=x' }
+
+    await apiError(
+      server.client().split(URI, {
+        ranges: [
+          { pageRange: '1', destination: 's3://prod/docs/a.pdf' },
+          { pageRange: '2', destination: signed },
+          { pageRange: '3', destination: undefined },
+          '4',
+        ],
+      }),
+    )
+
+    assert.deepEqual(JSON.parse(server.sent[0]?.text ?? '').ranges, [
+      { pageRange: '1', destination: 's3://prod/docs/a.pdf' },
+      { pageRange: '2', destination: signed },
+      { pageRange: '3' },
+      { pageRange: '4' },
+    ])
+  })
+
+  test('split results at their destinations', async () => {
+    const uri = 's3://prod/docs/a.pdf'
+    const stored = { uri, name: 'in-1.pdf', size: 4, mimeType: 'application/pdf', extension: 'pdf', label: 'pdf' }
+    const body = {
+      source: { uri: URI, pageCount: 2 },
+      options: {},
+      results: [{ ...stored, group: 'document', pageCount: 1, pageRange: '1' }],
+    }
+
+    const { results } = await new FakeServer(ok(body))
+      .client()
+      .split(URI, { ranges: [{ pageRange: '1', destination: uri }] })
+
+    assert.deepEqual(
+      results.map((result) => [result.uri, result.pageRange]),
+      [[uri, '1']],
+    )
+    for (const result of results) assert.throws(() => bytes(result), TypeError)
   })
 
   test('unknown options reach the server', async () => {

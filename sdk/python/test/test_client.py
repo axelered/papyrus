@@ -18,6 +18,7 @@ from papyrus_sdk import (
     ReadMode,
     S3Locator,
     S3PresignedLocator,
+    SplitRange,
     TimedOut,
     WaitUntil,
     __version__,
@@ -86,6 +87,52 @@ def test_split_sends_ranges_outside_the_options():
         'options': {},
         'output': 'json',
     }
+
+
+def test_split_sends_the_destination_of_each_range():
+    server = Server(problem(422, 'validation_error'))
+    inline = S3Locator(type='s3', bucket='docs', key='b.pdf', access_key_id='id', secret_access_key='secret')
+    ranges = [
+        SplitRange('1', destination='s3://prod/docs/a.pdf'),
+        SplitRange('2', destination=inline),
+        SplitRange('3'),
+        '4',
+    ]
+
+    with pytest.raises(APIError):
+        _papyrus(server).split(URL, ranges=ranges)
+
+    assert json.loads(server.requests[0].content)['ranges'] == [
+        {'pageRange': '1', 'destination': 's3://prod/docs/a.pdf'},
+        {
+            'pageRange': '2',
+            'destination': {
+                'type': 's3',
+                'bucket': 'docs',
+                'key': 'b.pdf',
+                'accessKeyId': 'id',
+                'secretAccessKey': 'secret',
+            },
+        },
+        {'pageRange': '3'},
+        {'pageRange': '4'},
+    ]
+    assert 'secret' not in repr(ranges)
+
+
+def test_split_results_at_their_destinations():
+    uri = 's3://prod/docs/a.pdf'
+    body = {
+        'source': {'uri': URL, 'pageCount': 2},
+        'options': {},
+        'results': [{'uri': uri, 'pageRange': '1', **_result('in-1.pdf', 'application/pdf', group='document')}],
+    }
+
+    response = _papyrus(Server(httpx.Response(200, json=body))).split(URL, ranges=[SplitRange('1', destination=uri)])
+
+    assert [(result.uri, result.page_range) for result in response.results] == [(uri, '1')]
+    with pytest.raises(ValueError, match=uri):
+        _ = response.results[0].data
 
 
 def test_split_takes_a_list_of_ranges():

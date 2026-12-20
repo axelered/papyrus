@@ -20,6 +20,7 @@ from papyrus_sdk import (
     Papyrus,
     ReadMode,
     S3Locator,
+    SplitRange,
     TextBlock,
     Tokenizer,
 )
@@ -203,6 +204,13 @@ def test_split(sdk: Papyrus, tmp_path: Path):
     ]
     assert response.results[0].data.startswith(b'%PDF')
     assert response.results[1].save(tmp_path / 'b.pdf').read_bytes() == response.results[1].data
+
+
+def test_split_to_an_unknown_connector(sdk: Papyrus):
+    with pytest.raises(APIError) as error:
+        sdk.split(pdf(PAGE), ranges=[SplitRange('1', destination='s3://nope/docs/a.pdf')])
+
+    assert (error.value.status, error.value.code) == (422, 'unknown_connector')
 
 
 def test_split_past_the_end(sdk: Papyrus):

@@ -11,8 +11,7 @@ from pydantic.alias_generators import to_camel
 # facts of the schema the client does not mirror: bounds are the server's, texts are not part of the contract
 _IGNORED = {'title', 'description', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'additionalProperties'}
 # request envelopes (wire.py builds them) and `GET /`, which the SDK does not call
-# todo: mirror `SplitRange` when its `destination` lands (specs/pdf.md, Split)
-_NOT_MIRRORED = {'HelloResponse', 'OutputMode', 'SplitRange'}
+_NOT_MIRRORED = {'HelloResponse', 'OutputMode'}
 
 MODELS = {
     name: value
@@ -55,6 +54,9 @@ def _normalize(value: Any) -> Any:
     if isinstance(value.get('mapping'), dict):
         # discriminator targets, `#/$defs/` here and `#/components/schemas/` on the server
         value = {**value, 'mapping': {key: ref.rsplit('/', 1)[-1] for key, ref in value['mapping'].items()}}
+    if 'anyOf' in value:
+        # the server nests the locators, a `oneOf`, in the nullable union
+        value = {**value, 'anyOf': [option for item in value['anyOf'] for option in item.get('oneOf', [item])]}
     return {
         key: _normalize(item)
         for key, item in value.items()

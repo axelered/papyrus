@@ -102,6 +102,16 @@ export type S3PresignedLocator = z.infer<typeof s3PresignedLocator>
 /** A source or destination given as an object rather than a URI string */
 export type Locator = S3Locator | S3PresignedLocator
 
+export const splitRange = z.object({
+  pageRange: z.string(),
+  destination: z.optional(z.union([z.string(), s3Locator, s3PresignedLocator])),
+})
+/**
+ * One file of a split: `pageRange` lists pages from 1 (`'1-3,7'`), `destination` is where the server writes it, a
+ * connector URI or a location object, set on every range or on none
+ */
+export type SplitRange = z.infer<typeof splitRange>
+
 // - - - Files
 
 // absent facts are undefined, the server never sends null

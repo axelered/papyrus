@@ -33,7 +33,7 @@ await writeFile('page.png', bytes(page.result))
 | `thumbnail` | One page, image or web page fitted into a box |
 | `screenshot` | A web page captured in headless Chromium |
 | `convert` | The document in another format of its family (document, spreadsheet, presentation) or in `pdf` |
-| `split` | One PDF per page range of a PDF, in `results` |
+| `split` | One PDF per page range of a PDF, in `results`; `{ pageRange: '1-3', destination }` in `ranges` writes each file to storage |
 | `inspect` | Detected format and checks of a document |
 | `health`, `ready` | Server probes; they do not verify the API key |
 

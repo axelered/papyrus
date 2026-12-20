@@ -14,7 +14,16 @@ from pydantic import ValidationError
 from pydantic.alias_generators import to_camel
 
 from papyrus_sdk.errors import APIError, ConnectionFailed, InvalidResponse, PapyrusError, TimedOut
-from papyrus_sdk.models import ApiModel, Locator, OpModel, Problem, S3Locator, S3PresignedLocator, StatusResponse
+from papyrus_sdk.models import (
+    ApiModel,
+    Locator,
+    OpModel,
+    Problem,
+    S3Locator,
+    S3PresignedLocator,
+    SplitRange,
+    StatusResponse,
+)
 from papyrus_sdk.version import __version__
 
 M = TypeVar('M', bound=ApiModel)
@@ -199,11 +208,12 @@ def op_call(
     return Call('POST', path, model, {'source': _wire(target), **body})
 
 
-def page_ranges(ranges: Sequence[str]) -> list[dict[str, str]]:
+def page_ranges(ranges: Sequence[str | SplitRange]) -> list[dict[str, Any]]:
     # a string is a sequence too: '1-3' would become one range per character
     if isinstance(ranges, str):
         raise TypeError("ranges is a list of page ranges, e.g. ['1-3', '4-17']")
-    return [{'pageRange': item} for item in ranges]
+    items = [SplitRange(item) if isinstance(item, str) else item for item in ranges]
+    return [item.model_dump(mode='json', by_alias=True, exclude_none=True) for item in items]
 
 
 def _wire(value: Any) -> Any:

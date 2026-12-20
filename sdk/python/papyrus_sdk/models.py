@@ -170,6 +170,18 @@ class S3PresignedLocator(ApiModel):
 Locator = S3Locator | S3PresignedLocator
 
 
+class SplitRange(ApiModel):
+    """One file of a split and where the server writes it, set on every range or on none"""
+
+    page_range: str
+    """Pages from 1 (`1-3,7`), always taken in document order"""
+    destination: str | Locator | None = None
+    """Connector URI or location object"""
+
+    def __init__(self, page_range: str, destination: str | Locator | None = None):
+        super().__init__(page_range=page_range, destination=destination)
+
+
 class FileInfo(ApiModel):
     """File facts shared by `source` and `result`; unknown facts are None"""
 

@@ -51,6 +51,7 @@ export type {
   ScreenshotResponse,
   Source,
   SplitOptions,
+  SplitRange,
   SplitResponse,
   SplitResult,
   StatusResponse,

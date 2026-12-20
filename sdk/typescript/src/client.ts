@@ -15,6 +15,7 @@ import {
   renderResponse,
   type ScreenshotOptions,
   type ScreenshotResponse,
+  type SplitRange,
   type SplitResponse,
   type StatusResponse,
   screenshotResponse,
@@ -55,8 +56,11 @@ export type ThumbnailParams = Partial<ThumbnailOptions> & UploadParams & Destina
 export type ScreenshotParams = Partial<ScreenshotOptions> & DestinationParams & RequestParams
 export type ConvertParams = ConvertOptions & UploadParams & DestinationParams & RequestParams
 export type SplitParams = {
-  /** Pages of each PDF, from 1 (`'1-3,7'`), always taken in document order; ranges may overlap and repeat */
-  ranges: readonly string[]
+  /**
+   * Pages of each PDF, from 1 (`'1-3,7'`), always taken in document order; ranges may overlap and repeat. With a
+   * `destination` on every range the server writes the files there, and the results have no content
+   */
+  ranges: readonly (string | SplitRange)[]
 } & UploadParams &
   RequestParams
 export type InspectParams = UploadParams & RequestParams
@@ -103,7 +107,7 @@ export class Papyrus {
 
   /** One PDF per page range of a PDF, in `ranges` order */
   async split(input: wire.Input, { ranges, ...params }: SplitParams): Promise<SplitResponse> {
-    const fields = { ranges: ranges.map((pageRange) => ({ pageRange })) }
+    const fields = { ranges: ranges.map((item) => (typeof item === 'string' ? { pageRange: item } : item)) }
     return this.#send(wire.operationCall('/v1/split', splitResponse, input, params, fields), params)
   }
 

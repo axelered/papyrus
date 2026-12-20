@@ -176,6 +176,12 @@ describe('errors', () => {
     ['a wrong key', () => new Papyrus({ apiKey: 'wrong' }).inspect(CSV), 401, 'unauthorized'],
     ['a page out of range', () => client.render(PDF, { page: 3 }), 422, 'page_out_of_range'],
     ['a split past the end', () => client.split(PDF, { ranges: ['1-3'] }), 422, 'page_out_of_range'],
+    [
+      'a split to an unknown connector',
+      () => client.split(PDF, { ranges: [{ pageRange: '1', destination: 's3://nope/docs/a.pdf' }] }),
+      422,
+      'unknown_connector',
+    ],
     ['an invalid option', () => client.render(PDF, { page: 0 }), 422, 'validation_error'],
     ['an unknown option', () => client.render(PDF, { pgae: 1 } as object), 422, 'validation_error'],
     [

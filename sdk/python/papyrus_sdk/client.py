@@ -22,6 +22,7 @@ from papyrus_sdk.models import (
     ReadMode,
     RenderResponse,
     ScreenshotResponse,
+    SplitRange,
     SplitResponse,
     StatusResponse,
     ThumbnailResponse,
@@ -207,12 +208,13 @@ class Papyrus:
         source: str | Locator | None = None,
         file: wire.File | None = None,
         filename: str | None = None,
-        ranges: Sequence[str],
+        ranges: Sequence[str | SplitRange],
         timeout: Timeout | None = None,
     ) -> SplitResponse:
         """One PDF per page range of a PDF, in `ranges` order
 
         A range lists pages from 1 (`"1-3,7"`), always taken in document order; ranges may overlap and repeat.
+        With a `SplitRange` the server writes each file to its `destination`, and the results have no content.
         """
         target = wire.resolve_input(document, source, file, filename, disk=True)
         items = wire.page_ranges(ranges)
@@ -434,12 +436,13 @@ class AsyncPapyrus:
         source: str | Locator | None = None,
         file: bytes | None = None,
         filename: str | None = None,
-        ranges: Sequence[str],
+        ranges: Sequence[str | SplitRange],
         timeout: Timeout | None = None,
     ) -> SplitResponse:
         """One PDF per page range of a PDF, in `ranges` order
 
         A range lists pages from 1 (`"1-3,7"`), always taken in document order; ranges may overlap and repeat.
+        With a `SplitRange` the server writes each file to its `destination`, and the results have no content.
         """
         target = wire.resolve_input(document, source, file, filename, disk=False)
         items = wire.page_ranges(ranges)
