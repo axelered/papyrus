@@ -23,6 +23,10 @@ class SplitRange(ApiModel):
     def _normalize(cls, value: str) -> str:
         return str(PageRange.parse(value))
 
+    @property
+    def pages(self) -> PageRange:
+        return PageRange.parse(self.page_range)
+
 
 class SplitRequest(SourceRequest):
     ranges: Annotated[list[SplitRange], Field(min_length=1, max_length=MAX_RANGES)] = Field(

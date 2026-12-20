@@ -15,6 +15,8 @@ from server.config import Config, LimitsConfig
 from test.fixtures import samples
 
 BUNDLE = samples.pdf_bundle()
+# a broken page and no page count: qpdf opens the file, then fails on its page tree
+DAMAGED = BUNDLE.replace(b'/Count 3', b'/Cxunt 3').replace(b'/Properties <', b'/Proper[ies <', 1)
 
 
 @pytest.fixture
@@ -129,6 +131,13 @@ def test_long_names_stay_unique(client: TestClient, auth_headers: dict[str, str]
     assert all(name.endswith('.pdf') and len(name) <= 128 for name in files)
 
 
+def test_names_of_long_ranges_end_at_a_whole_page(client: TestClient, auth_headers: dict[str, str]):
+    ranges = ','.join(str(page) for page in range(101, 140, 2))
+    files = _unzip(_split(client, auth_headers, ranges, content=samples.pdf_pages(*[(200, 200)] * 140)))
+
+    assert list(files) == ['bundle-101_103_105_107_109_111_113_115_117_119_121_123.pdf']
+
+
 # - - - What Survives
 
 
@@ -139,6 +148,28 @@ def test_fields_stay_fillable(client: TestClient, auth_headers: dict[str, str]):
 
     assert fields == {'field2': 'value 2', 'field3': 'value 3'}
     assert len(widgets) == 2
+
+
+def test_form_spanning_pages_is_copied_once(client: TestClient, auth_headers: dict[str, str]):
+    content = _one(client, auth_headers, '1-3', content=samples.pdf_shared_form())
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        form = result.Root.AcroForm
+        assert [str(field.T) for field in form.Fields] == ['group', 'total']
+        group, total = form.Fields
+        assert [(str(field.T), str(field.V)) for field in group.Kids] == [
+            ('line1', 'value 1'),
+            ('line2', 'value 2'),
+            ('line3', 'value 3'),
+        ]
+        # one value behind the widget of every page, so filling one fills all
+        assert (str(total.V), len(total.Kids)) == ('sum', 3)
+        for number, page in enumerate(result.pages):
+            assert [a.objgen for a in page.Annots] == [group.Kids[number].objgen, total.Kids[number].objgen]
+            assert all(a.P.objgen == page.obj.objgen for a in page.Annots)
+        assert str(form.DA) == '/Helv 12 Tf 0 g'
+        # a second copy of every value, which would go stale and cover excluded pages too
+        assert '/XFA' not in form
 
 
 def test_annotations_and_layers_are_kept(client: TestClient, auth_headers: dict[str, str]):
@@ -194,11 +225,12 @@ def test_page_past_the_end_fails_the_request(client: TestClient, auth_headers: d
     ('name', 'content', 'status', 'code'),
     [
         ('broken.pdf', BUNDLE[:200], 422, 'unreadable_file'),
+        ('damaged.pdf', DAMAGED, 422, 'unreadable_file'),
         ('locked.pdf', samples.pdf_bundle(user_password='secret'), 422, 'unreadable_file'),
         ('report.docx', samples.docx(), 415, 'unsupported_format'),
         ('photo.png', samples.image('PNG'), 415, 'unsupported_format'),
     ],
-    ids=['corrupt', 'password', 'office', 'image'],
+    ids=['corrupt', 'damaged page tree', 'password', 'office', 'image'],
 )
 def test_sources_that_cannot_be_split(
     client: TestClient, auth_headers: dict[str, str], name: str, content: bytes, status: int, code: str

@@ -38,33 +38,37 @@ async def split(request: Request) -> Response:
             document = await services.detect.detect(source.path)
         check_shared_file(source, document)
         if document.format.label != FormatLabel.PDF:
-            raise UnsupportedFormat(f'{document.format.label} cannot be split, convert it to pdf first')
+            raise UnsupportedFormat(f'only a pdf can be split, the source is {document.format.label}')
         stem = document.path.stem
-        ranges = [PageRange.parse(item.page_range) for item in op.model.ranges]
-        targets = [op.workspace.new_file(name) for name in result_names(stem, ranges)]
+        ranges = [item.pages for item in op.model.ranges]
+        files = [op.workspace.new_file(file_name) for file_name in result_names(stem, ranges)]
+        cuts = list(zip(ranges, files, strict=True))
         max_total = RESULTS_FACTOR * int(request.app.state.config.limits.max_file_size)
         with stage('split'):
-            page_count = await services.pdf.split(document.path, list(zip(ranges, targets, strict=True)), max_total)
+            page_count = await services.pdf.split(document.path, cuts, max_total)
         results = [
             SplitResult(
-                **dict(result_of(target, FormatLabel.PDF, page_count=len(list(pages.numbers(page_count))))),
+                **dict(result_of(file, FormatLabel.PDF, page_count=len(list(pages.numbers(page_count))))),
                 page_range=str(pages),
             )
-            for pages, target in zip(ranges, targets, strict=True)
+            for pages, file in cuts
         ]
         reply = SplitResponse(
             source=source_of(name, document, source, page_count=page_count),
             options=op.model.options,
             results=results,
         )
-        return await respond_all(op, reply, targets, f'{stem}.zip')
+        return await respond_all(op, reply, files, f'{stem}.zip')
 
 
 def result_names(stem: str, ranges: list[PageRange]) -> list[str]:
     """`<stem>-<range>.pdf` with commas as `_`, unique and short enough to never be cut by the Workspace"""
     names: list[str] = []
     for pages in ranges:
-        label = str(pages).replace(',', '_')[:_RANGE_NAME]
+        label = str(pages).replace(',', '_')
+        if len(label) > _RANGE_NAME:
+            # never through a number, which would name another page
+            label = label[:_RANGE_NAME].rpartition('_')[0]
         base = f'{stem[: MAX_NAME - _SUFFIX_NAME - len(label) - 1]}-{label}'
         # ` (2)` and not `-2`, which would read as another range
         name, copy = f'{base}.pdf', 1

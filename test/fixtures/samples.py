@@ -406,6 +406,34 @@ def pdf_bundle(pages: int = 3, user_password: str = '', restricted: bool = False
     return buffer.getvalue()
 
 
+def pdf_shared_form(pages: int = 3) -> bytes:
+    """PDF whose form spans its pages: `group` has a text field on each, `total` is one field shown on all of them"""
+    import pikepdf
+    from pikepdf import Array, Dictionary, Name
+
+    document = pikepdf.new()
+    group = document.make_indirect(Dictionary(T='group', Kids=Array()))
+    total = document.make_indirect(Dictionary(T='total', FT=Name.Tx, V='sum', Kids=Array()))
+    for number in range(1, pages + 1):
+        document.add_blank_page(page_size=(200, 200))
+        page = document.pages[-1].obj
+        widgets = [
+            Dictionary(FT=Name.Tx, T=f'line{number}', V=f'value {number}', Rect=[10, 10, 90, 30], Parent=group),
+            Dictionary(Rect=[10, 40, 90, 60], Parent=total),
+        ]
+        for widget in widgets:
+            widget.Type, widget.Subtype = Name.Annot, Name.Widget
+        page.Annots = Array([document.make_indirect(widget) for widget in widgets])
+        for widget, field in zip(page.Annots, (group, total), strict=True):
+            widget.P = page
+            field.Kids.append(widget)
+    form = Dictionary(Fields=Array([group, total]), DA='/Helv 12 Tf 0 g', XFA='old form data')
+    document.Root.AcroForm = document.make_indirect(form)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
 def png_header(width: int, height: int) -> bytes:
     """PNG that declares a huge size with no pixel data: trips the bomb guard at open, without decoding"""
     import struct
