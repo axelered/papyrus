@@ -13,7 +13,7 @@ from httpx import Response
 from server.config import Config, LimitsConfig
 from server.io.http import Fetched
 from test.fixtures import samples
-from test.fixtures.pdfs import page_texts
+from test.fixtures.pdfs import edited, everything, page_texts
 
 
 def _pages(*texts: str) -> bytes:
@@ -218,6 +218,145 @@ def test_properties_and_restrictions_are_dropped(client: TestClient, auth_header
         assert not result.is_encrypted
         assert '/Title' not in result.docinfo
     assert page_texts(content)[3:] == ['B1', 'B2']
+
+
+# - - - Forms
+
+
+def _two(client: TestClient, headers: dict[str, str], first: bytes, second: bytes, *ranges: str) -> bytes:
+    sources = [{'source': 'file://a'}, {'source': 'file://b'}]
+    for item, value in zip(sources, ranges, strict=False):
+        item['pageRange'] = value
+    return _merged(_merge(client, headers, sources, {'a': ('a.pdf', first), 'b': ('b.pdf', second)}))
+
+
+def _filled(text: str) -> bytes:
+    """A one page PDF with `field1` filled with `text`"""
+
+    def edit(document: pikepdf.Pdf) -> None:
+        document.Root.AcroForm.Fields[0].V = text
+
+    return edited(samples.pdf_bundle(pages=1), edit)
+
+
+def test_fields_with_the_same_name_keep_their_values(client: TestClient, auth_headers: dict[str, str]):
+    content = _two(client, auth_headers, _filled('first'), _filled('second'))
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        fields = result.Root.AcroForm.Fields
+        assert [(str(field.T), str(field.V)) for field in fields] == [('field1', 'first'), ('field1+1', 'second')]
+        # the field of the form is the one shown on the page, so filling it changes the page
+        assert [field.objgen for field in fields] == [page.Annots[0].objgen for page in result.pages]
+
+
+def test_renamed_fields_avoid_every_name_in_use(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        document.Root.AcroForm.Fields[1].T = 'field1+1'
+
+    taken = edited(samples.pdf_bundle(pages=2), edit)
+    content = _two(client, auth_headers, samples.pdf_bundle(pages=1), taken)
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        # `field1+1` is free when the second Source starts, but one of its own fields has it
+        assert [str(field.T) for field in result.Root.AcroForm.Fields] == ['field1', 'field1+2', 'field1+1']
+
+
+def test_a_source_listed_twice_gets_its_own_fields(client: TestClient, auth_headers: dict[str, str]):
+    content = _merged(
+        _merge(
+            client,
+            auth_headers,
+            [{'source': 'file://a', 'pageRange': '2'}, {'source': 'file://a', 'pageRange': '1'}],
+            {'a': ('a.pdf', samples.pdf_shared_form())},
+        )
+    )
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        fields = result.Root.AcroForm.Fields
+        assert [str(field.T) for field in fields] == ['group', 'total', 'group+1', 'total+1']
+        assert [[str(kid.T) for kid in fields[index].Kids] for index in (0, 2)] == [['line2'], ['line1']]
+
+
+def test_field_shown_on_several_pages_stays_one_field(client: TestClient, auth_headers: dict[str, str]):
+    content = _two(client, auth_headers, B, samples.pdf_shared_form())
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        group, total = result.Root.AcroForm.Fields
+        assert (str(group.T), str(total.T)) == ('group', 'total')
+        assert [kid.P.objgen for kid in total.Kids] == [page.objgen for page in list(result.pages)[2:]]
+
+
+def test_values_of_excluded_pages_are_not_in_the_result(client: TestClient, auth_headers: dict[str, str]):
+    shared = samples.pdf_shared_form()
+    content = everything(_two(client, auth_headers, shared, samples.pdf_bundle(), '2', '3'))
+
+    assert b'value 2' in content and b'value 3' in content
+    for leak in (b'value 1', b'line1', b'line3', b'field1', b'field2'):
+        assert leak not in content
+
+
+def _styled(font: str, appearance: str, alignment: int | None = None) -> bytes:
+    """A one page PDF whose form calls `font` /F1 and styles its fields with `appearance`"""
+
+    def edit(document: pikepdf.Pdf) -> None:
+        form = document.Root.AcroForm
+        base = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name(font))
+        form.DR = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=document.make_indirect(base)))
+        form.DA = appearance
+        if alignment is not None:
+            form.Q = alignment
+
+    return edited(samples.pdf_bundle(pages=1), edit)
+
+
+def _style(result: pikepdf.Pdf, index: int) -> tuple[str, str, int]:
+    """Font, rest of the default appearance and alignment a viewer uses to fill the field of a page"""
+    form = result.Root.AcroForm
+    field = form.Fields[index]
+    name, rest = str(field.get('/DA', form.get('/DA'))).split(' ', 1)
+    return str(form.DR.Font[name].BaseFont), rest, int(field.get('/Q', form.get('/Q', 0)))
+
+
+def test_each_source_keeps_its_text_style(client: TestClient, auth_headers: dict[str, str]):
+    first, second = _styled('/Helvetica', '/F1 12 Tf 0 g'), _styled('/Courier', '/F1 9 Tf 1 g', alignment=2)
+
+    for sources, expected in (
+        ((first, second), [('/Helvetica', '12 Tf 0 g', 0), ('/Courier', '9 Tf 1 g', 2)]),
+        ((second, first), [('/Courier', '9 Tf 1 g', 2), ('/Helvetica', '12 Tf 0 g', 0)]),
+    ):
+        with pikepdf.open(io.BytesIO(_two(client, auth_headers, *sources))) as result:
+            assert [_style(result, index) for index in (0, 1)] == expected
+
+
+def test_fields_with_their_own_style_follow_a_renamed_font(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        document.Root.AcroForm.Fields[0].DA = '0.5 g /F1 7 Tf'
+
+    second = edited(_styled('/Courier', '/F1 9 Tf 1 g'), edit)
+    content = _two(client, auth_headers, _styled('/Helvetica', '/F1 12 Tf 0 g'), second)
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        form = result.Root.AcroForm
+        gray, _, font, size, _ = str(form.Fields[1].DA).split()
+        assert (gray, size, str(form.DR.Font[font].BaseFont)) == ('0.5', '7', '/Courier')
+
+
+def test_form_comes_from_any_source(client: TestClient, auth_headers: dict[str, str]):
+    for sources in ((B, _filled('kept')), (_filled('kept'), B)):
+        with pikepdf.open(io.BytesIO(_two(client, auth_headers, *sources))) as result:
+            assert [str(field.V) for field in result.Root.AcroForm.Fields] == ['kept']
+    with pikepdf.open(io.BytesIO(_two(client, auth_headers, B, A))) as result:
+        assert '/AcroForm' not in result.Root
+
+
+def test_viewers_are_asked_to_draw_values_when_a_source_does(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        document.Root.AcroForm.NeedAppearances = True
+
+    content = _two(client, auth_headers, _filled('first'), edited(_filled('second'), edit))
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        assert result.Root.AcroForm.NeedAppearances
 
 
 # - - - Errors

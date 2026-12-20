@@ -1,5 +1,7 @@
-from collections.abc import Iterator
+import re
+from collections.abc import Container, Iterator
 from contextlib import ExitStack, contextmanager
+from itertools import count as count_from
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -16,6 +18,8 @@ TIMEOUT = 120
 MAX_TASKS = 200
 # private key on the fields of an open source, never saved
 _MARK = '/PapyrusField'
+# the font in a default appearance: `/F1 12 Tf 0 g`
+_FONT = re.compile(rb'/[^\s/()<>\[\]{}%]+(?=\s+[-+.\d]+\s+Tf\b)')
 
 
 def init_worker() -> None:
@@ -45,7 +49,7 @@ def merge_pdfs(sources: list[tuple[str, PageRange | None]], target: str) -> list
     """Pool worker: writes the pages of every source to `target` in order and returns the page count of each"""
     import pikepdf
 
-    counts, versions = [], []
+    counts, versions, forms = [], [], []
     with _problems('merging'), ExitStack() as stack:
         result = stack.enter_context(pikepdf.new())
         for index, (source, pages) in enumerate(sources):
@@ -55,9 +59,13 @@ def merge_pdfs(sources: list[tuple[str, PageRange | None]], target: str) -> list
                 count = _count_pages(document)
                 if pages is not None:
                     _check_range(pages, count)
+                form = _take_form(document)
+                start = len(result.pages)
                 result.add_pages_from(document, _indices(pages, count))
+            forms.append((form, range(start, len(result.pages))))
             counts.append(count)
             versions.append(document.pdf_version)
+        _join_forms(result, forms)
         _save(result, target, max(versions))
     return counts
 
@@ -162,6 +170,89 @@ def _keep_fields(result: 'Pdf') -> 'list[Object]':
         _forget_choice(field, shown[key])
     _empty_fields(result, kept)
     return list(roots.values())
+
+
+def _join_forms(result: 'Pdf', forms: 'list[tuple[Object | None, range]]') -> None:
+    """One form with the fields of every source: its form defaults and the pages it takes in `result`
+
+    Names used by an earlier source are changed, and defaults move to the fields, since every source has its own.
+    `add_pages_from` would do it too, but splits a field shown on several pages and loses the defaults.
+    """
+    from pikepdf import Array, Dictionary
+
+    roots = _keep_fields(result)
+    if not roots:
+        return
+    resources = Dictionary()
+    draw = False
+    taken: set[str] = set()
+    for form, pages in forms:
+        widgets = [widget for number in pages for widget in _widgets(result.pages[number])]
+        lineages = [_lineage(widget) for widget in widgets]
+        own = {lineage[-1].objgen: lineage[-1] for lineage in lineages}
+        taken |= _rename_fields(list(own.values()), taken)
+        if form is None or not own:
+            continue
+        defaults = result.copy_foreign(form)
+        draw = draw or bool(defaults.get('/NeedAppearances', False))
+        for key in ('/DA', '/Q'):
+            if key in defaults:
+                for field in own.values():
+                    if key not in field:
+                        field[key] = defaults[key]
+        fonts = _add_resources(resources, defaults.get('/DR'))
+        if fonts:
+            for field in {field.objgen: field for lineage in lineages for field in lineage}.values():
+                _rename_fonts(field, fonts)
+    result.Root.AcroForm = result.make_indirect(Dictionary(Fields=Array(roots)))
+    if len(resources):
+        result.Root.AcroForm.DR = resources
+    if draw:
+        result.Root.AcroForm.NeedAppearances = True
+
+
+def _rename_fields(fields: 'list[Object]', taken: set[str]) -> set[str]:
+    """Gives the top-level fields of one source names not in `taken` and returns the names it uses"""
+    names = {str(field.T) for field in fields if '/T' in field}
+    for field in fields:
+        if '/T' in field and (name := str(field.T)) in taken:
+            field.T = _free_name(f'{name}+', taken | names)
+            names.add(str(field.T))
+    return names
+
+
+def _free_name(prefix: str, used: Container[str]) -> str:
+    return next(name for number in count_from(1) if (name := f'{prefix}{number}') not in used)
+
+
+def _add_resources(resources: 'Object', added: 'Object | None') -> dict[bytes, bytes]:
+    """Adds the form resources of one source and returns the fonts renamed because another source has the name"""
+    from pikepdf import Dictionary
+
+    renamed: dict[bytes, bytes] = {}
+    if not isinstance(added, Dictionary):
+        return renamed
+    for kind, items in added.items():
+        if not isinstance(items, Dictionary):
+            continue
+        if kind not in resources:
+            resources[kind] = Dictionary()
+        for name, item in items.items():
+            if name not in resources[kind]:
+                resources[kind][name] = item
+            elif kind == '/Font':
+                # the only resource a field calls by name
+                free = _free_name(f'{name}_', resources[kind])
+                resources[kind][free] = item
+                renamed[name.encode()] = free.encode()
+    return renamed
+
+
+def _rename_fonts(field: 'Object', fonts: dict[bytes, bytes]) -> None:
+    from pikepdf import String
+
+    if isinstance(style := field.get('/DA'), String):
+        field.DA = String(_FONT.sub(lambda match: fonts.get(match[0], match[0]), bytes(style)))
 
 
 def _forget_choice(field: 'Object', widgets: 'list[Object]') -> None:
