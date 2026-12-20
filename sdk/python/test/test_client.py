@@ -74,6 +74,29 @@ def test_only_set_options_are_sent():
     ]
 
 
+def test_split_sends_ranges_outside_the_options():
+    server = Server(httpx.Response(500))
+
+    with pytest.raises(APIError):
+        _papyrus(server, max_retries=0).split(URL, ranges=['1-3', '4'])
+
+    assert json.loads(server.requests[0].content) == {
+        'source': URL,
+        'ranges': [{'pageRange': '1-3'}, {'pageRange': '4'}],
+        'options': {},
+        'output': 'json',
+    }
+
+
+def test_split_takes_a_list_of_ranges():
+    server = Server(OK)
+
+    with pytest.raises(TypeError, match='list of page ranges'):
+        _papyrus(server).split(URL, ranges='1-3')
+
+    assert server.requests == []
+
+
 def test_read_timeout_outlasts_the_server_deadline():
     server = Server(OK)
     client = _papyrus(server)

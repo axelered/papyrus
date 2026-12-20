@@ -49,10 +49,11 @@ asyncio.run(main())
 | `thumbnail` | One page, image or web page fitted into a box |
 | `screenshot` | A web page captured in headless Chromium |
 | `convert` | The document in another format of its family (document, spreadsheet, presentation) or in `pdf` |
+| `split` | One PDF per page range of a PDF, in `results` |
 | `inspect` | Detected format and checks of a document |
 | `health`, `ready` | Server probes; they do not verify the API key |
 
-Responses are typed models with `source`, `options` and, except for `inspect`, `result`. Read the artifact with `result.data` (bytes), `result.text` (Markdown and text formats) or `result.save(path)`. With `destination` the server writes it to storage and only `result.uri` is set.
+Responses are typed models with `source`, `options` and, except for `inspect`, `result` (`results`, a list, for `split`). Read the artifact with `result.data` (bytes), `result.text` (Markdown and text formats) or `result.save(path)`. With `destination` the server writes it to storage and only `result.uri` is set.
 
 ## Input
 

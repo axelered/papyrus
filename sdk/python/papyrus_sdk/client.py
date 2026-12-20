@@ -1,4 +1,5 @@
 from asyncio import sleep as async_sleep
+from collections.abc import Sequence
 from time import sleep
 from types import TracebackType
 from typing import Any, Literal, Self, TypeVar
@@ -21,6 +22,7 @@ from papyrus_sdk.models import (
     ReadMode,
     RenderResponse,
     ScreenshotResponse,
+    SplitResponse,
     StatusResponse,
     ThumbnailResponse,
     WaitUntil,
@@ -196,6 +198,25 @@ class Papyrus:
         target = wire.resolve_input(document, source, file, filename, disk=True)
         options = {'format': format}
         return self._send(wire.op_call('/v1/convert', ConvertResponse, target, options, destination), timeout)
+
+    def split(
+        self,
+        document: wire.File | Locator | None = None,
+        /,
+        *,
+        source: str | Locator | None = None,
+        file: wire.File | None = None,
+        filename: str | None = None,
+        ranges: Sequence[str],
+        timeout: Timeout | None = None,
+    ) -> SplitResponse:
+        """One PDF per page range of a PDF, in `ranges` order
+
+        A range lists pages from 1 (`"1-3,7"`), always taken in document order; ranges may overlap and repeat.
+        """
+        target = wire.resolve_input(document, source, file, filename, disk=True)
+        items = wire.page_ranges(ranges)
+        return self._send(wire.op_call('/v1/split', SplitResponse, target, {}, ranges=items), timeout)
 
     def inspect(
         self,
@@ -404,6 +425,25 @@ class AsyncPapyrus:
         target = wire.resolve_input(document, source, file, filename, disk=False)
         options = {'format': format}
         return await self._send(wire.op_call('/v1/convert', ConvertResponse, target, options, destination), timeout)
+
+    async def split(
+        self,
+        document: str | bytes | Locator | None = None,
+        /,
+        *,
+        source: str | Locator | None = None,
+        file: bytes | None = None,
+        filename: str | None = None,
+        ranges: Sequence[str],
+        timeout: Timeout | None = None,
+    ) -> SplitResponse:
+        """One PDF per page range of a PDF, in `ranges` order
+
+        A range lists pages from 1 (`"1-3,7"`), always taken in document order; ranges may overlap and repeat.
+        """
+        target = wire.resolve_input(document, source, file, filename, disk=False)
+        items = wire.page_ranges(ranges)
+        return await self._send(wire.op_call('/v1/split', SplitResponse, target, {}, ranges=items), timeout)
 
     async def inspect(
         self,

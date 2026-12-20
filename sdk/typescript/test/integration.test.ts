@@ -144,6 +144,20 @@ describe('operations', () => {
     assert.match(text(page.result), /Hello/)
   })
 
+  test('split of a Uint8Array', async () => {
+    const { source, results } = await client.split(pdf(3), { filename: 'bundle.pdf', ranges: ['3,1', '2'] })
+
+    assert.equal(source.pageCount, 3)
+    assert.deepEqual(
+      results.map(({ name, pageRange, pageCount }) => [name, pageRange, pageCount]),
+      [
+        ['bundle-1_3.pdf', '1,3', 2],
+        ['bundle-2.pdf', '2', 1],
+      ],
+    )
+    for (const result of results) assert.equal(magic(bytes(result)), '%PDF')
+  })
+
   test('inspect of a file on disk', async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'papyrus-'))
     t.after(() => rm(dir, { recursive: true }))
@@ -161,6 +175,7 @@ describe('errors', () => {
   const cases: [string, () => Promise<unknown>, number, string][] = [
     ['a wrong key', () => new Papyrus({ apiKey: 'wrong' }).inspect(CSV), 401, 'unauthorized'],
     ['a page out of range', () => client.render(PDF, { page: 3 }), 422, 'page_out_of_range'],
+    ['a split past the end', () => client.split(PDF, { ranges: ['1-3'] }), 422, 'page_out_of_range'],
     ['an invalid option', () => client.render(PDF, { page: 0 }), 422, 'validation_error'],
     ['an unknown option', () => client.render(PDF, { pgae: 1 } as object), 422, 'validation_error'],
     [

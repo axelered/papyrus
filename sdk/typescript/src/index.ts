@@ -8,6 +8,7 @@ export {
   type RenderParams,
   type RequestParams,
   type ScreenshotParams,
+  type SplitParams,
   type ThumbnailParams,
   type UploadParams,
 } from './client.ts'
@@ -49,6 +50,9 @@ export type {
   ScreenshotOptions,
   ScreenshotResponse,
   Source,
+  SplitOptions,
+  SplitResponse,
+  SplitResult,
   StatusResponse,
   TableBlock,
   TextBlock,

@@ -11,7 +11,8 @@ from pydantic.alias_generators import to_camel
 # facts of the schema the client does not mirror: bounds are the server's, texts are not part of the contract
 _IGNORED = {'title', 'description', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'additionalProperties'}
 # request envelopes (wire.py builds them) and `GET /`, which the SDK does not call
-_NOT_MIRRORED = {'HelloResponse', 'OutputMode'}
+# todo: mirror `SplitRange` when its `destination` lands (specs/pdf.md, Split)
+_NOT_MIRRORED = {'HelloResponse', 'OutputMode', 'SplitRange'}
 
 MODELS = {
     name: value
@@ -93,7 +94,7 @@ def test_models_match(components: dict[str, Any], name: str):
     assert set(mine.get('required', [])) == set(theirs.get('required', []))
 
 
-OPS = ['markdown', 'render', 'thumbnail', 'screenshot', 'convert', 'inspect']
+OPS = ['markdown', 'render', 'thumbnail', 'screenshot', 'convert', 'split', 'inspect']
 # how a document is passed and the call itself, not options of the operation
 _INPUT = {'document', 'source', 'file', 'filename', 'url', 'timeout'}
 
@@ -112,11 +113,11 @@ def test_every_operation_has_a_method(openapi: dict[str, Any]):
 def test_parameters_match_the_request(components: dict[str, Any], operation: str):
     request = components[f'{operation.capitalize()}Request']['properties']
     options = components[f'{operation.capitalize()}Options']['properties']
-    expected = set(options) | ({'destination'} & set(request))
+    expected = set(options) | ({'destination', 'ranges'} & set(request))
 
     assert {to_camel(name) for name in _parameters(operation)} == expected, 'update sdk/python/papyrus_sdk/client.py'
     # `output` is fixed to json, everything else of the envelope has a parameter
-    assert set(request) <= {'source', 'options', 'output', 'destination'}
+    assert set(request) <= {'source', 'options', 'output', 'destination', 'ranges'}
 
 
 @pytest.mark.parametrize('operation', OPS)

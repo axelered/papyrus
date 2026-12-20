@@ -193,6 +193,25 @@ def test_convert_outside_the_family_is_unsupported(sdk: Papyrus):
     assert (error.value.status, error.value.code) == (415, 'unsupported_format')
 
 
+def test_split(sdk: Papyrus, tmp_path: Path):
+    response = sdk.split(pdf(PAGE, PAGE, PAGE), filename='bundle.pdf', ranges=['3,1', '2'])
+
+    assert response.source.page_count == 3
+    assert [(r.name, r.page_range, r.page_count) for r in response.results] == [
+        ('bundle-1_3.pdf', '1,3', 2),
+        ('bundle-2.pdf', '2', 1),
+    ]
+    assert response.results[0].data.startswith(b'%PDF')
+    assert response.results[1].save(tmp_path / 'b.pdf').read_bytes() == response.results[1].data
+
+
+def test_split_past_the_end(sdk: Papyrus):
+    with pytest.raises(APIError) as error:
+        sdk.split(pdf(PAGE), ranges=['1-2'])
+
+    assert (error.value.status, error.value.code) == (422, 'page_out_of_range')
+
+
 def test_inspect(sdk: Papyrus):
     response = sdk.inspect(CSV, filename='wrong.pdf')
 

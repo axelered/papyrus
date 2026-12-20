@@ -98,6 +98,19 @@ describe('requests', () => {
     )
   })
 
+  test('split sends ranges outside the options', async () => {
+    const server = new FakeServer(problem(422, 'validation_error'))
+
+    await apiError(server.client().split(URI, { ranges: ['1-3', '4'], timeout: 1000 }))
+
+    assert.deepEqual(JSON.parse(server.sent[0]?.text ?? ''), {
+      source: URI,
+      ranges: [{ pageRange: '1-3' }, { pageRange: '4' }],
+      options: {},
+      output: 'json',
+    })
+  })
+
   test('unknown options reach the server', async () => {
     const server = new FakeServer(problem(422, 'validation_error'))
     const typo = { pgae: 2 }

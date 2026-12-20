@@ -15,8 +15,10 @@ import {
   renderResponse,
   type ScreenshotOptions,
   type ScreenshotResponse,
+  type SplitResponse,
   type StatusResponse,
   screenshotResponse,
+  splitResponse,
   type ThumbnailOptions,
   type ThumbnailResponse,
   type Traced,
@@ -52,6 +54,11 @@ export type RenderParams = Partial<RenderOptions> & UploadParams & DestinationPa
 export type ThumbnailParams = Partial<ThumbnailOptions> & UploadParams & DestinationParams & RequestParams
 export type ScreenshotParams = Partial<ScreenshotOptions> & DestinationParams & RequestParams
 export type ConvertParams = ConvertOptions & UploadParams & DestinationParams & RequestParams
+export type SplitParams = {
+  /** Pages of each PDF, from 1 (`'1-3,7'`), always taken in document order; ranges may overlap and repeat */
+  ranges: readonly string[]
+} & UploadParams &
+  RequestParams
 export type InspectParams = UploadParams & RequestParams
 
 /**
@@ -92,6 +99,12 @@ export class Papyrus {
   /** The document in another format of its family (document, spreadsheet, presentation) or in `pdf` */
   async convert(input: wire.Input, params: ConvertParams): Promise<ConvertResponse> {
     return this.#send(wire.operationCall('/v1/convert', convertResponse, input, params), params)
+  }
+
+  /** One PDF per page range of a PDF, in `ranges` order */
+  async split(input: wire.Input, { ranges, ...params }: SplitParams): Promise<SplitResponse> {
+    const fields = { ranges: ranges.map((pageRange) => ({ pageRange })) }
+    return this.#send(wire.operationCall('/v1/split', splitResponse, input, params, fields), params)
   }
 
   /** Detected format and checks of a document, without processing it */

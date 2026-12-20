@@ -150,6 +150,10 @@ export type Source = z.infer<typeof source>
 /** The primary artifact, read with `text()` or `bytes()`; without content when it was written to a destination */
 export type Result = z.infer<typeof result>
 
+export const splitResult = z.extend(result, { pageRange: z.string() })
+/** One file of a split, `pageRange` as normalized by the server */
+export type SplitResult = z.infer<typeof splitResult>
+
 // - - - Options
 
 export const chunkingOptions = z.object({
@@ -196,6 +200,8 @@ export const convertOptions = z.object({ format: convertFormat })
 
 export const inspectOptions = z.object({})
 
+export const splitOptions = z.object({})
+
 /** Token budget of every chunk, tokens of overlap between prose chunks, and the tokenizer counting them */
 export type ChunkingOptions = z.infer<typeof chunkingOptions>
 /**
@@ -210,6 +216,7 @@ export type RenderOptions = z.infer<typeof renderOptions>
 export type ScreenshotOptions = z.infer<typeof screenshotOptions>
 export type ConvertOptions = z.infer<typeof convertOptions>
 export type InspectOptions = z.infer<typeof inspectOptions>
+export type SplitOptions = z.infer<typeof splitOptions>
 
 // - - - Responses
 
@@ -308,6 +315,7 @@ export const thumbnailResponse = z.object({ source, result, options: thumbnailOp
 export const renderResponse = z.object({ source, result, options: renderOptions })
 export const screenshotResponse = z.object({ source, result, options: screenshotOptions })
 export const convertResponse = z.object({ source, result, options: convertOptions })
+export const splitResponse = z.object({ source, options: splitOptions, results: z.array(splitResult) })
 export const inspectResponse = z.object({ source, options: inspectOptions, checks: inspectChecks })
 export const statusResponse = z.object({ status: z.literal('ok') })
 
@@ -329,6 +337,8 @@ export type ThumbnailResponse = z.infer<typeof thumbnailResponse> & Traced
 export type RenderResponse = z.infer<typeof renderResponse> & Traced
 export type ScreenshotResponse = z.infer<typeof screenshotResponse> & Traced
 export type ConvertResponse = z.infer<typeof convertResponse> & Traced
+/** `results` has one PDF per range, in request order */
+export type SplitResponse = z.infer<typeof splitResponse> & Traced
 export type InspectResponse = z.infer<typeof inspectResponse> & Traced
 export type StatusResponse = z.infer<typeof statusResponse>
 
@@ -355,6 +365,7 @@ export const PROBLEM_CODES = [
   'processing_failed',
   'processing_timeout',
   'queue_full',
+  'result_too_large',
   'source_fetch_failed',
   'source_forbidden',
   'source_not_found',

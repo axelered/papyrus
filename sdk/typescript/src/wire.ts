@@ -110,14 +110,16 @@ export interface OperationOptions {
   signal?: AbortSignal | undefined
 }
 
-/** Every field that is not the client's is an option of the operation, so typos reach the server and are its 422 */
+/** Every field that is not the client's is an option of the operation, so typos reach the server and are its 422; `fields` sit next to `options` */
 export function operationCall<T>(
   path: string,
   schema: z.ZodMiniType<T>,
   input: Input,
   { filename, destination, timeout: _timeout, signal: _signal, ...options }: OperationOptions,
+  fields: Record<string, unknown> = {},
 ): Call<T> {
   const body = {
+    ...fields,
     options,
     // undefined fields are not sent: defaults belong to the server, and inspect has no output
     output: path === '/v1/inspect' ? undefined : 'json',

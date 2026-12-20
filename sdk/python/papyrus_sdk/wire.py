@@ -3,7 +3,7 @@ import json
 import os
 import random
 import stat
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -183,10 +183,12 @@ def op_call(
     target: str | Locator | Upload,
     options: dict[str, Any],
     destination: str | Locator | None = None,
+    **fields: Any,
 ) -> Call[M]:
-    """Only options that are set are sent, defaults belong to the server"""
+    """Only options that are set are sent, defaults belong to the server; `fields` sit next to `options`"""
     body: dict[str, Any] = {
-        'options': {to_camel(name): _wire(value) for name, value in options.items() if value is not None}
+        **fields,
+        'options': {to_camel(name): _wire(value) for name, value in options.items() if value is not None},
     }
     if path != '/v1/inspect':
         body['output'] = 'json'
@@ -195,6 +197,13 @@ def op_call(
     if isinstance(target, Upload):
         return Call('POST', path, model, body, target)
     return Call('POST', path, model, {'source': _wire(target), **body})
+
+
+def page_ranges(ranges: Sequence[str]) -> list[dict[str, str]]:
+    # a string is a sequence too: '1-3' would become one range per character
+    if isinstance(ranges, str):
+        raise TypeError("ranges is a list of page ranges, e.g. ['1-3', '4-17']")
+    return [{'pageRange': item} for item in ranges]
 
 
 def _wire(value: Any) -> Any:

@@ -241,6 +241,13 @@ class Result(FileInfo):
         return self.content
 
 
+class SplitResult(Result):
+    """One file of a split"""
+
+    page_range: str
+    """Pages of the source in this file, normalized by the server (`8, 1-3` is `1-3,8`)"""
+
+
 class ChunkingOptions(ApiModel):
     """Only the fields set here are sent, the server applies its own defaults"""
 
@@ -291,6 +298,10 @@ class ScreenshotOptions(ApiModel):
 
 class ConvertOptions(ApiModel):
     format: ConvertFormat
+
+
+class SplitOptions(ApiModel):
+    pass
 
 
 class InspectOptions(ApiModel):
@@ -430,6 +441,12 @@ class ScreenshotResponse(OpResponse):
 
 class ConvertResponse(OpResponse):
     options: ConvertOptions
+
+
+class SplitResponse(OpModel):
+    options: SplitOptions
+    results: list[SplitResult]
+    """One PDF per range, in request order"""
 
 
 class InspectResponse(OpModel):
