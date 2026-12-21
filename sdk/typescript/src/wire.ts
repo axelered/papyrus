@@ -153,6 +153,9 @@ function isMergeSource(item: unknown): item is MergeSource {
   return typeof item === 'object' && item !== null && 'input' in item
 }
 
+// operations that produce no file and refuse `output`
+const NO_RESULT = new Set(['/v1/inspect', '/v1/form-fields'])
+
 /** `uploads` by part name, referenced in `fields` */
 function documentCall<T>(
   path: string,
@@ -164,8 +167,8 @@ function documentCall<T>(
   const body = {
     ...fields,
     options,
-    // undefined fields are not sent: defaults belong to the server, and inspect has no output
-    output: path === '/v1/inspect' ? undefined : 'json',
+    // undefined fields are not sent: defaults belong to the server, and some operations have no output
+    output: NO_RESULT.has(path) ? undefined : 'json',
     destination,
   }
   if (uploads.size === 0) return { method: 'POST', path, schema, body: JSON.stringify(body) }

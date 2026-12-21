@@ -22,8 +22,9 @@ const IGNORED = new Set([
   'additionalProperties',
   'default',
 ])
-// request envelopes (wire.ts builds them, `MergeSource` from any input) and `GET /`, which the client does not call
-const NOT_MIRRORED = new Set(['HelloResponse', 'MergeSource', 'OutputMode'])
+// request envelopes and the values in them (wire.ts builds them, `MergeSource` from any input) and `GET /`, which the
+// client does not call
+const NOT_MIRRORED = new Set(['FormText', 'FormValue', 'HelloResponse', 'MergeSource', 'OutputMode'])
 
 const MIRRORS = new Map(
   Object.entries(models).flatMap(([name, value]) => {
@@ -135,10 +136,12 @@ const DESTINATION: {
   split: false,
   merge: true,
   inspect: false,
+  formFields: false,
+  fill: true,
 }
 
 // what the client keeps for itself among the parameters of an operation
-const CLIENT_FIELDS = ['ranges', 'filename', 'destination', 'timeout', 'signal']
+const CLIENT_FIELDS = ['ranges', 'values', 'filename', 'destination', 'timeout', 'signal']
 
 test('every operation has a method', () => {
   const operations = Object.keys(paths).filter((path) => path.startsWith('/v1/'))
@@ -146,7 +149,7 @@ test('every operation has a method', () => {
 
   assert.deepEqual(
     Object.keys(DESTINATION)
-      .map((name) => `/v1/${name}`)
+      .map((name) => `/v1/${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`)
       .sort(),
     operations.sort(),
   )
@@ -158,12 +161,12 @@ describe('requests match', () => {
     test(name, () => {
       const prefix = name.charAt(0).toUpperCase() + name.slice(1)
       const { properties } = component(`${prefix}Request`)
-      const options = component(`${prefix}Options`).properties
+      const { properties: options = {} } = component(`${prefix}Options`)
       assert.ok(isRecord(properties) && isRecord(options) && isRecord(properties.options))
 
       assert.equal(properties.options.$ref, `#/components/schemas/${prefix}Options`)
       assert.equal('destination' in properties, destination, 'update src/client.ts')
-      const envelope = new Set(['source', 'sources', 'options', 'output', 'destination', 'ranges'])
+      const envelope = new Set(['source', 'sources', 'options', 'output', 'destination', 'ranges', 'values'])
       assert.deepEqual(
         Object.keys(properties).filter((field) => !envelope.has(field)),
         [],

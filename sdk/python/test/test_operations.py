@@ -14,6 +14,9 @@ from papyrus_sdk import (
     Encoding,
     Fit,
     FormatGroup,
+    FormFieldBox,
+    FormFieldKind,
+    FormFieldOption,
     HeaderBlock,
     ImageFormat,
     ImageMode,
@@ -25,7 +28,7 @@ from papyrus_sdk import (
     TextBlock,
     Tokenizer,
 )
-from support import BINARY, CSV, HTML, JPEG, PNG, RTF, WEBP, pdf
+from support import BINARY, CSV, HTML, JPEG, PNG, RTF, WEBP, form, pdf
 
 PAGE = (200, 100)
 
@@ -242,6 +245,48 @@ def test_merge_errors_name_the_document(sdk: Papyrus):
 
     assert (error.value.status, error.value.code) == (422, 'page_out_of_range')
     assert error.value.detail and error.value.detail.startswith('sources[1]: ')
+
+
+def test_form_fields(sdk: Papyrus):
+    response = sdk.form_fields(form(), filename='job.pdf')
+
+    assert (response.source.name, response.source.page_count) == ('job.pdf', 1)
+    assert [(field.name, field.kind, field.value) for field in response.form_fields] == [
+        ('name', FormFieldKind.TEXT, None),
+        ('privacy', FormFieldKind.CHECKBOX, False),
+        ('languages', FormFieldKind.MULTI_CHOICE, []),
+    ]
+    assert response.form_fields[0].boxes == [FormFieldBox(page_index=0, bbox=(0.1, 0.1, 0.6, 0.3))]
+    assert response.form_fields[2].options[0] == FormFieldOption(value='en', label='English')
+    assert response.request_id
+
+
+def test_fill(sdk: Papyrus, tmp_path: Path):
+    values = {'name': 'Ada Lovelace', 'privacy': True, 'languages': ['en', 'fr']}
+
+    response = sdk.fill(form(), filename='job.pdf', values=values)
+
+    assert (response.result.name, response.options.flatten) == ('job-filled.pdf', False)
+    path = response.result.save(tmp_path / 'ada.pdf')
+    assert {field.name: field.value for field in sdk.form_fields(path).form_fields} == values
+
+
+def test_fill_flattened(sdk: Papyrus):
+    response = sdk.fill(form(), values={'name': 'Ada Lovelace'}, flatten=True)
+
+    assert response.options.flatten is True
+    assert 'Ada Lovelace' in sdk.markdown(response.result.data, filename='ada.pdf', read_mode='text').result.text
+    with pytest.raises(APIError) as error:
+        sdk.form_fields(response.result.data)
+    assert (error.value.status, error.value.code) == (422, 'unsupported_form')
+
+
+def test_fill_refuses_values_the_form_does_not_take(sdk: Papyrus):
+    with pytest.raises(APIError) as error:
+        sdk.fill(form(), values={'name': True, 'surname': 'Lovelace'})
+
+    assert (error.value.status, error.value.code) == (422, 'invalid_form_values')
+    assert error.value.detail and '`name`' in error.value.detail and '`surname`' in error.value.detail
 
 
 def test_inspect(sdk: Papyrus):

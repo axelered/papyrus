@@ -166,6 +166,37 @@ describe('requests', () => {
     for (const result of results) assert.throws(() => bytes(result), TypeError)
   })
 
+  test('fill sends the values as they are', async () => {
+    const server = new FakeServer(problem(422, 'validation_error'))
+    const values = { name: '', privacy: false, languages: [], 'applicant.home_city': 'Rome' }
+
+    await apiError(server.client().fill(URI, { values, destination: 's3://prod/ada.pdf', timeout: 1000 }))
+    await apiError(server.client().fill(new Blob(['%PDF']), { values: {}, flatten: false, filename: 'a.pdf' }))
+
+    assert.deepEqual(JSON.parse(server.sent[0]?.text ?? ''), {
+      source: URI,
+      values,
+      options: {},
+      output: 'json',
+      destination: 's3://prod/ada.pdf',
+    })
+    const form = await formOf(server.sent[1])
+    assert.deepEqual(JSON.parse(String(form.get('metadata'))), {
+      values: {},
+      options: { flatten: false },
+      output: 'json',
+    })
+  })
+
+  test('form fields sends no output', async () => {
+    const server = new FakeServer(problem(422, 'unsupported_form'))
+
+    await apiError(server.client().formFields(URI))
+
+    assert.equal(server.sent[0]?.url, 'http://papyrus/v1/form-fields')
+    assert.deepEqual(JSON.parse(server.sent[0]?.text ?? ''), { source: URI, options: {} })
+  })
+
   test('merge sends every input form in order', async () => {
     const server = new FakeServer(problem(422, 'validation_error'))
     const located: S3Locator = { type: 's3', connector: 'prod', bucket: 'docs', key: 'd.pdf' }

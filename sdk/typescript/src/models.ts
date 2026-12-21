@@ -25,6 +25,15 @@ export const formatGroup = z.enum([
   'image',
   'unknown',
 ])
+export const formFieldKind = z.enum([
+  'text',
+  'checkbox',
+  'radio',
+  'choice',
+  'editable_choice',
+  'multi_choice',
+  'signature',
+])
 export const chunkKind = z.enum(['text', 'table', 'code'])
 export const codeLanguage = z.enum([
   'python',
@@ -54,6 +63,8 @@ export const codeLanguage = z.enum([
   'hcl',
 ])
 
+/** What a form field takes in a fill, `signature` takes nothing */
+export type FormFieldKind = z.infer<typeof formFieldKind>
 /** Raster output */
 export type ImageFormat = z.infer<typeof imageFormat>
 /** How a page fills the thumbnail box */
@@ -217,6 +228,9 @@ export const inspectOptions = z.object({})
 export const splitOptions = z.object({})
 export const mergeOptions = z.object({})
 
+export const formFieldsOptions = z.object({})
+export const fillOptions = z.object({ flatten: z.boolean() })
+
 /** Token budget of every chunk, tokens of overlap between prose chunks, and the tokenizer counting them */
 export type ChunkingOptions = z.infer<typeof chunkingOptions>
 /**
@@ -233,11 +247,29 @@ export type ConvertOptions = z.infer<typeof convertOptions>
 export type InspectOptions = z.infer<typeof inspectOptions>
 export type SplitOptions = z.infer<typeof splitOptions>
 export type MergeOptions = z.infer<typeof mergeOptions>
+export type FormFieldsOptions = z.infer<typeof formFieldsOptions>
+/** `flatten` turns the form fields into page content, the result has no form left */
+export type FillOptions = z.infer<typeof fillOptions>
 
 // - - - Responses
 
 export const inspectChecks = z.object({
   extensionMatch: z.optional(z.boolean()),
+})
+
+export const formFieldOption = z.object({ value: z.string(), label: z.string() })
+
+export const formFieldBox = z.object({
+  pageIndex: z.int(),
+  bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+})
+
+export const formField = z.object({
+  name: z.string(),
+  kind: formFieldKind,
+  value: z.optional(z.union([z.string(), z.boolean(), z.array(z.string())])),
+  options: z.array(formFieldOption),
+  boxes: z.array(formFieldBox),
 })
 
 export const chunk = z.object({
@@ -334,6 +366,8 @@ export const convertResponse = z.object({ source, result, options: convertOption
 export const splitResponse = z.object({ source, options: splitOptions, results: z.array(splitResult) })
 export const mergeResponse = z.object({ sources: z.array(mergedSource), options: mergeOptions, result })
 export const inspectResponse = z.object({ source, options: inspectOptions, checks: inspectChecks })
+export const formFieldsResponse = z.object({ source, options: formFieldsOptions, formFields: z.array(formField) })
+export const fillResponse = z.object({ source, result, options: fillOptions })
 export const statusResponse = z.object({ status: z.literal('ok') })
 
 export interface Traced {
@@ -343,6 +377,15 @@ export interface Traced {
 
 /** Every check is true when passed, false when failed and undefined when it does not apply */
 export type InspectChecks = z.infer<typeof inspectChecks>
+/** `value` is what a fill takes, `label` what the form displays */
+export type FormFieldOption = z.infer<typeof formFieldOption>
+/** `pageIndex` counts from 0, `bbox` is `[x1, y1, x2, y2]` as fractions of the page as shown, from its top left */
+export type FormFieldBox = z.infer<typeof formFieldBox>
+/**
+ * `name` is the full name (`applicant.address.zip`), the key of its value in a fill, and `value` is undefined when the
+ * field holds none. `options` are the buttons of a radio group or the options of a choice, `boxes` the places it shows
+ */
+export type FormField = z.infer<typeof formField>
 /**
  * `start` and `end` (exclusive) locate the chunk in the Markdown, overlap not included. `slide` is set for pptx and every
  * presentation read with `ocr`, `page` is where the chunk starts in the other documents read with `ocr`
@@ -358,6 +401,9 @@ export type ConvertResponse = z.infer<typeof convertResponse> & Traced
 export type SplitResponse = z.infer<typeof splitResponse> & Traced
 export type MergeResponse = z.infer<typeof mergeResponse> & Traced
 export type InspectResponse = z.infer<typeof inspectResponse> & Traced
+/** `formFields` is in form order */
+export type FormFieldsResponse = z.infer<typeof formFieldsResponse> & Traced
+export type FillResponse = z.infer<typeof fillResponse> & Traced
 export type StatusResponse = z.infer<typeof statusResponse>
 
 // - - - Problems
@@ -370,6 +416,7 @@ export const PROBLEM_CODES = [
   'http_error',
   'image_too_large',
   'internal_error',
+  'invalid_form_values',
   'location_forbidden',
   'method_not_allowed',
   'not_found',
@@ -392,6 +439,7 @@ export const PROBLEM_CODES = [
   'unauthorized',
   'unknown_connector',
   'unreadable_file',
+  'unsupported_form',
   'unsupported_format',
   'unsupported_media_type',
   'unsupported_uri',

@@ -148,6 +148,38 @@ def test_split_takes_a_list_of_ranges():
     assert server.requests == []
 
 
+def test_fill_sends_the_values_as_they_are():
+    server = Server(problem(422, 'validation_error'))
+    values = {'name': '', 'privacy': False, 'languages': [], 'applicant.home_city': 'Rome'}
+
+    with pytest.raises(APIError):
+        _papyrus(server).fill(URL, values=values, destination='s3://prod/ada.pdf')
+    with pytest.raises(APIError):
+        _papyrus(server).fill(b'%PDF', values={}, flatten=False)
+
+    assert json.loads(server.requests[0].content) == {
+        'source': URL,
+        'values': values,
+        'options': {},
+        'output': 'json',
+        'destination': 's3://prod/ada.pdf',
+    }
+    metadata, files = _multipart(server.requests[1])
+    assert metadata == {'values': {}, 'options': {'flatten': False}, 'output': 'json'}
+    assert files == {'file': ('file', b'%PDF')}
+
+
+def test_form_fields_sends_no_output():
+    server = Server(problem(422, 'unsupported_form'))
+
+    with pytest.raises(APIError):
+        _papyrus(server).form_fields(URL)
+
+    [request] = server.requests
+    assert request.url.path == '/v1/form-fields'
+    assert json.loads(request.content) == {'source': URL, 'options': {}}
+
+
 def _multipart(request: httpx.Request) -> tuple[dict[str, Any], dict[str, tuple[str, bytes]]]:
     """The metadata and the file parts, by name, of a multipart request"""
     raw = b'Content-Type: ' + request.headers['content-type'].encode() + b'\r\n\r\n' + request.content

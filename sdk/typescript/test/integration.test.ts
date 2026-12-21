@@ -17,11 +17,14 @@ const PDF = pdf(2)
 /** Blank pages of 200x100 points */
 function pdf(pages: number): Uint8Array {
   const kids = Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`).join(' ')
-  const objects = [
+  return documentOf([
     '<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`,
     ...Array.from({ length: pages }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] >>'),
-  ]
+  ])
+}
+
+function documentOf(objects: string[]): Uint8Array {
   let body = '%PDF-1.4\n'
   const offsets = objects.map((object, i) => {
     const offset = body.length
@@ -31,6 +34,21 @@ function pdf(pages: number): Uint8Array {
   const xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.join('')}`
   const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`
   return new TextEncoder().encode(body + xref + trailer)
+}
+
+/** One page with an empty text field, checkbox and list */
+function form(): Uint8Array {
+  const font = '<< /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>'
+  const widget = '/Type /Annot /Subtype /Widget /F 4 /P 3 0 R'
+  return documentOf([
+    `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R 6 0 R] /DA (/Helv 10 Tf 0 g) /DR ${font} >> >>`,
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Annots [4 0 R 5 0 R 6 0 R] >>',
+    `<< ${widget} /T (name) /FT /Tx /Rect [20 70 120 90] >>`,
+    `<< ${widget} /T (privacy) /FT /Btn /Rect [20 50 30 60] /AS /Off /AP << /N << /Yes 7 0 R /Off 7 0 R >> >> >>`,
+    `<< ${widget} /T (languages) /FT /Ch /Ff 2097152 /Rect [20 10 120 40] /Opt [[(en) (English)] [(fr) (French)]] >>`,
+    '<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length 0 >>\nstream\n\nendstream',
+  ])
 }
 
 function magic(content: Uint8Array): string {
@@ -175,6 +193,41 @@ describe('operations', () => {
     assert.equal(magic(bytes(result)), '%PDF')
   })
 
+  test('form fields of an upload', async () => {
+    const { source, formFields } = await client.formFields(form(), { filename: 'job.pdf' })
+
+    assert.deepEqual([source.name, source.pageCount], ['job.pdf', 1])
+    const [name, privacy, languages] = formFields
+    assert.deepEqual(name, {
+      name: 'name',
+      kind: 'text',
+      options: [],
+      boxes: [{ pageIndex: 0, bbox: [0.1, 0.1, 0.6, 0.3] }],
+    })
+    assert.deepEqual([privacy?.kind, privacy?.value], ['checkbox', false])
+    assert.deepEqual([languages?.kind, languages?.value], ['multi_choice', []])
+    assert.deepEqual(languages?.options[0], { value: 'en', label: 'English' })
+  })
+
+  test('fill of an upload', async () => {
+    const values = { name: 'Ada Lovelace', privacy: true, languages: ['en', 'fr'] }
+
+    const { result, options } = await client.fill(form(), { filename: 'job.pdf', values })
+
+    assert.deepEqual([result.name, options], ['job-filled.pdf', { flatten: false }])
+    const { formFields } = await client.formFields(bytes(result))
+    assert.deepEqual(Object.fromEntries(formFields.map(({ name, value }) => [name, value])), values)
+  })
+
+  test('fill flattened', async () => {
+    const { result, options } = await client.fill(form(), { values: { name: 'Ada Lovelace' }, flatten: true })
+
+    assert.deepEqual(options, { flatten: true })
+    const doc = await client.markdown(bytes(result), { filename: 'ada.pdf', readMode: 'text' })
+    assert.match(text(doc.result), /Ada Lovelace/)
+    await assert.rejects(client.formFields(bytes(result)), { status: 422, code: 'unsupported_form' })
+  })
+
   test('inspect of a file on disk', async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'papyrus-'))
     t.after(() => rm(dir, { recursive: true }))
@@ -200,6 +253,12 @@ describe('errors', () => {
       'unknown_connector',
     ],
     ['a merge past the end', () => client.merge([PDF, { input: PDF, pageRange: '3' }]), 422, 'page_out_of_range'],
+    [
+      'a value the form does not take',
+      () => client.fill(form(), { values: { surname: 'Lovelace' } }),
+      422,
+      'invalid_form_values',
+    ],
     ['an invalid option', () => client.render(PDF, { page: 0 }), 422, 'validation_error'],
     ['an unknown option', () => client.render(PDF, { pgae: 1 } as object), 422, 'validation_error'],
     [

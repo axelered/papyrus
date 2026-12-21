@@ -1,5 +1,5 @@
 from asyncio import sleep as async_sleep
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from time import sleep
 from types import TracebackType
 from typing import Any, Literal, Self, TypeVar
@@ -13,7 +13,9 @@ from papyrus_sdk.models import (
     ChunkingOptions,
     ConvertFormat,
     ConvertResponse,
+    FillResponse,
     Fit,
+    FormFieldsResponse,
     ImageFormat,
     ImageMode,
     InspectResponse,
@@ -38,6 +40,7 @@ ImageModeName = ImageMode | Literal['omit', 'embed']
 FitName = Fit | Literal['contain', 'cover']
 ConvertFormatName = ConvertFormat | Literal['pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'html', 'txt', 'csv']
 WaitUntilName = WaitUntil | Literal['load', 'domcontentloaded', 'networkidle']
+FormValue = str | bool | list[str]
 Timeout = float | httpx.Timeout
 
 
@@ -248,6 +251,43 @@ class Papyrus:
         """Detected format and checks of a document, without processing it"""
         target = wire.resolve_input(document, source, file, filename, disk=True)
         return self._send(wire.op_call('/v1/inspect', InspectResponse, target, {}), timeout)
+
+    def form_fields(
+        self,
+        document: wire.File | Locator | None = None,
+        /,
+        *,
+        source: str | Locator | None = None,
+        file: wire.File | None = None,
+        filename: str | None = None,
+        timeout: Timeout | None = None,
+    ) -> FormFieldsResponse:
+        """The fields of a PDF form, with their values, options and places on the pages"""
+        target = wire.resolve_input(document, source, file, filename, disk=True)
+        return self._send(wire.op_call('/v1/form-fields', FormFieldsResponse, target, {}), timeout)
+
+    def fill(
+        self,
+        document: wire.File | Locator | None = None,
+        /,
+        *,
+        source: str | Locator | None = None,
+        file: wire.File | None = None,
+        filename: str | None = None,
+        values: Mapping[str, FormValue],
+        flatten: bool | None = None,
+        destination: str | Locator | None = None,
+        timeout: Timeout | None = None,
+    ) -> FillResponse:
+        """The PDF with `values` in its form fields, by the full names `form_fields` lists
+
+        A text, a choice and a radio group take a string, a checkbox a bool and a multiple choice a list. Nothing is
+        filled unless every value fits its field. `flatten` turns the form into page content.
+        """
+        target = wire.resolve_input(document, source, file, filename, disk=True)
+        options = {'flatten': flatten}
+        call = wire.op_call('/v1/fill', FillResponse, target, options, destination, values=dict(values))
+        return self._send(call, timeout)
 
     def health(self) -> StatusResponse:
         """Raises unless the server is up; a public route, the API key is not verified"""
@@ -490,6 +530,43 @@ class AsyncPapyrus:
         """Detected format and checks of a document, without processing it"""
         target = wire.resolve_input(document, source, file, filename, disk=False)
         return await self._send(wire.op_call('/v1/inspect', InspectResponse, target, {}), timeout)
+
+    async def form_fields(
+        self,
+        document: str | bytes | Locator | None = None,
+        /,
+        *,
+        source: str | Locator | None = None,
+        file: bytes | None = None,
+        filename: str | None = None,
+        timeout: Timeout | None = None,
+    ) -> FormFieldsResponse:
+        """The fields of a PDF form, with their values, options and places on the pages"""
+        target = wire.resolve_input(document, source, file, filename, disk=False)
+        return await self._send(wire.op_call('/v1/form-fields', FormFieldsResponse, target, {}), timeout)
+
+    async def fill(
+        self,
+        document: str | bytes | Locator | None = None,
+        /,
+        *,
+        source: str | Locator | None = None,
+        file: bytes | None = None,
+        filename: str | None = None,
+        values: Mapping[str, FormValue],
+        flatten: bool | None = None,
+        destination: str | Locator | None = None,
+        timeout: Timeout | None = None,
+    ) -> FillResponse:
+        """The PDF with `values` in its form fields, by the full names `form_fields` lists
+
+        A text, a choice and a radio group take a string, a checkbox a bool and a multiple choice a list. Nothing is
+        filled unless every value fits its field. `flatten` turns the form into page content.
+        """
+        target = wire.resolve_input(document, source, file, filename, disk=False)
+        options = {'flatten': flatten}
+        call = wire.op_call('/v1/fill', FillResponse, target, options, destination, values=dict(values))
+        return await self._send(call, timeout)
 
     async def health(self) -> StatusResponse:
         """Raises unless the server is up; a public route, the API key is not verified"""

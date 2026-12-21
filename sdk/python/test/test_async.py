@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 from papyrus_sdk import APIError, AsyncPapyrus, ConnectionFailed, MergeSource, TimedOut
-from support import CSV, HTML, JPEG, WEBP, Server, pdf, problem
+from support import CSV, HTML, JPEG, WEBP, Server, form, pdf, problem
 
 pytestmark = pytest.mark.anyio
 
@@ -31,6 +31,8 @@ async def test_operations(async_sdk: AsyncPapyrus):
     inspected = await async_sdk.inspect(CSV, filename='data.csv')
     merged = await async_sdk.merge([pdf(PAGE), MergeSource(pdf(PAGE, PAGE), page_range='2')])
     converted = await async_sdk.convert(HTML, filename='report.html', format='pdf')
+    filled = await async_sdk.fill(form(), values={'name': 'Ada'})
+    fields = await async_sdk.form_fields(filled.result.data)
 
     assert markdown.result.text.startswith('# Report') and markdown.source.name == 'rapporto è.html'
     assert (rendered.result.width, rendered.result.mime_type) == (100, 'image/jpeg')
@@ -39,6 +41,7 @@ async def test_operations(async_sdk: AsyncPapyrus):
     assert inspected.source.label == 'csv' and inspected.request_id
     assert [source.page_count for source in merged.sources] == [1, 2] and merged.result.page_count == 2
     assert converted.result.name == 'report.pdf' and converted.result.data.startswith(b'%PDF-')
+    assert [field.value for field in fields.form_fields] == ['Ada', False, []]
 
 
 async def test_problems_become_api_errors(async_sdk: AsyncPapyrus):

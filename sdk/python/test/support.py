@@ -21,6 +21,30 @@ def pdf(*sizes: tuple[int, int]) -> bytes:
         f'<< /Type /Pages /Kids [{kids}] /Count {len(sizes)} >>',
         *(f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] >>' for w, h in sizes),
     ]
+    return _document(objects)
+
+
+def form() -> bytes:
+    """One page PDF form with an empty text field, checkbox and list"""
+    font = '<< /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>'
+    widget = '/Type /Annot /Subtype /Widget /F 4 /P 3 0 R'
+    return _document(
+        [
+            '<< /Type /Catalog /Pages 2 0 R '
+            f'/AcroForm << /Fields [4 0 R 5 0 R 6 0 R] /DA (/Helv 10 Tf 0 g) /DR {font} >> >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Annots [4 0 R 5 0 R 6 0 R] >>',
+            f'<< {widget} /T (name) /FT /Tx /Rect [20 70 120 90] >>',
+            f'<< {widget} /T (privacy) /FT /Btn /Rect [20 50 30 60] /AS /Off '
+            '/AP << /N << /Yes 7 0 R /Off 7 0 R >> >> >>',
+            f'<< {widget} /T (languages) /FT /Ch /Ff 2097152 /Rect [20 10 120 40] '
+            '/Opt [[(en) (English)] [(fr) (French)]] >>',
+            '<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length 0 >>\nstream\n\nendstream',
+        ]
+    )
+
+
+def _document(objects: list[str]) -> bytes:
     body, offsets = '%PDF-1.4\n', []
     for i, item in enumerate(objects):
         offsets.append(f'{len(body):010d} 00000 n \n')

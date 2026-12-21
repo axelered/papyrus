@@ -6,12 +6,13 @@ from typing import Any, Literal, get_args, get_origin, get_type_hints
 
 import pytest
 from papyrus_sdk import AsyncPapyrus, MergeSource, Papyrus, models
-from pydantic.alias_generators import to_camel
+from pydantic.alias_generators import to_camel, to_pascal
 
 # facts of the schema the client does not mirror: bounds are the server's, texts are not part of the contract
 _IGNORED = {'title', 'description', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'additionalProperties'}
-# request envelopes (wire.py builds them, `MergeSource` from any input form) and `GET /`, which the SDK does not call
-_NOT_MIRRORED = {'HelloResponse', 'MergeSource', 'OutputMode'}
+# request envelopes and the values in them (wire.py builds them, `MergeSource` from any input form) and `GET /`, which
+# the SDK does not call
+_NOT_MIRRORED = {'FormText', 'FormValue', 'HelloResponse', 'MergeSource', 'OutputMode'}
 
 MODELS = {
     name: value
@@ -96,7 +97,7 @@ def test_models_match(components: dict[str, Any], name: str):
     assert set(mine.get('required', [])) == set(theirs.get('required', []))
 
 
-OPS = ['markdown', 'render', 'thumbnail', 'screenshot', 'convert', 'split', 'merge', 'inspect']
+OPS = ['markdown', 'render', 'thumbnail', 'screenshot', 'convert', 'split', 'merge', 'inspect', 'form_fields', 'fill']
 # how a document is passed and the call itself, not options of the operation
 _INPUT = {'document', 'documents', 'source', 'file', 'filename', 'url', 'timeout'}
 
@@ -108,18 +109,21 @@ def _parameters(operation: str) -> set[str]:
 def test_every_operation_has_a_method(openapi: dict[str, Any]):
     paths = openapi['paths']
 
-    assert {path for path in paths if path.startswith('/v1/')} == {f'/v1/{operation}' for operation in OPS}
+    assert {path for path in paths if path.startswith('/v1/')} == {
+        f'/v1/{operation.replace("_", "-")}' for operation in OPS
+    }
 
 
 @pytest.mark.parametrize('operation', OPS)
 def test_parameters_match_the_request(components: dict[str, Any], operation: str):
-    request = components[f'{operation.capitalize()}Request']['properties']
-    options = components[f'{operation.capitalize()}Options']['properties']
-    expected = set(options) | ({'destination', 'ranges'} & set(request))
+    prefix = to_pascal(operation)
+    request = components[f'{prefix}Request']['properties']
+    options = components[f'{prefix}Options'].get('properties', {})
+    expected = set(options) | ({'destination', 'ranges', 'values'} & set(request))
 
     assert {to_camel(name) for name in _parameters(operation)} == expected, 'update sdk/python/papyrus_sdk/client.py'
     # `output` is fixed to json, everything else of the envelope has a parameter
-    assert set(request) <= {'source', 'sources', 'options', 'output', 'destination', 'ranges'}
+    assert set(request) <= {'source', 'sources', 'options', 'output', 'destination', 'ranges', 'values'}
 
 
 def test_merge_sources_match(components: dict[str, Any]):

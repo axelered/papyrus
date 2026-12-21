@@ -4,6 +4,12 @@ import {
   type ConvertOptions,
   type ConvertResponse,
   convertResponse,
+  type FillOptions,
+  type FillResponse,
+  type FormField,
+  type FormFieldsResponse,
+  fillResponse,
+  formFieldsResponse,
   type InspectResponse,
   inspectResponse,
   type Locator,
@@ -66,6 +72,17 @@ export type SplitParams = {
   RequestParams
 export type MergeParams = DestinationParams & RequestParams
 export type InspectParams = UploadParams & RequestParams
+export type FormFieldsParams = UploadParams & RequestParams
+export type FillParams = {
+  /**
+   * The value of each form field to fill, by the full name `formFields` lists: a string for a text, a choice or a radio
+   * group, a boolean for a checkbox, a list for a multiple choice. Nothing is filled unless every value fits its field
+   */
+  values: Readonly<Record<string, NonNullable<FormField['value']>>>
+} & Partial<FillOptions> &
+  UploadParams &
+  DestinationParams &
+  RequestParams
 
 /**
  * Client of the Papyrus API
@@ -124,6 +141,16 @@ export class Papyrus {
   /** Detected format and checks of a document, without processing it */
   async inspect(input: wire.Input, params: InspectParams = {}): Promise<InspectResponse> {
     return this.#send(wire.operationCall('/v1/inspect', inspectResponse, input, params), params)
+  }
+
+  /** The fields of a PDF form, with their values, options and places on the pages */
+  async formFields(input: wire.Input, params: FormFieldsParams = {}): Promise<FormFieldsResponse> {
+    return this.#send(wire.operationCall('/v1/form-fields', formFieldsResponse, input, params), params)
+  }
+
+  /** The PDF with `values` in its form fields; `flatten` turns the form into page content */
+  async fill(input: wire.Input, { values, ...params }: FillParams): Promise<FillResponse> {
+    return this.#send(wire.operationCall('/v1/fill', fillResponse, input, params, { values }), params)
   }
 
   /** Rejects unless the server is up; a public route, the API key is not verified */

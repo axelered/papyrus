@@ -90,6 +90,18 @@ class FormatGroup(StrEnum):
     UNKNOWN = 'unknown'
 
 
+class FormFieldKind(StrEnum):
+    """What a form field takes in a fill, `signature` takes nothing"""
+
+    TEXT = 'text'
+    CHECKBOX = 'checkbox'
+    RADIO = 'radio'
+    CHOICE = 'choice'
+    EDITABLE_CHOICE = 'editable_choice'
+    MULTI_CHOICE = 'multi_choice'
+    SIGNATURE = 'signature'
+
+
 class ChunkKind(StrEnum):
     TEXT = 'text'
     TABLE = 'table'
@@ -333,6 +345,41 @@ class InspectOptions(ApiModel):
     pass
 
 
+class FormFieldsOptions(ApiModel):
+    pass
+
+
+class FillOptions(ApiModel):
+    flatten: bool = False
+    """The form fields became page content, the result has no form left"""
+
+
+class FormFieldOption(ApiModel):
+    value: str
+    """What a fill takes"""
+    label: str
+    """What the form displays"""
+
+
+class FormFieldBox(ApiModel):
+    page_index: int
+    """Position of the page in the document, from 0"""
+    bbox: tuple[float, float, float, float]
+    """`(x1, y1, x2, y2)` as fractions of the page as shown, from its top left"""
+
+
+class FormField(ApiModel):
+    name: str
+    """Full name (`applicant.address.zip`), the key of its value in a fill"""
+    kind: FormFieldKind
+    value: str | bool | list[str] | None = None
+    """As a fill takes it, None when the field holds none"""
+    options: list[FormFieldOption]
+    """Buttons of a radio group or options of a choice, empty for the other kinds"""
+    boxes: list[FormFieldBox]
+    """One per place the field shows, or per button of a radio group"""
+
+
 class InspectChecks(ApiModel):
     """Every check is True when passed, False when failed and None when it does not apply"""
 
@@ -487,6 +534,16 @@ class MergeResponse(TracedModel):
 class InspectResponse(OpModel):
     options: InspectOptions
     checks: InspectChecks
+
+
+class FormFieldsResponse(OpModel):
+    options: FormFieldsOptions
+    form_fields: list[FormField]
+    """In form order"""
+
+
+class FillResponse(OpResponse):
+    options: FillOptions
 
 
 class StatusResponse(ApiModel):

@@ -41,6 +41,8 @@ LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepali
 MAX_WAIT = 30.0
 _BACKOFF = 0.5
 _PROBLEM = 'application/problem+json'
+# operations that produce no file and refuse `output`
+_NO_RESULT = {'/v1/inspect', '/v1/form-fields'}
 
 
 @dataclass(frozen=True)
@@ -218,7 +220,7 @@ def _document_call(
         **fields,
         'options': {to_camel(name): _wire(value) for name, value in options.items() if value is not None},
     }
-    if path != '/v1/inspect':
+    if path not in _NO_RESULT:
         body['output'] = 'json'
     if destination is not None:
         body['destination'] = _wire(destination)
