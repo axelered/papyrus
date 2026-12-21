@@ -14,7 +14,7 @@ A stateless document API: each request runs one Operation on a Source, returning
 ## Requests
 
 **Operation**:
-One call to a public endpoint that reads a Source and yields a Result: markdown, Conversion, render, Thumbnail, Screenshot, Split, Merge or Inspection. A Merge reads several Sources, a Split yields several Results.
+One call to a public endpoint that reads a Source and yields a Result: markdown, Conversion, render, Thumbnail, Screenshot, Split, Merge, Inspection, Form Reading or Form Filling. A Merge reads several Sources, a Split yields several Results.
 _Avoid_: Job, task, endpoint (the HTTP route of an Operation); `op` only in code identifiers
 
 **Source**:
@@ -188,6 +188,18 @@ _Avoid_: Combine, concatenate
 Reading a Source's file facts and Checks without producing an Artifact.
 _Avoid_: Probe, validation, analysis
 
+**Form Field**:
+A fillable field of a PDF form, named by its full name: the names of its parents and its own, joined by dots.
+_Avoid_: Input, widget (one place a Form Field shows on a Page)
+
+**Form Reading**:
+Listing the Form Fields of a PDF Source, with their values, choices and boxes, without producing an Artifact.
+_Avoid_: Form detection (Detection is about formats), form extraction
+
+**Form Filling**:
+Writing values into the Form Fields of a PDF Source, optionally flattening them into Page content.
+_Avoid_: Form completion, autofill
+
 **Check**:
 A pass or fail answer about a Source in an Inspection, such as whether its extension matches its content.
 _Avoid_: Test, rule, validation
@@ -203,7 +215,7 @@ A capability with its own backend that Coordinators call: markdown, render, conv
 _Avoid_: Engine, worker (one process of a Service's pool)
 
 **Workspace**:
-The temporary directory a request works in, deleted when the request ends. Unrelated to the tenant Workspace of the IDP.
+The temporary directory a request works in, deleted when the request ends.
 _Avoid_: Temp dir, scratch, sandbox
 
 **Admission**:

@@ -11,7 +11,7 @@
 - **Explicit ranges only**, no "every N pages": the caller derives intervals from `source.pageCount`. Adding a mode later is not breaking.
 - **Explicit order in merge**, the order of `sources`, never file names.
 - **pikepdf (qpdf, MPL-2.0)** copies the pages. pdfium drops the form, and pypdf joins fields with the same name in two Sources and loses their values. pypdfium2 stays for rendering, which qpdf cannot do.
-- **One `PdfService` with its own pool**: the files are untrusted, so the work needs hardened workers, and a separate pool keeps a large merge from delaying thumbnails. Sized as convert, `max(1, processes // 2)`, timeout 120 s.
+- **One `PdfService` with its own pool**, also running Form Reading and Form Filling (`specs/form.md`): the files are untrusted, so the work needs hardened workers, and a separate pool keeps a large merge from delaying thumbnails. Sized as convert, `max(1, processes // 2)`, timeout 120 s.
 - **Limits are constants in code**, no configuration until a deployment needs another value.
 
 ## Split
