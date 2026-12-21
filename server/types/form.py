@@ -20,6 +20,13 @@ class FormFieldOption(ApiModel):
     label: str = Field(description='The text the form displays')
 
 
+class FormFieldBox(ApiModel):
+    page_index: int = Field(description='Position of the page in the document, from 0')
+    bbox: tuple[float, float, float, float] = Field(
+        description='`[x1, y1, x2, y2]` as fractions of the page as shown (cropped, rotated), from its top left'
+    )
+
+
 class FormField(ApiModel):
     name: str = Field(
         description='Full name, the names of its parents and its own joined by dots, e.g. `applicant.address.zip`'
@@ -40,6 +47,9 @@ class FormField(ApiModel):
     )
     options: list[FormFieldOption] = Field(
         description='The buttons of a `radio` or the options of a choice, empty for the other kinds'
+    )
+    boxes: list[FormFieldBox] = Field(
+        description='One per place the field shows, or per button of a `radio`; hidden ones have none'
     )
 
 

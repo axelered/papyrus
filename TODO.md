@@ -74,7 +74,7 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### Forms (spec: `specs/form.md`)
 
-- [ ] 1. `POST /v1/form-fields`: route, `PdfService.form_fields` worker, `unsupported_form`, route tests (done: Form Fields, Form Reading, Errors)
+- [x] 1. `POST /v1/form-fields`: route, `PdfService.form_fields` worker, `unsupported_form`, route tests (done: Form Fields, Form Reading, Errors)
   - Workers in `server/services/form.py`, wire models in `server/types/form.py`; follow `server/api/inspect.py` for a response without a Result
   - Port the reading logic of `idp/src/ai/files/forms.py` and the cases of `idp/test/ai/files/test_forms.py`
   - Boxes: compute from `/Rotate` and `/CropBox`, not the MediaBox; XFA, signed and rotated PDFs built in `test/fixtures/`

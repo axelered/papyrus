@@ -108,6 +108,52 @@ def test_lists_a_field_without_a_widget(client: TestClient, auth_headers: dict[s
     assert fields['reference']['value'] == 'A-1'
 
 
+def test_children_inherit_without_a_link_to_their_parent(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        child = document.make_indirect(Dictionary(T='city'))
+        group = document.make_indirect(Dictionary(T='billing', FT=Name.Tx, V='Turin', Kids=Array([child])))
+        document.Root.AcroForm.Fields.append(group)
+
+    field = _fields(_read(client, auth_headers, edited(samples.pdf_form(), edit)))['billing.city']
+
+    assert (field['kind'], field['value']) == ('text', 'Turin')
+
+
+@pytest.mark.parametrize(
+    ('name', 'key', 'value', 'options'),
+    [
+        ('country', '/Opt', Array([Array(['IT', 'Italy']), Array(['FR']), Array(['a', 'b', 'c']), 7]), ['IT']),
+        ('country', '/Opt', String('IT'), []),
+        ('name', '/F', Name.Print, []),
+        ('name', '/Ff', String('x'), []),
+        ('name', '/V', Dictionary(), []),
+        ('name', '/Rect', String('x'), []),
+        ('name', '/Rect', Array([72, Name.x, 300, 710]), []),
+    ],
+    ids=['options', 'options not a list', 'flags', 'field flags', 'value', 'box', 'box corner'],
+)
+def test_malformed_entries_are_skipped(
+    client: TestClient, auth_headers: dict[str, str], name: str, key: str, value: pikepdf.Object, options: list[str]
+):
+    def edit(document: pikepdf.Pdf) -> None:
+        _field(document, name)[key] = value
+
+    fields = _fields(_read(client, auth_headers, edited(samples.pdf_form(), edit)))
+
+    assert len(fields) == 9
+    assert 'value' not in fields[name]
+    assert [option['value'] for option in fields[name]['options']] == options
+
+
+def test_a_button_with_malformed_appearances_is_no_option(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        _field(document, 'size').Kids[0].AP = Name.x
+
+    fields = _fields(_read(client, auth_headers, edited(samples.pdf_form(), edit)))
+
+    assert fields['size']['options'] == _same('large')
+
+
 # - - - Values
 
 
@@ -135,6 +181,7 @@ def test_empty_fields_have_no_value_but_checkboxes_and_lists(client: TestClient,
         ('city', String('Turin'), 'Turin'),
         ('colors', Array(['red', 'blue']), ['red', 'blue']),
         ('colors', String('red'), ['red']),
+        ('colors', String(''), []),
     ],
 )
 def test_values_are_the_ones_a_form_filling_takes(
@@ -144,6 +191,16 @@ def test_values_are_the_ones_a_form_filling_takes(
         _field(document, name).V = stored
 
     assert _fields(_read(client, auth_headers, edited(samples.pdf_form(), edit)))[name].get('value') == value
+
+
+def test_a_repeated_field_takes_the_value_of_its_copy(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        document.Root.AcroForm.Fields.append(document.make_indirect(Dictionary(T='name', FT=Name.Tx, V='Ada')))
+
+    response = _read(client, auth_headers, edited(samples.pdf_form(), edit))
+
+    assert [field['name'] for field in response.json()['formFields']].count('name') == 1
+    assert _fields(response)['name']['value'] == 'Ada'
 
 
 def test_long_text_is_read_from_a_stream(client: TestClient, auth_headers: dict[str, str]):
@@ -165,6 +222,92 @@ def test_button_names_outside_utf8_are_readable(client: TestClient, auth_headers
     assert size['options'] == _same('grö', 'large')
 
 
+# - - - Boxes
+
+# `name` spans x 72-300 and y 690-710 from the bottom left of a 612 x 792 page
+_NAME = [0.1176, 0.1035, 0.4902, 0.1288]
+_CROPPED = [0.0625, 0.1139, 0.4583, 0.1417]
+_CROP = Array([36, 72, 612, 792])
+
+
+def _boxes(response: Response, name: str) -> list[tuple[int, list[float]]]:
+    return [(box['pageIndex'], box['bbox']) for box in _fields(response)[name]['boxes']]
+
+
+def test_boxes_are_fractions_of_the_page_from_its_top_left(client: TestClient, auth_headers: dict[str, str]):
+    response = _read(client, auth_headers, samples.pdf_form())
+
+    assert _boxes(response, 'name') == [(0, _NAME)]
+    # one per button
+    assert _boxes(response, 'size') == [(0, [0.1176, 0.1793, 0.1503, 0.2045]), (0, [0.1176, 0.2172, 0.1503, 0.2424])]
+    # one per place the field shows
+    assert _boxes(response, 'signer') == [(0, [0.1176, 0.8485, 0.4902, 0.8737]), (1, _NAME)]
+
+
+@pytest.mark.parametrize(
+    ('keys', 'bbox'),
+    [
+        ({'Rotate': 90}, [0.8712, 0.1176, 0.8965, 0.4902]),
+        ({'Rotate': 180}, [0.5098, 0.8712, 0.8824, 0.8965]),
+        ({'Rotate': 270}, [0.1035, 0.5098, 0.1288, 0.8824]),
+        ({'Rotate': -90}, [0.1035, 0.5098, 0.1288, 0.8824]),
+        ({'CropBox': _CROP}, _CROPPED),
+        # the part of the crop outside the page is not shown
+        ({'CropBox': Array([36, 72, 900, 900])}, _CROPPED),
+        ({'CropBox': _CROP, 'Rotate': 90}, [0.8583, 0.0625, 0.8861, 0.4583]),
+    ],
+    ids=['90', '180', '270', '-90', 'cropped', 'crop past the page', 'cropped and rotated'],
+)
+@pytest.mark.parametrize('inherited', [False, True], ids=['page', 'inherited'])
+def test_boxes_follow_the_page_as_shown(
+    client: TestClient, auth_headers: dict[str, str], keys: dict[str, Any], bbox: list[float], inherited: bool
+):
+    def edit(document: pikepdf.Pdf) -> None:
+        target = document.Root.Pages if inherited else document.pages[0].obj
+        for key, value in keys.items():
+            target[f'/{key}'] = value
+
+    assert _boxes(_read(client, auth_headers, edited(samples.pdf_form(), edit)), 'name') == [(0, bbox)]
+
+
+@pytest.mark.parametrize(
+    ('key', 'value'),
+    [('/F', 1 << 1), ('/F', 1 << 5), ('/Rect', Array([700, 100, 800, 120])), ('/Rect', Array([0, 0, 0, 0]))],
+    ids=['hidden', 'no view', 'off the page', 'empty'],
+)
+def test_widgets_not_shown_have_no_box(
+    client: TestClient, auth_headers: dict[str, str], key: str, value: pikepdf.Object
+):
+    def edit(document: pikepdf.Pdf) -> None:
+        _field(document, 'name')[key] = value
+        _field(document, 'signer').Kids[0][key] = value
+
+    response = _read(client, auth_headers, edited(samples.pdf_form(), edit))
+
+    assert _boxes(response, 'name') == []
+    assert _boxes(response, 'signer') == [(1, _NAME)]
+
+
+def test_a_widget_stored_in_the_page_has_a_box(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        for page in document.pages:
+            page.obj.Annots = Array([Dictionary(dict(widget.items())) for widget in page.obj.Annots])
+
+    response = _read(client, auth_headers, edited(samples.pdf_form(), edit))
+
+    assert _boxes(response, 'name') == [(0, _NAME)]
+    assert _boxes(response, 'signer') == [(0, [0.1176, 0.8485, 0.4902, 0.8737]), (1, _NAME)]
+
+
+def test_a_widget_listed_on_two_pages_has_two_boxes(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        document.pages[1].obj.Annots.append(_field(document, 'name'))
+
+    response = _read(client, auth_headers, edited(samples.pdf_form(), edit))
+
+    assert _boxes(response, 'name') == [(0, _NAME), (1, _NAME)]
+
+
 # - - - Refusals
 
 
@@ -176,6 +319,21 @@ def _sign(document: pikepdf.Pdf) -> None:
     _field(document, 'signature').V = Dictionary(Type=Name.Sig, Contents=String(b'signed'))
 
 
+def _sign_unnamed(document: pikepdf.Pdf) -> None:
+    _sign(document)
+    del _field(document, 'signature').T
+
+
+def _sign_copy(document: pikepdf.Pdf) -> None:
+    signed = Dictionary(T='signature', FT=Name.Sig, V=Dictionary(Type=Name.Sig))
+    document.Root.AcroForm.Fields.append(document.make_indirect(signed))
+
+
+def _sign_widget(document: pikepdf.Pdf) -> None:
+    widget = document.make_indirect(Dictionary(Subtype=Name.Widget, V=Dictionary(Type=Name.Sig)))
+    _field(document, 'signature').Kids = Array([widget])
+
+
 def _keep_push_button(document: pikepdf.Pdf) -> None:
     document.Root.AcroForm.Fields = Array([_field(document, 'submit')])
 
@@ -185,10 +343,13 @@ def _keep_push_button(document: pikepdf.Pdf) -> None:
     [
         (lambda: edited(samples.pdf_form(), _add_xfa), 'XFA'),
         (lambda: edited(samples.pdf_form(), _sign), 'signed'),
+        (lambda: edited(samples.pdf_form(), _sign_unnamed), 'signed'),
+        (lambda: edited(samples.pdf_form(), _sign_copy), 'signed'),
+        (lambda: edited(samples.pdf_form(), _sign_widget), 'signed'),
         (lambda: edited(samples.pdf_form(), _keep_push_button), 'no form fields'),
         (samples.pdf, 'no form fields'),
     ],
-    ids=['xfa', 'signed', 'push button only', 'no form'],
+    ids=['xfa', 'signed', 'signed unnamed', 'signed copy', 'signed widget', 'push button only', 'no form'],
 )
 def test_forms_that_cannot_be_filled_are_refused(
     client: TestClient, auth_headers: dict[str, str], work_dir: Path, content: Callable[[], bytes], reason: str
