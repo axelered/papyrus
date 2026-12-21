@@ -491,3 +491,55 @@ SAMPLES: dict[str, Callable[[], bytes]] = {
     'tiff': lambda: image('TIFF'),
     'avif': lambda: image('AVIF'),
 }
+
+
+def pdf_form() -> bytes:
+    """PDF with an empty field of every kind on a 612 x 792 page; `signer` also shows on a second page
+
+    The objects are created in another order than the fields of the form.
+    """
+    import pikepdf
+    from pikepdf import Array, Dictionary, Name
+
+    document = pikepdf.new()
+    for _ in range(2):
+        document.add_blank_page(page_size=(612, 792))
+        document.pages[-1].obj.Annots = Array()
+
+    def widget(rect: list[int], page: int = 0, states: tuple[str, ...] = (), **keys: object) -> pikepdf.Object:
+        target = document.pages[page].obj
+        item = document.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, F=4, P=target, **keys))
+        item.Rect = Array(rect)
+        if states:
+            looks = {
+                f'/{state}': document.make_stream(b'', Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 20, 20])
+                for state in (*states, 'Off')
+            }
+            item.AP, item.AS = Dictionary(N=Dictionary(looks)), Name.Off
+        target.Annots.append(item)
+        return item
+
+    def group(kids: list[pikepdf.Object], **keys: object) -> pikepdf.Object:
+        parent = document.make_indirect(Dictionary(Kids=Array(kids), **keys))
+        for kid in kids:
+            kid.Parent = parent
+        return parent
+
+    signature = widget([72, 50, 300, 90], T='signature', FT=Name.Sig)
+    submit = widget([400, 50, 500, 70], T='submit', FT=Name.Btn, Ff=1 << 16)
+    colors = widget([72, 300, 200, 360], T='colors', FT=Name.Ch, Ff=1 << 21, Opt=Array(['red', 'green', 'blue']))
+    city = widget([72, 400, 200, 420], T='city', FT=Name.Ch, Ff=(1 << 17) | (1 << 18), Opt=Array(['Rome', 'Paris']))
+    country = widget([72, 440, 200, 460], T='country', FT=Name.Ch, Ff=1 << 17)
+    country.Opt = Array([Array(['IT', 'Italy']), Array(['FR', 'France'])])
+    buttons = [widget([72, 630, 92, 650], states=('small',)), widget([72, 600, 92, 620], states=('large',))]
+    size = group(buttons, T='size', FT=Name.Btn, Ff=1 << 15)
+    privacy = widget([72, 660, 92, 680], states=('Yes',), T='privacy', FT=Name.Btn)
+    signer = group([widget([72, 100, 300, 120]), widget([72, 690, 300, 710], page=1)], T='signer', FT=Name.Tx)
+    zip_code = widget([72, 500, 200, 520], T='zip', FT=Name.Tx)
+    applicant = group([group([zip_code], T='address')], T='applicant')
+    name = widget([72, 690, 300, 710], T='name', FT=Name.Tx)
+    fields = [name, applicant, signer, privacy, size, country, city, colors, submit, signature]
+    document.Root.AcroForm = document.make_indirect(Dictionary(Fields=Array(fields), DA='/Helv 10 Tf 0 g'))
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()

@@ -66,6 +66,12 @@ class UnreadableFile(ProblemError):
     status, code = 422, 'unreadable_file'
 
 
+class UnsupportedForm(ProblemError):
+    """The PDF has no form that can be filled: XFA, without form fields or signed"""
+
+    status, code = 422, 'unsupported_form'
+
+
 class FileTooComplex(ProblemError):
     """Local work on the file exceeded the step timeout of its pool: the same input fails again"""
 

@@ -16,6 +16,7 @@ OPS = [
     '/v1/convert',
     '/v1/split',
     '/v1/merge',
+    '/v1/form-fields',
 ]
 # only op-specific statuses are listed, the shared catalog falls under `4XX` and `5XX` (specs/api.md)
 OP_STATUSES = {
@@ -27,6 +28,7 @@ OP_STATUSES = {
     '/v1/convert': {'200', '415', '422', '4XX', '5XX'},
     '/v1/split': {'200', '413', '415', '422', '4XX', '5XX'},
     '/v1/merge': {'200', '415', '422', '4XX', '5XX'},
+    '/v1/form-fields': {'200', '415', '422', '4XX', '5XX'},
 }
 
 
@@ -60,6 +62,7 @@ def test_listed_status_keeps_its_shared_codes(spec: dict[str, Any]):
         ('/v1/render', 'page_out_of_range'),
         ('/v1/split', 'result_too_large'),
         ('/v1/merge', 'page_out_of_range'),
+        ('/v1/form-fields', 'unsupported_form'),
     ],
 )
 def test_operations_list_their_own_codes(spec: dict[str, Any], path: str, code: str):

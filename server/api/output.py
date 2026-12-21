@@ -108,13 +108,7 @@ def result_of(path: Path, label: str, **facts: Any) -> Result:
 
 
 def op_responses(files: Mapping[str, dict[str, Any]], *errors: type[ProblemError]) -> dict[int | str, dict[str, Any]]:
-    """OpenAPI responses of an operation: the JSON envelope comes from `response_model`, `files` are the op files
-
-    Only the statuses of the op's own `errors` are listed, each with every code it can carry (shared ones
-    included); every other error falls under the `4XX` and `5XX` ranges.
-    """
-    statuses = {error.status for error in errors}
-    shared = (error for error in OP_ERRORS if error.status in statuses)
+    """OpenAPI responses of an operation: the JSON envelope comes from `response_model`, `files` are the op files"""
     return {
         200: {
             'description': 'The JSON envelope (light with a destination), or the op file for `output=file`',
@@ -123,9 +117,19 @@ def op_responses(files: Mapping[str, dict[str, Any]], *errors: type[ProblemError
                 'Content-Disposition': {'description': 'File name, for `output=file`', 'schema': {'type': 'string'}}
             },
         },
-        **problem_responses(*shared, *errors),
-        **problem_ranges(),
+        **error_responses(*errors),
     }
+
+
+def error_responses(*errors: type[ProblemError]) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI responses of the errors of an operation
+
+    Only the statuses of the op's own `errors` are listed, each with every code it can carry (shared ones
+    included); every other error falls under the `4XX` and `5XX` ranges.
+    """
+    statuses = {error.status for error in errors}
+    shared = (error for error in OP_ERRORS if error.status in statuses)
+    return {**problem_responses(*shared, *errors), **problem_ranges()}
 
 
 class WorkspaceFileResponse(FileResponse):

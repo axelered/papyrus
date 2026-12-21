@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 from server.errors import PageOutOfRange, ResultTooLarge
 from server.services.base import Service, pool_errors
+from server.services.form import read_form_fields
+from server.types.form import FormField
 from server.utils.pages import PageRange
 from server.utils.pdf import count_pages, field_lineage, is_widget, page_widgets, pdf_problems
 from server.utils.pool import ProcessPool
@@ -331,6 +333,11 @@ class PdfService(Service):
         """Writes the pages of every source to `target`, all of them without a range; returns their page counts"""
         with pool_errors():
             return await self._pool.run(merge_pdfs, [(str(path), pages) for path, pages in sources], str(target))
+
+    async def form_fields(self, source: Path) -> tuple[list[FormField], int]:
+        """The form fields of `source` in form order, and its page count"""
+        with pool_errors():
+            return await self._pool.run(read_form_fields, str(source))
 
     async def aclose(self) -> None:
         await self._pool.aclose()
