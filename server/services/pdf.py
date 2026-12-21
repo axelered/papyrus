@@ -1,18 +1,19 @@
 import re
-from collections.abc import Container, Iterable, Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Container, Iterable
+from contextlib import ExitStack
 from itertools import count as count_from
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from server.errors import PageOutOfRange, ProcessingFailed, ResultTooLarge, UnreadableFile
+from server.errors import PageOutOfRange, ResultTooLarge
 from server.services.base import Service, pool_errors
 from server.utils.pages import PageRange
+from server.utils.pdf import count_pages, field_lineage, is_widget, page_widgets, pdf_problems
 from server.utils.pool import ProcessPool
-from server.utils.problem import ProblemError, located
+from server.utils.problem import located
 
 if TYPE_CHECKING:
-    from pikepdf import Object, Page, Pdf
+    from pikepdf import Object, Pdf
 
 TIMEOUT = 120
 MAX_TASKS = 200
@@ -34,8 +35,8 @@ def split_pdf(source: str, cuts: list[tuple[PageRange, str]], max_total: int) ->
     """Pool worker: writes the pages of each range to its target and returns the page count of the source"""
     import pikepdf
 
-    with _problems('splitting'), pikepdf.open(source) as document:
-        count = _count_pages(document)
+    with pdf_problems('splitting'), pikepdf.open(source) as document:
+        count = count_pages(document)
         form = _take_form(document)
         for pages, _ in cuts:
             _check_range(pages, count)
@@ -53,13 +54,13 @@ def merge_pdfs(sources: list[tuple[str, PageRange | None]], target: str) -> list
     import pikepdf
 
     counts, versions, forms = [], [], []
-    with _problems('merging'), ExitStack() as stack:
+    with pdf_problems('merging'), ExitStack() as stack:
         result = stack.enter_context(pikepdf.new())
         for index, (source, pages) in enumerate(sources):
-            with located(f'sources[{index}]'), _problems('merging'):
+            with located(f'sources[{index}]'), pdf_problems('merging'):
                 # open until the result is saved: the copied streams are read then
                 document = stack.enter_context(pikepdf.open(source))
-                count = _count_pages(document)
+                count = count_pages(document)
                 if pages is not None:
                     _check_range(pages, count)
                 form = _take_form(document)
@@ -71,27 +72,6 @@ def merge_pdfs(sources: list[tuple[str, PageRange | None]], target: str) -> list
         _join_forms(result, forms)
         _save(result, target, max(versions))
     return counts
-
-
-@contextmanager
-def _problems(work: str) -> Iterator[None]:
-    import pikepdf
-
-    try:
-        yield
-    except ProblemError:
-        raise
-    except pikepdf.PikepdfError:
-        raise UnreadableFile('PDF could not be read, it may be corrupted or encrypted') from None
-    except Exception as e:
-        raise ProcessingFailed(f'{work} failed ({type(e).__name__})') from None
-
-
-def _count_pages(document: 'Pdf') -> int:
-    count = len(document.pages)
-    if not count:
-        raise UnreadableFile('PDF has no pages')
-    return count
 
 
 def _check_range(pages: PageRange, count: int) -> None:
@@ -127,8 +107,8 @@ def _mark_fields(document: 'Pdf', form: 'Object | None') -> None:
 
     fields = list(form.get('/Fields', [])) if form is not None else []
     for page in document.pages:
-        for widget in _widgets(page):
-            fields.extend(_lineage(widget))
+        for widget in page_widgets(page):
+            fields.extend(field_lineage(widget))
     while fields:
         field = fields.pop()
         if not isinstance(field, Dictionary) or not field.is_indirect or _MARK in field:
@@ -151,13 +131,13 @@ def _keep_fields(result: 'Pdf') -> 'list[Object]':
     shown: dict[tuple[int, int], list[Object]] = {}
     for page in result.pages:
         for index, widget in enumerate(page.obj.get('/Annots', [])):
-            if not _is_widget(widget):
+            if not is_widget(widget):
                 continue
             if not widget.is_indirect:
                 widget = page.obj.Annots[index] = result.make_indirect(widget)
             # the link to a page copied later is empty
             widget.P = page.obj
-            lineage = _lineage(widget)
+            lineage = field_lineage(widget)
             for field in lineage:
                 kept[field.objgen] = field
                 shown.setdefault(field.objgen, []).append(widget)
@@ -168,7 +148,7 @@ def _keep_fields(result: 'Pdf') -> 'list[Object]':
             left = [kid for kid in kids if kid.is_indirect and kid.objgen in kept]
             if len(left) < len(kids):
                 field.Kids = Array(left)
-                cut.update((item.objgen, item) for item in _lineage(field))
+                cut.update((item.objgen, item) for item in field_lineage(field))
     for key, field in cut.items():
         _forget_choice(field, shown[key])
     _empty_fields(result, kept)
@@ -190,8 +170,8 @@ def _join_forms(result: 'Pdf', forms: 'list[tuple[Object | None, range]]') -> No
     draw = False
     taken: set[str] = set()
     for form, pages in forms:
-        widgets = [widget for number in pages for widget in _widgets(result.pages[number])]
-        lineages = [_lineage(widget) for widget in widgets]
+        widgets = [widget for number in pages for widget in page_widgets(result.pages[number])]
+        lineages = [field_lineage(widget) for widget in widgets]
         own = {lineage[-1].objgen: lineage[-1] for lineage in lineages}
         # a field without a name adds nothing to the names below it
         named = [next((field for field in reversed(lineage) if '/T' in field), None) for lineage in lineages]
@@ -275,7 +255,7 @@ def _forget_choice(field: 'Object', widgets: 'list[Object]') -> None:
     """Drops the value and default of a button group that name a choice of a page left out"""
     from pikepdf import Dictionary, Name
 
-    if not any(item.get('/FT') == Name.Btn for widget in widgets for item in _lineage(widget)):
+    if not any(item.get('/FT') == Name.Btn for widget in widgets for item in field_lineage(widget)):
         return
     selected, offered = set(), set()
     for widget in widgets:
@@ -311,27 +291,6 @@ def _empty_fields(result: 'Pdf', kept: 'dict[tuple[int, int], Object]') -> None:
         # a signature can point to the whole source document, and is not valid on the copy anyway
         if isinstance(value := item.get('/V'), Dictionary) and '/Reference' in value:
             del value['/Reference']
-
-
-def _is_widget(annotation: 'Object') -> bool:
-    from pikepdf import Dictionary, Name
-
-    return isinstance(annotation, Dictionary) and annotation.get('/Subtype') == Name.Widget
-
-
-def _widgets(page: 'Page') -> 'list[Object]':
-    return [item for item in page.obj.get('/Annots', []) if _is_widget(item)]
-
-
-def _lineage(field: 'Object') -> 'list[Object]':
-    """The field and its parents, up to the top-level one"""
-    from pikepdf import Dictionary
-
-    lineage, seen = [field], {field.objgen}
-    while isinstance(parent := lineage[-1].get('/Parent'), Dictionary) and parent.objgen not in seen:
-        lineage.append(parent)
-        seen.add(parent.objgen)
-    return lineage
 
 
 def _copy_pages(document: 'Pdf', form: 'Object | None', pages: PageRange, target: str) -> None:
