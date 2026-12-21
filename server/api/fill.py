@@ -34,7 +34,9 @@ async def fill(request: Request) -> Response:
             raise UnsupportedFormat(f'only a pdf form can be filled, the source is {document.format.label}')
         target = op.workspace.new_file(f'{document.path.stem[: MAX_NAME - len(_SUFFIX)]}{_SUFFIX}')
         with stage('form'):
-            page_count = await services.pdf.fill_form(document.path, op.model.values, target)
+            page_count = await services.pdf.fill_form(
+                document.path, op.model.values, target, flatten=op.model.options.flatten
+            )
         reply = FillResponse(
             source=source_of(name, document, source, page_count=page_count),
             options=op.model.options,

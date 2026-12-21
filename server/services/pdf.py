@@ -339,10 +339,15 @@ class PdfService(Service):
         with pool_errors():
             return await self._pool.run(read_form_fields, str(source))
 
-    async def fill_form(self, source: Path, values: dict[str, FormValue], target: Path) -> int:
-        """Writes `source` with `values` in its form fields to `target`; returns its page count"""
+    async def fill_form(
+        self, source: Path, values: dict[str, FormValue], target: Path, *, flatten: bool = False
+    ) -> int:
+        """Writes `source` with `values` in its form fields to `target`, `flatten` turning them into page content
+
+        Returns its page count.
+        """
         with pool_errors():
-            return await self._pool.run(fill_pdf_form, str(source), values, str(target))
+            return await self._pool.run(fill_pdf_form, str(source), values, str(target), flatten)
 
     async def aclose(self) -> None:
         await self._pool.aclose()

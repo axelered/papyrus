@@ -15,7 +15,7 @@ from httpx import Response
 from pikepdf import Array, Dictionary, Name, String
 
 from test.fixtures import samples
-from test.fixtures.pdfs import add_xfa, edited, flattened, form_field, page_texts
+from test.fixtures.pdfs import add_xfa, edited, everything, flattened, form_field, page_texts
 
 JOB_APPLICATION = Path('test/data/job_application.pdf')
 VALUES = {
@@ -316,6 +316,163 @@ def test_multiline_text_that_cannot_be_drawn_is_filled(client: TestClient, auth_
     assert _values(client, auth_headers, content)['name'] == 'Ada\n李'
 
 
+# - - - Flattening
+
+
+def _flat(client: TestClient, headers: dict[str, str], content: bytes, values: dict[str, Any]) -> bytes:
+    return _filled(_fill(client, headers, content, values, options={'flatten': True}))
+
+
+def _pictures(content: bytes) -> list[bytes]:
+    return [page.render(scale=2).to_pil().tobytes() for page in pdfium.PdfDocument(content)]
+
+
+def _annotations(document: pikepdf.Pdf) -> list[pikepdf.Object]:
+    return [item for page in document.pages for item in page.obj.get('/Annots', [])]
+
+
+def test_flattening_turns_the_form_into_page_content(client: TestClient, auth_headers: dict[str, str]):
+    content = _flat(client, auth_headers, JOB_APPLICATION.read_bytes(), VALUES)
+
+    [text] = page_texts(content)
+    for shown in ('Ada Lovelace', 'ada@axelered.com', 'Zürich', 'Italy'):
+        assert shown in text
+    with pikepdf.open(io.BytesIO(content)) as result:
+        assert '/AcroForm' not in result.Root
+        assert _annotations(result) == []
+    refused = client.post('/v1/form-fields', headers=auth_headers, files={'file': ('form.pdf', content)})
+    assert refused.json()['code'] == 'unsupported_form'
+
+
+@pytest.mark.parametrize('rotation', [0, 90, 180, 270])
+def test_a_flattened_page_looks_like_the_form_printed(client: TestClient, auth_headers: dict[str, str], rotation: int):
+    source = _real(lambda document: document.pages[0].rotate(rotation, relative=False))
+    form = _filled(_fill(client, auth_headers, source, VALUES))
+
+    pictures = _pictures(_flat(client, auth_headers, source, VALUES))
+
+    assert pictures == _pictures(flattened(form))
+    assert pictures != _pictures(source)
+
+
+def test_flattening_without_values_keeps_the_form_as_it_is(client: TestClient, auth_headers: dict[str, str]):
+    form = _filled(_fill(client, auth_headers, JOB_APPLICATION.read_bytes(), VALUES))
+    expected = _pictures(flattened(form))
+    with pikepdf.open(io.BytesIO(form)) as document:
+        # a form whose looks are up to date
+        del document.Root.AcroForm.NeedAppearances
+        buffer = io.BytesIO()
+        document.save(buffer)
+
+    assert _pictures(_flat(client, auth_headers, buffer.getvalue(), {})) == expected
+
+
+def test_a_form_filled_before_keeps_its_looks(client: TestClient, auth_headers: dict[str, str]):
+    source = _real(_set('position', Ff=1 << 12, Rect=Array([190, 480, 390, 525])))
+    form = _filled(_fill(client, auth_headers, source, {**VALUES, 'position': 'Head of\nresearch'}))
+
+    [text] = page_texts(_flat(client, auth_headers, form, {}))
+
+    # the label and the line break, not the value as it is stored
+    assert 'Italy' in text
+    assert {'Head of', 'research'} <= set(text.splitlines())
+
+
+def test_values_stored_without_a_look_are_drawn(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        # as writers that leave the drawing to the viewer
+        _set('name', V=String('Grace Hopper'))(document)
+        _set('country', V=String('FR'))(document)
+        _set('privacy', V=Name.Yes)(document)
+        document.Root.AcroForm.NeedAppearances = True
+
+    expected = {'name': 'Grace Hopper', 'country': 'FR', 'privacy': True}
+    drawn = _filled(_fill(client, auth_headers, JOB_APPLICATION.read_bytes(), expected))
+
+    assert _pictures(_flat(client, auth_headers, _real(edit), {})) == _pictures(flattened(drawn))
+
+
+def test_a_field_that_has_no_look_is_drawn(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        name = form_field(document, 'name')
+        name.V = String('Grace Hopper')
+        del name.AP
+
+    [text] = page_texts(_flat(client, auth_headers, _real(edit), {'city': 'Rome'}))
+
+    assert 'Grace Hopper' in text and 'Rome' in text
+
+
+def test_fields_without_any_look_leave_no_widget(client: TestClient, auth_headers: dict[str, str]):
+    content = _flat(client, auth_headers, samples.pdf_form(), {'colors': ['red']})
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        assert '/AcroForm' not in result.Root
+        assert _annotations(result) == []
+
+
+def test_a_ticked_checkbox_that_cannot_show_it_is_flattened(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        _set('privacy', V=Name.Yes, AP=Dictionary())(document)
+        document.Root.AcroForm.NeedAppearances = True
+
+    assert len(page_texts(_flat(client, auth_headers, edited(samples.pdf_form(), edit), {}))) == 2
+
+
+@pytest.mark.parametrize('flags', [1 << 1 | 1 << 2, 0, 1 << 5], ids=['hidden', 'not printed', 'no view'])
+def test_fields_that_do_not_print_are_left_out(client: TestClient, auth_headers: dict[str, str], flags: int):
+    content = _flat(client, auth_headers, _real(_set('name', F=flags)), {'name': 'Ada', 'city': 'Rome'})
+
+    [text] = page_texts(content)
+    assert 'Ada' not in text and 'Rome' in text
+    # not kept in the file either
+    assert b'Ada' not in everything(content)
+
+
+def test_flattening_leaves_comments_and_links(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        for kind, flags in ((Name.Square, 4), (Name.Text, 0), (Name.Link, 0)):
+            look = document.make_stream(b'0 0 9 9 re f', Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 9, 9])
+            comment = Dictionary(Type=Name.Annot, Subtype=kind, F=flags, Rect=[10, 10, 19, 19], AP=Dictionary(N=look))
+            document.pages[0].obj.Annots.append(document.make_indirect(comment))
+
+    content = _flat(client, auth_headers, _real(edit), VALUES)
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        assert [item.Subtype for item in _annotations(result)] == [Name.Square, Name.Text, Name.Link]
+
+
+def test_a_flattened_form_in_json(client: TestClient, auth_headers: dict[str, str]):
+    options = {'flatten': True}
+    body = _fill(client, auth_headers, JOB_APPLICATION.read_bytes(), VALUES, options=options, output='json').json()
+
+    assert body['options'] == options
+    assert body['result']['name'] == 'form-filled.pdf'
+    assert 'Ada Lovelace' in page_texts(base64.b64decode(body['result']['content']))[0]
+
+
+def test_destination_receives_the_flattened_form(
+    client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem
+):
+    destination, options = 's3://store/out/ada.pdf', {'flatten': True}
+    response = _fill(
+        client, auth_headers, JOB_APPLICATION.read_bytes(), VALUES, options=options, destination=destination
+    )
+
+    assert response.json()['options'] == options
+    assert 'Ada Lovelace' in page_texts(s3_fs.cat('out/ada.pdf'))[0]
+
+
+def test_a_refused_value_flattens_nothing(client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem):
+    destination, options = 's3://store/out/ada.pdf', {'flatten': True}
+    response = _fill(
+        client, auth_headers, samples.pdf_form(), {'missing': 'x'}, options=options, destination=destination
+    )
+
+    assert (response.status_code, response.json()['code']) == (422, 'invalid_form_values')
+    assert not s3_fs.exists('out/ada.pdf')
+
+
 # - - - Output
 
 
@@ -334,7 +491,7 @@ def test_json_returns_the_pdf_without_the_values(client: TestClient, auth_header
     assert response.status_code == 200, response.text
     body = response.json()
     assert set(body) == {'source', 'options', 'result'}
-    assert body['options'] == {}
+    assert body['options'] == {'flatten': False}
     assert (body['source']['name'], body['source']['pageCount']) == ('job.pdf', 2)
     content = base64.b64decode(body['result'].pop('content'))
     assert body['result'] == {

@@ -88,7 +88,12 @@ class FormFieldsResponse(ApiModel):
 
 
 class FillOptions(OptionsModel):
-    """No options yet: `values` stays out of the echoed `options`, it is often personal data (specs/form.md)"""
+    """`values` is not one of them: options are echoed, and it is often personal data (specs/form.md)"""
+
+    flatten: bool = Field(
+        default=False,
+        description='Turn the form fields into page content: they keep their looks and can no longer be filled',
+    )
 
 
 class FillRequest(OpRequest):

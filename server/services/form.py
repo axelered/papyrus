@@ -1,12 +1,12 @@
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from server.blocks.bbox import BoundingBox
 from server.errors import InvalidFormValues, UnsupportedForm
 from server.types.form import FormField, FormFieldBox, FormFieldKind, FormFieldOption, FormValue
-from server.utils.pdf import count_pages, field_lineage, page_widgets, pdf_problems
+from server.utils.pdf import count_pages, field_lineage, is_widget, page_widgets, pdf_problems
 
 if TYPE_CHECKING:
     from pikepdf import Object, Page, Pdf
@@ -54,8 +54,11 @@ def read_form_fields(source: str) -> tuple[list[FormField], int]:
         return fields, count
 
 
-def fill_pdf_form(source: str, values: dict[str, FormValue], target: str) -> int:
-    """Pool worker: writes the PDF with `values` in its form fields to `target` and returns its page count"""
+def fill_pdf_form(source: str, values: dict[str, FormValue], target: str, flatten: bool) -> int:
+    """Pool worker: writes the PDF with `values` in its form fields to `target` and returns its page count
+
+    With `flatten` the form fields become page content.
+    """
     import pikepdf
 
     with pdf_problems('filling the form'), pikepdf.open(source) as document:
@@ -70,7 +73,11 @@ def fill_pdf_form(source: str, values: dict[str, FormValue], target: str) -> int
         for name, value in values.items():
             _write(form[name], value)
             _draw(document, form[name], value)
-        document.Root.AcroForm.NeedAppearances = True
+        if flatten:
+            _draw_outdated(document, {name: field for name, field in form.items() if name not in values})
+            _flatten(document)
+        else:
+            document.Root.AcroForm.NeedAppearances = True
         document.save(target)
         return count
 
@@ -172,6 +179,41 @@ def _draw_choice(field: _Field, value: str) -> None:
                 del widget[key]
             else:
                 widget[key] = entry
+
+
+def _draw_outdated(document: 'Pdf', form: dict[str, _Field]) -> None:
+    """Draws the fields a viewer would draw: those without a look, or all of them when the form asks for it
+
+    Not left to qpdf: it draws the stored value of a choice, not its label, and multiline text as one line.
+    """
+    redraw = document.Root.AcroForm.get('/NeedAppearances') is True
+    for field in form.values():
+        value = _value(field)
+        if field.kind in (FormFieldKind.CHECKBOX, FormFieldKind.RADIO):
+            # a ticked box without an appearance for it has nothing to show
+            if redraw and '/V' in field.entries and (value is not True or _on_states(field)):
+                _press(field, value)
+        else:
+            widgets = [widget for widget in field.widgets if redraw or '/AP' not in widget]
+            _draw(document, replace(field, widgets=widgets), value or '')
+
+
+def _flatten(document: 'Pdf') -> None:
+    """Turns the printed widgets into page content and drops the form; comments and links stay as they are"""
+    from pikepdf import Array
+
+    others = []
+    for page in document.pages:
+        items = page.obj.get('/Annots')
+        others.append([item for item in items if not is_widget(item)] if isinstance(items, Array) else [])
+        # qpdf flattens every annotation, and deletes the comments that do not print
+        page.obj.Annots = Array(page_widgets(page))
+    # qpdf flattens nothing while the form asks to be drawn
+    document.Root.AcroForm.NeedAppearances = False
+    document.flatten_annotations('print')
+    for page, items in zip(document.pages, others, strict=True):
+        # replaced also when empty: qpdf leaves the widgets without a look
+        page.obj.Annots = Array(items)
 
 
 def _press(field: _Field, value: str | bool) -> None:
