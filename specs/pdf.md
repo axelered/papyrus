@@ -29,6 +29,7 @@
 - `ranges`: 1 to 100 items. `pageRange` has the grammar and normalization of `specs/liteparse.md`: Pages come out in document order.
 - Ranges may overlap, repeat and leave Pages out: coverage is the caller's.
 - `destination` is set on every range or on none, otherwise `422 validation_error`. There is no top-level `destination`.
+- An error caused by one Destination keeps its Error Code and starts its `detail` with the position: `ranges[1]: ...`, from 0 as in validation `loc`.
 - `ranges` is outside `options` because `options` is echoed and a Destination can carry credentials. `options` is an empty `OptionsModel`.
 
 The Envelope has `results` instead of `result`, one per range in request order:

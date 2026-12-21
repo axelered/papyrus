@@ -8,7 +8,7 @@ from typing import Any
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.types import Receive, Scope, Send
 
-from server.api.request import Op
+from server.api.request import Op, destination_errors
 from server.errors import (
     DeadlineExceeded,
     DestinationFailed,
@@ -181,8 +181,10 @@ async def respond_all(op: Op, response: SplitResponse, artifacts: list[Path], ar
     if op.destinations:
         with stage('deliver'):
             # one at a time: after a failure only the results before it are stored (specs/pdf.md, Split)
-            for result, artifact, destination in zip(response.results, artifacts, op.destinations, strict=True):
-                result.uri = (await destination.put(artifact, result.mime_type)).uri
+            uploads = zip(response.results, artifacts, op.destinations, strict=True)
+            for index, (result, artifact, destination) in enumerate(uploads):
+                with destination_errors(type(op.model), index):
+                    result.uri = (await destination.put(artifact, result.mime_type)).uri
         return _json(response)
     if op.model.output == OutputMode.JSON:
         response.results = [

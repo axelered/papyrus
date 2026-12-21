@@ -83,6 +83,7 @@ The response is the JSON envelope whatever `output` is, and each result has the 
 - Set `destination` on every range or on none. A mix fails with `422 validation_error`.
 - Papyrus cuts all the files before the first upload, so a page past the end or an unreadable PDF stores nothing.
 - Files are uploaded in the order of `ranges`. If an upload fails, the request fails with `502 destination_failed` and the files before it stay in storage. Send the same request again to overwrite them.
+- When one `destination` causes an error, `detail` starts with the position of its range, counted from 0, such as `ranges[1]: `.
 - Two ranges with the same `destination` write to the same object, and the later one wins.
 - Do not use the source object as a `destination`. If a later upload fails, the source is already overwritten and a retry cuts the wrong file.
 

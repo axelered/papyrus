@@ -107,6 +107,8 @@ class BaseRequest(ApiModel):
     navigated: ClassVar[bool] = False
     # over 1 the request has `sources` instead of `source`
     max_sources: ClassVar[int] = 1
+    # the list whose items hold a destination each, for requests without a top-level `destination`
+    destination_list: ClassVar[str | None] = None
 
     @property
     def locators(self) -> list[Locator]:

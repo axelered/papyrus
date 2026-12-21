@@ -44,6 +44,8 @@ class SplitRange(ApiModel):
 
 
 class SplitRequest(SourceRequest):
+    destination_list: ClassVar[str | None] = 'ranges'
+
     ranges: Annotated[list[SplitRange], Field(min_length=1, max_length=MAX_RANGES)] = Field(
         description='One result per item, in order; ranges may overlap, repeat and leave pages out'
     )

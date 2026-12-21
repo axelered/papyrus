@@ -71,10 +71,10 @@ async def op_context[M: BaseRequest](request: Request, model: type[M]) -> AsyncI
                         for index, locator in enumerate(parsed.locators):
                             with source_errors(model, index):
                                 sources.append(_enter(stack, resolver.resolve(locator, parts, Direction.SOURCE)))
-                    destinations = [
-                        _enter(stack, resolver.resolve(locator, parts, Direction.DESTINATION))
-                        for locator in parsed.destinations
-                    ]
+                    destinations = []
+                    for index, locator in enumerate(parsed.destinations):
+                        with destination_errors(model, index):
+                            destinations.append(_enter(stack, resolver.resolve(locator, parts, Direction.DESTINATION)))
                 yield Op(parsed, parts, workspace, sources, destinations)
         except TimeoutError as e:
             if deadline.expired():
@@ -113,6 +113,11 @@ async def parse_body[M: BaseRequest](
 def source_errors(model: type[BaseRequest], index: int) -> AbstractContextManager[None]:
     """Names the source in the problems it causes, when the request has several"""
     return located(f'sources[{index}]') if model.max_sources > 1 else nullcontext()
+
+
+def destination_errors(model: type[BaseRequest], index: int) -> AbstractContextManager[None]:
+    """Names the item whose destination causes a problem, when the request has a list of them"""
+    return located(f'{model.destination_list}[{index}]') if model.destination_list else nullcontext()
 
 
 def document_origin(op: Op, document: Document) -> str:

@@ -223,6 +223,7 @@ def test_invalid_destination_fails_before_the_source_is_read(
     response = _split(client, auth_headers, ranges=ranges, content=BUNDLE[:200])
 
     assert (response.status_code, response.json()['code']) == (status, code)
+    assert response.json()['detail'].startswith('ranges[1]: ')
     assert s3_fs.ls('out') == []
 
 
@@ -248,7 +249,8 @@ def test_failed_upload_stops_the_split(
     response = _split(client, auth_headers, ranges=ranges)
 
     assert (response.status_code, response.json()['code']) == (502, 'destination_failed')
-    assert 's3://store/missing/b.pdf' in response.json()['detail']
+    detail = response.json()['detail']
+    assert detail.startswith('ranges[1]: ') and 's3://store/missing/b.pdf' in detail
     assert s3_fs.ls('out', detail=False) == ['out/a.pdf']
     assert _leftovers(work_dir) == []
 
