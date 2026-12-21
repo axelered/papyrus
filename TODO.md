@@ -78,7 +78,7 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
   - Workers in `server/services/form.py`, wire models in `server/types/form.py`; follow `server/api/inspect.py` for a response without a Result
   - Port the reading logic of `idp/src/ai/files/forms.py` and the cases of `idp/test/ai/files/test_forms.py`
   - Boxes: compute from `/Rotate` and `/CropBox`, not the MediaBox; XFA, signed and rotated PDFs built in `test/fixtures/`
-- [ ] 2. `POST /v1/fill` without flattening: `values` checks, `invalid_form_values`, appearances, every Output Mode and Destination (done: Form Filling except `options.flatten`, Errors)
+- [x] 2. `POST /v1/fill` without flattening: `values` checks, `invalid_form_values`, appearances, every Output Mode and Destination (done: Form Filling except `options.flatten`, Errors)
   - Follow `server/api/merge.py` for the Result and output
   - `pikepdf.form` treats a multi-select list as single-select: write its `/V` array directly; checkbox and radio through their own `/AS` states
 - [ ] 3. `options.flatten`, both SDKs, Bruno, the guide in `docs/` and the OpenAPI export (done: Form Filling, Decisions, Tests)

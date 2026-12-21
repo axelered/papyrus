@@ -25,3 +25,22 @@ def edited(content: bytes, edit: Callable[[pikepdf.Pdf], None]) -> bytes:
         edit(document)
         document.save(buffer)
     return buffer.getvalue()
+
+
+def flattened(content: bytes) -> bytes:
+    """The PDF as printed: form fields drawn into the pages by their own appearances"""
+    document = pdfium.PdfDocument(content)
+    for page in document:
+        pdfium.raw.FPDFPage_Flatten(page, pdfium.raw.FLAT_PRINT)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+def form_field(document: pikepdf.Pdf, name: str) -> pikepdf.Object:
+    """A top-level form field"""
+    return next(field for field in document.Root.AcroForm.Fields if str(field.T) == name)
+
+
+def add_xfa(document: pikepdf.Pdf) -> None:
+    document.Root.AcroForm.XFA = document.make_stream(b'<xdp/>')

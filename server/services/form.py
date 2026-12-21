@@ -65,9 +65,11 @@ def fill_pdf_form(source: str, values: dict[str, FormValue], target: str) -> int
             f'`{name}` {reason}' for name, value in values.items() if (reason := _refusal(form.get(name), value))
         ]
         if refused:
-            raise InvalidFormValues('; '.join(refused))
+            # a name can hold half a surrogate pair, which no response can carry
+            raise InvalidFormValues('; '.join(refused).encode(errors='replace').decode())
         for name, value in values.items():
             _write(form[name], value)
+            _draw(document, form[name], value)
         document.Root.AcroForm.NeedAppearances = True
         document.save(target)
         return count
@@ -129,6 +131,49 @@ def _write(field: _Field, value: FormValue) -> None:
                 del node[key]
 
 
+def _draw(document: 'Pdf', field: _Field, value: FormValue) -> None:
+    """Draws a text or a single choice where the field shows; buttons have their own appearances"""
+    match field.kind:
+        case FormFieldKind.TEXT:
+            _draw_text(document, field)
+        case FormFieldKind.CHOICE | FormFieldKind.EDITABLE_CHOICE:
+            _draw_choice(field, value)
+    # todo: draw a `multi_choice`, qpdf draws one pick only and the old look stays until a viewer redraws it
+
+
+def _draw_text(document: 'Pdf', field: _Field) -> None:
+    from pikepdf import AcroFormField, Annotation
+    from pikepdf.form import ExtendedAppearanceStreamGenerator
+
+    # draws multiline and comb text too, which qpdf draws as one plain line
+    # todo: wrap long lines when the font has no widths, pikepdf breaks only at line breaks then
+    generator = ExtendedAppearanceStreamGenerator(document, document.acroform)
+    for widget in field.widgets:
+        try:
+            generator.generate_text(AcroFormField(widget))
+        except (AttributeError, LookupError, RuntimeError, TypeError, ValueError):
+            # no usable font, text outside its encoding, or a comb without its number of cells
+            AcroFormField(widget).generate_appearance(Annotation(widget))
+
+
+def _draw_choice(field: _Field, value: str) -> None:
+    from pikepdf import AcroFormField, Annotation, Array, String
+
+    labels = {option.value: option.label for option in _options(field)}
+    # qpdf draws the stored value and only plain options: the widget holds the labels while it draws
+    shown = {'/V': String(labels.get(value, value)), '/Opt': Array([String(label) for label in labels.values()])}
+    for widget in field.widgets:
+        original = {key: widget.get(key) for key in shown}
+        for key, entry in shown.items():
+            widget[key] = entry
+        AcroFormField(widget).generate_appearance(Annotation(widget))
+        for key, entry in original.items():
+            if entry is None:
+                del widget[key]
+            else:
+                widget[key] = entry
+
+
 def _press(field: _Field, value: str | bool) -> None:
     """Selects a button of a radio group, or ticks and clears a checkbox"""
     from pikepdf import Name
@@ -178,10 +223,8 @@ def _fillable_fields(document: 'Pdf') -> dict[str, _Field]:
             continue
         # some writers repeat a field instead of giving it several widgets
         first = fields.setdefault(name, field)
-        if first is not field:
+        if first is not field and field.kind == first.kind:
             first.widgets.extend(field.widgets)
-            if field.kind != first.kind:
-                continue
             first.nodes.extend(field.nodes)
             if '/V' in field.entries:
                 first.entries.setdefault('/V', field.entries['/V'])

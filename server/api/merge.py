@@ -2,19 +2,18 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from server.api.output import check_shared_file, op_responses, respond, result_of, source_of
+from server.api.output import PDF_FILE, check_shared_file, op_responses, respond, result_of, source_of
 from server.api.request import Op, op_context, openapi_body, source_errors
 from server.auth import require_api_key
 from server.errors import PageOutOfRange, SourceTooLarge, UnreadableFile, UnsupportedFormat
 from server.io.locations import Materialized
 from server.io.workspace import MAX_NAME
-from server.services.detect import Document, lookup
+from server.services.detect import Document
 from server.types.common import Encoding, FormatLabel
 from server.types.pdf import MergedSource, MergeRequest, MergeResponse
 from server.utils.timing import stage
 
 _SUFFIX = '-merged.pdf'
-_PDF = {lookup(FormatLabel.PDF).mime_type: {'schema': {'type': 'string', 'format': 'binary'}}}
 
 router = APIRouter(prefix='/v1', tags=['merge'], dependencies=[Depends(require_api_key)])
 
@@ -24,7 +23,7 @@ router = APIRouter(prefix='/v1', tags=['merge'], dependencies=[Depends(require_a
     summary='Join pages of several PDFs into one',
     openapi_extra=openapi_body(MergeRequest),
     response_model=MergeResponse,
-    responses=op_responses(_PDF, UnsupportedFormat, UnreadableFile, PageOutOfRange),
+    responses=op_responses(PDF_FILE, UnsupportedFormat, UnreadableFile, PageOutOfRange),
 )
 async def merge(request: Request) -> Response:
     services = request.app.state.services

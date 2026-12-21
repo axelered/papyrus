@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pikepdf
+import pypdfium2 as pdfium
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -14,7 +15,7 @@ from httpx import Response
 from pikepdf import Array, Dictionary, Name, String
 
 from test.fixtures import samples
-from test.fixtures.pdfs import edited
+from test.fixtures.pdfs import add_xfa, edited, flattened, form_field, page_texts
 
 JOB_APPLICATION = Path('test/data/job_application.pdf')
 VALUES = {
@@ -52,14 +53,10 @@ def _values(client: TestClient, headers: dict[str, str], content: bytes) -> dict
     return {field['name']: field['value'] for field in response.json()['formFields'] if 'value' in field}
 
 
-def _field(document: pikepdf.Pdf, name: str) -> pikepdf.Object:
-    return next(field for field in document.Root.AcroForm.Fields if str(field.T) == name)
-
-
 def _set(name: str, **entries: Any) -> Callable[[pikepdf.Pdf], None]:
     def edit(document: pikepdf.Pdf) -> None:
         for key, value in entries.items():
-            _field(document, name)[f'/{key}'] = value
+            form_field(document, name)[f'/{key}'] = value
 
     return edit
 
@@ -75,11 +72,11 @@ def test_fills_every_kind_of_a_real_form(client: TestClient, auth_headers: dict[
     content = _filled(_fill(client, auth_headers, JOB_APPLICATION.read_bytes(), VALUES))
 
     with pikepdf.open(io.BytesIO(content)) as result:
-        assert str(_field(result, 'name').V) == 'Ada Lovelace'
-        assert str(_field(result, 'city').V) == 'Zürich'
-        assert str(_field(result, 'country').V) == 'IT'
-        assert [str(item) for item in _field(result, 'languages').V] == ['English', 'French']
-        privacy, contract = _field(result, 'privacy'), _field(result, 'contract')
+        assert str(form_field(result, 'name').V) == 'Ada Lovelace'
+        assert str(form_field(result, 'city').V) == 'Zürich'
+        assert str(form_field(result, 'country').V) == 'IT'
+        assert [str(item) for item in form_field(result, 'languages').V] == ['English', 'French']
+        privacy, contract = form_field(result, 'privacy'), form_field(result, 'contract')
         # names, not text: viewers match them with the appearances
         assert (privacy.V, privacy.AS) == (Name.Yes, Name.Yes)
         assert contract.V == Name('/part-time')
@@ -118,12 +115,25 @@ def test_fills_every_copy_of_a_repeated_field(client: TestClient, auth_headers: 
         assert [str(field.V) for field in copies] == ['Ada', 'Ada']
 
 
+def test_a_field_of_another_kind_with_the_same_name_is_left_alone(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        privacy = form_field(document, 'privacy')
+        privacy.T, privacy.V, privacy.AS = 'name', Name.Yes, Name.Yes
+
+    content = _filled(_fill(client, auth_headers, edited(samples.pdf_form(), edit), {'name': 'Ada'}))
+
+    with pikepdf.open(io.BytesIO(content)) as result:
+        text, checkbox = (field for field in result.Root.AcroForm.Fields if str(field.T) == 'name')
+        assert str(text.V) == 'Ada'
+        assert (checkbox.V, checkbox.AS, '/Yes' in checkbox.AP.N) == (Name.Yes, Name.Yes, True)
+
+
 def test_a_radio_group_moves_to_the_new_button(client: TestClient, auth_headers: dict[str, str]):
     first = _filled(_fill(client, auth_headers, samples.pdf_form(), {'size': 'small'}))
     second = _filled(_fill(client, auth_headers, first, {'size': 'large'}))
 
     with pikepdf.open(io.BytesIO(second)) as result:
-        size = _field(result, 'size')
+        size = form_field(result, 'size')
         assert (size.V, [kid.AS for kid in size.Kids]) == (Name.large, [Name.Off, Name.large])
 
 
@@ -135,7 +145,7 @@ def test_a_button_name_outside_utf8_is_selected(client: TestClient, auth_headers
     content = _filled(_fill(client, auth_headers, source, {'size': 'grö'}))
 
     with pikepdf.open(io.BytesIO(content)) as result:
-        size = _field(result, 'size')
+        size = form_field(result, 'size')
         assert bytes(size.V) == bytes(size.Kids[0].AS) == b'/gr\xf6'
 
 
@@ -144,20 +154,20 @@ def test_a_checkbox_is_unticked(client: TestClient, auth_headers: dict[str, str]
     content = _filled(_fill(client, auth_headers, ticked, {'privacy': False}))
 
     with pikepdf.open(io.BytesIO(content)) as result:
-        privacy = _field(result, 'privacy')
+        privacy = form_field(result, 'privacy')
         assert (privacy.V, privacy.AS) == (Name.Off, Name.Off)
 
 
 def test_a_ticked_checkbox_keeps_the_box_it_has(client: TestClient, auth_headers: dict[str, str]):
     def edit(document: pikepdf.Pdf) -> None:
         # two boxes under one name, the second one ticked
-        size = _field(document, 'size')
+        size = form_field(document, 'size')
         size.Ff, size.V, size.Kids[1].AS = 0, Name.large, Name.large
 
     content = _filled(_fill(client, auth_headers, edited(samples.pdf_form(), edit), {'size': True}))
 
     with pikepdf.open(io.BytesIO(content)) as result:
-        size = _field(result, 'size')
+        size = form_field(result, 'size')
         assert (size.V, [kid.AS for kid in size.Kids]) == (Name.large, [Name.Off, Name.large])
 
 
@@ -166,7 +176,7 @@ def test_a_list_drops_its_old_selection(client: TestClient, auth_headers: dict[s
     content = _filled(_fill(client, auth_headers, source, {'colors': ['green', 'blue']}))
 
     with pikepdf.open(io.BytesIO(content)) as result:
-        colors = _field(result, 'colors')
+        colors = form_field(result, 'colors')
         assert [str(item) for item in colors.V] == ['green', 'blue']
         # the positions of the old picks, which viewers can prefer to the value
         assert '/I' not in colors
@@ -177,7 +187,7 @@ def test_text_drops_its_old_rich_text(client: TestClient, auth_headers: dict[str
     content = _filled(_fill(client, auth_headers, source, {'name': 'Ada'}))
 
     with pikepdf.open(io.BytesIO(content)) as result:
-        assert '/RV' not in _field(result, 'name')
+        assert '/RV' not in form_field(result, 'name')
 
 
 @pytest.mark.parametrize('values', [{}, {'city': 'Oslo'}], ids=['empty', 'one'])
@@ -200,6 +210,110 @@ def test_read_only_fields_are_filled(client: TestClient, auth_headers: dict[str,
     content = _filled(_fill(client, auth_headers, source, {'name': 'Ada'}))
 
     assert _values(client, auth_headers, content)['name'] == 'Ada'
+
+
+# - - - Appearances
+
+
+def _shown(content: bytes) -> list[str]:
+    return page_texts(flattened(content))
+
+
+def _real(edit: Callable[[pikepdf.Pdf], None]) -> bytes:
+    """The real form edited: its fields have a font to be drawn with"""
+    return edited(JOB_APPLICATION.read_bytes(), edit)
+
+
+def test_the_page_shows_the_values(client: TestClient, auth_headers: dict[str, str]):
+    content = _filled(_fill(client, auth_headers, JOB_APPLICATION.read_bytes(), VALUES))
+
+    [text] = _shown(content)
+    # a choice shows its label, not the value it holds
+    for shown in ('Ada Lovelace', 'ada@axelered.com', 'Zürich', 'Italy'):
+        assert shown in text
+
+
+def test_a_list_box_shows_its_labels(client: TestClient, auth_headers: dict[str, str]):
+    source = _real(_set('country', Ff=0, Rect=Array([190, 500, 390, 585])))
+    [text] = _shown(_filled(_fill(client, auth_headers, source, {'country': 'FR'})))
+
+    assert 'France' in text and 'FR' not in text
+
+
+def test_every_widget_shows_the_value(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        font = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica, Encoding=Name.WinAnsiEncoding)
+        document.Root.AcroForm.DR = Dictionary(Font=Dictionary(Helv=font))
+
+    texts = _shown(_filled(_fill(client, auth_headers, edited(samples.pdf_form(), edit), {'signer': 'Ada'})))
+
+    assert texts == ['Ada', 'Ada']
+
+
+def test_a_new_value_replaces_the_old_one_on_the_page(client: TestClient, auth_headers: dict[str, str]):
+    first = _filled(_fill(client, auth_headers, JOB_APPLICATION.read_bytes(), {'name': 'Grace'}))
+    [text] = _shown(_filled(_fill(client, auth_headers, first, {'name': 'Ada'})))
+
+    assert 'Ada' in text and 'Grace' not in text
+
+
+def test_multiline_text_breaks_into_lines(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        _set('position', Ff=1 << 12, Rect=Array([190, 480, 290, 525]))(document)
+        font = document.Root.AcroForm.DR.Font.Helv
+        font.FirstChar, font.LastChar, font.Widths = 32, 126, Array([500] * 95)
+
+    source = _real(edit)
+    [text] = _shown(_filled(_fill(client, auth_headers, source, {'position': 'Head of\nresearch and development'})))
+
+    lines = text.splitlines()
+    assert 'Head of' in lines
+    # wrapped at the edge of the field
+    assert 'development' in lines
+
+
+def test_comb_text_is_spread_over_its_cells(client: TestClient, auth_headers: dict[str, str]):
+    # 10 cells of 30 points
+    source = _real(_set('name', Ff=1 << 24, MaxLen=10))
+    content = _filled(_fill(client, auth_headers, source, {'name': 'ZQX'}))
+
+    assert [int(x // 30) for x in _left_edges(content, 'ZQX')] == [0, 1, 2]
+
+
+def _left_edges(content: bytes, characters: str) -> list[float]:
+    """Where each character starts, from the left edge of the `name` field"""
+    page = pdfium.PdfDocument(flattened(content))[0].get_textpage()
+    text = page.get_text_range()
+    return [page.get_charbox(text.index(character))[0] - 190 for character in characters]
+
+
+@pytest.mark.parametrize(
+    'entries',
+    [
+        {'Ff': 1 << 12},
+        {'Ff': 1 << 24, 'MaxLen': 10},
+        {'Ff': 1 << 24},
+        {'Ff': 1 << 24, 'MaxLen': Name.x},
+        {'Ff': 1 << 12, 'DA': String('0 g')},
+        {'Ff': 1 << 12, 'DA': String('(')},
+    ],
+    ids=['multiline', 'comb', 'comb without a limit', 'comb with a malformed limit', 'no font', 'malformed style'],
+)
+def test_a_field_that_names_no_usable_font_is_filled(
+    client: TestClient, auth_headers: dict[str, str], entries: dict[str, Any]
+):
+    source = edited(samples.pdf_form(), _set('name', **entries))
+    content = _filled(_fill(client, auth_headers, source, {'name': 'Ada'}))
+
+    assert _values(client, auth_headers, content)['name'] == 'Ada'
+
+
+@pytest.mark.parametrize('font', ['Helv', 'Other'], ids=['text outside the font', 'font not in the form'])
+def test_multiline_text_that_cannot_be_drawn_is_filled(client: TestClient, auth_headers: dict[str, str], font: str):
+    source = _real(_set('name', Ff=1 << 12, DA=String(f'/{font} 10 Tf')))
+    content = _filled(_fill(client, auth_headers, source, {'name': 'Ada\n李'}))
+
+    assert _values(client, auth_headers, content)['name'] == 'Ada\n李'
 
 
 # - - - Output
@@ -289,6 +403,12 @@ def test_every_refused_value_is_listed_in_request_order(
     assert 'secret' not in response.text
     assert not s3_fs.exists('out/ada.pdf')
     assert _leftovers(work_dir) == []
+
+
+def test_a_name_that_is_no_valid_text_is_refused(client: TestClient, auth_headers: dict[str, str]):
+    response = _fill(client, auth_headers, samples.pdf_form(), {'\ud800': 'x'})
+
+    assert (response.status_code, response.json()['code']) == (422, 'invalid_form_values')
 
 
 @pytest.mark.parametrize(
@@ -386,14 +506,10 @@ def test_requires_api_key(client: TestClient, app: FastAPI):
 # - - - Refused Sources
 
 
-def _add_xfa(document: pikepdf.Pdf) -> None:
-    document.Root.AcroForm.XFA = document.make_stream(b'<xdp/>')
-
-
 @pytest.mark.parametrize(
     ('name', 'content', 'status', 'code'),
     [
-        ('form.pdf', lambda: edited(samples.pdf_form(), _add_xfa), 422, 'unsupported_form'),
+        ('form.pdf', lambda: edited(samples.pdf_form(), add_xfa), 422, 'unsupported_form'),
         (
             'form.pdf',
             lambda: edited(samples.pdf_form(), _set('signature', V=Dictionary(Type=Name.Sig))),

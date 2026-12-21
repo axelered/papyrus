@@ -67,6 +67,7 @@ OP_ERRORS: tuple[type[ProblemError], ...] = (
     DeadlineExceeded,
 )
 IMAGE_FILES = {format.mime_type: {'schema': {'type': 'string', 'format': 'binary'}} for format in ImageFormat}
+PDF_FILE = {lookup(FormatLabel.PDF).mime_type: {'schema': {'type': 'string', 'format': 'binary'}}}
 
 
 def check_shared_file(materialized: Materialized, document: Document) -> None:

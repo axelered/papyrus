@@ -1,17 +1,15 @@
 from fastapi import APIRouter, Depends, Request, Response
 
-from server.api.output import check_shared_file, op_responses, respond, result_of, source_of
+from server.api.output import PDF_FILE, check_shared_file, op_responses, respond, result_of, source_of
 from server.api.request import op_context, openapi_body
 from server.auth import require_api_key
 from server.errors import InvalidFormValues, UnreadableFile, UnsupportedForm, UnsupportedFormat
 from server.io.workspace import MAX_NAME
-from server.services.detect import lookup
 from server.types.common import Encoding, FormatLabel
 from server.types.form import FillRequest, FillResponse
 from server.utils.timing import stage
 
 _SUFFIX = '-filled.pdf'
-_PDF = {lookup(FormatLabel.PDF).mime_type: {'schema': {'type': 'string', 'format': 'binary'}}}
 
 router = APIRouter(prefix='/v1', tags=['fill'], dependencies=[Depends(require_api_key)])
 
@@ -21,7 +19,7 @@ router = APIRouter(prefix='/v1', tags=['fill'], dependencies=[Depends(require_ap
     summary='Fill the form of a PDF',
     openapi_extra=openapi_body(FillRequest),
     response_model=FillResponse,
-    responses=op_responses(_PDF, UnsupportedFormat, UnreadableFile, UnsupportedForm, InvalidFormValues),
+    responses=op_responses(PDF_FILE, UnsupportedFormat, UnreadableFile, UnsupportedForm, InvalidFormValues),
 )
 async def fill(request: Request) -> Response:
     services = request.app.state.services
