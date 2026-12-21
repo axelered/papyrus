@@ -26,16 +26,18 @@ and data sections.
 
 ## Envelope
 
-Every JSON response of an operation has three fixed keys plus op-specific data sections at the top level.
+Every JSON response of an operation has the fixed keys below plus op-specific data sections at the top level. A key is
+singular by default; an operation that takes or yields several equal files uses the plural key with a list instead,
+even for one item, never both keys.
 
 | Key        | Content                                                                                    |
 |------------|--------------------------------------------------------------------------------------------|
-| `source`   | `Source`: the input document                                                               |
+| `source`   | `Source`: the input document. `sources`, a list, for `/v1/merge`                           |
 | `options`  | The op options with defaults applied (resolved), always present, `{}` when nothing applies |
-| `result`   | `Result`: exactly one primary artifact                                                     |
+| `result`   | `Result`: the primary artifact. `results`, a list, for `/v1/split`; omitted by ops without an artifact |
 | `<section>`| Op data sections, e.g. `chunks` for markdown                                               |
 
-`/v1/merge` has `sources`, a list of `Source`, instead of `source`; `/v1/split` has `results`, a list of `Result`, instead of `result` (`specs/pdf.md`).
+The items of `sources` and `results` add their `pageRange` (`specs/pdf.md`).
 
 - Unknown optional fields are omitted, never `null` (serialization uses `exclude_none` everywhere, chunks included).
 - Facts derivable from `options` are not repeated in `result` (no `result.page`).
