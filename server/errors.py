@@ -72,6 +72,12 @@ class UnsupportedForm(ProblemError):
     status, code = 422, 'unsupported_form'
 
 
+class InvalidFormValues(ProblemError):
+    """Values no form field takes: an unknown name, or a value the kind of the field refuses"""
+
+    status, code = 422, 'invalid_form_values'
+
+
 class FileTooComplex(ProblemError):
     """Local work on the file exceeded the step timeout of its pool: the same input fails again"""
 

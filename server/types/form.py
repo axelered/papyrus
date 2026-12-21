@@ -1,8 +1,26 @@
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, StrictBool, StringConstraints
 
-from server.types.common import OPTIONS, RESOLVED, ApiModel, OptionsModel, Source, SourceRequest
+from server.types.common import (
+    OPTIONS,
+    OUTPUT,
+    RESOLVED,
+    ApiModel,
+    OpRequest,
+    OpResponse,
+    OptionsModel,
+    OutputMode,
+    Source,
+    SourceRequest,
+)
+
+MAX_VALUES = 1000
+MAX_TEXT = 10_000
+
+type FormText = Annotated[str, StringConstraints(strict=True, max_length=MAX_TEXT)]
+type FormValue = FormText | StrictBool | list[FormText]
 
 
 class FormFieldKind(StrEnum):
@@ -67,3 +85,23 @@ class FormFieldsResponse(ApiModel):
     source: Source = Field(description='The input document')
     options: FormFieldsOptions = Field(description=RESOLVED)
     form_fields: list[FormField] = Field(description='The fields of the form, in form order')
+
+
+class FillOptions(OptionsModel):
+    """No options yet: `values` stays out of the echoed `options`, it is often personal data (specs/form.md)"""
+
+
+class FillRequest(OpRequest):
+    values: dict[str, FormValue] = Field(
+        max_length=MAX_VALUES,
+        description=(
+            'The value of each form field to fill, by the full name `/v1/form-fields` lists; fields left out keep '
+            'theirs. Nothing is written unless every value fits its field'
+        ),
+    )
+    output: OutputMode = Field(default=OutputMode.FILE, description=OUTPUT)
+    options: FillOptions = Field(default_factory=FillOptions, description=OPTIONS)
+
+
+class FillResponse(OpResponse):
+    options: FillOptions = Field(description=RESOLVED)

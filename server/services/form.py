@@ -4,15 +4,15 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from server.blocks.bbox import BoundingBox
-from server.errors import UnsupportedForm
-from server.types.form import FormField, FormFieldBox, FormFieldKind, FormFieldOption
+from server.errors import InvalidFormValues, UnsupportedForm
+from server.types.form import FormField, FormFieldBox, FormFieldKind, FormFieldOption, FormValue
 from server.utils.pdf import count_pages, field_lineage, page_widgets, pdf_problems
 
 if TYPE_CHECKING:
     from pikepdf import Object, Page, Pdf
 
 _OFF = 'Off'
-_INHERITED = ('/FT', '/Ff', '/V', '/Opt')
+_INHERITED = ('/FT', '/Ff', '/V', '/Opt', '/MaxLen')
 _CHOICES = (FormFieldKind.CHOICE, FormFieldKind.EDITABLE_CHOICE, FormFieldKind.MULTI_CHOICE)
 # annotation flags of a widget that is not shown on screen: Hidden and NoView
 _NOT_SHOWN = 1 << 1 | 1 << 5
@@ -20,11 +20,12 @@ _NOT_SHOWN = 1 << 1 | 1 << 5
 
 @dataclass
 class _Field:
-    """One form field, with the entries it holds or inherits and the widgets that show it"""
+    """One form field, with the entries it holds or inherits, the widgets that show it and the nodes with its value"""
 
     kind: FormFieldKind
     entries: 'dict[str, Object]'
     widgets: 'list[Object]'
+    nodes: 'list[Object]'
 
 
 def read_form_fields(source: str) -> tuple[list[FormField], int]:
@@ -53,6 +54,112 @@ def read_form_fields(source: str) -> tuple[list[FormField], int]:
         return fields, count
 
 
+def fill_pdf_form(source: str, values: dict[str, FormValue], target: str) -> int:
+    """Pool worker: writes the PDF with `values` in its form fields to `target` and returns its page count"""
+    import pikepdf
+
+    with pdf_problems('filling the form'), pikepdf.open(source) as document:
+        count = count_pages(document)
+        form = _fillable_fields(document)
+        refused = [
+            f'`{name}` {reason}' for name, value in values.items() if (reason := _refusal(form.get(name), value))
+        ]
+        if refused:
+            raise InvalidFormValues('; '.join(refused))
+        for name, value in values.items():
+            _write(form[name], value)
+        document.Root.AcroForm.NeedAppearances = True
+        document.save(target)
+        return count
+
+
+def _refusal(field: _Field | None, value: FormValue) -> str | None:
+    """Why the field does not take the value, without repeating it: it can be personal data"""
+    if field is None:
+        return 'is not a form field'
+    options = [option.value for option in _options(field)]
+    match field.kind:
+        case FormFieldKind.TEXT:
+            return _text_refusal(field, value)
+        case FormFieldKind.CHECKBOX if not isinstance(value, bool):
+            return 'takes a boolean'
+        case FormFieldKind.CHECKBOX if value and not _on_states(field):
+            return 'has no appearance to show it ticked'
+        case FormFieldKind.RADIO if value not in options:
+            return 'takes the name of one of its buttons'
+        case FormFieldKind.CHOICE if value not in options:
+            return 'takes one of its options'
+        case FormFieldKind.EDITABLE_CHOICE if not isinstance(value, str):
+            return 'takes a string'
+        case FormFieldKind.MULTI_CHOICE if not isinstance(value, list) or not set(value) <= set(options):
+            return 'takes a list of its options'
+        case FormFieldKind.SIGNATURE:
+            return 'is a signature and takes no value'
+    return None
+
+
+def _text_refusal(field: _Field, value: FormValue) -> str | None:
+    from pikepdf import FormFieldFlag
+
+    if not isinstance(value, str):
+        return 'takes a string'
+    limit = field.entries.get('/MaxLen')
+    if isinstance(limit, int | Decimal) and len(value) > limit:
+        return f'takes at most {limit} characters'
+    if ('\n' in value or '\r' in value) and not _flags(field.entries.get('/Ff')) & FormFieldFlag.tx_multiline:
+        return 'takes a single line'
+    return None
+
+
+def _write(field: _Field, value: FormValue) -> None:
+    from pikepdf import Array, String
+
+    # a value left on a widget would hide the new one
+    for widget in field.widgets:
+        if '/V' in widget:
+            del widget['/V']
+    if field.kind in (FormFieldKind.CHECKBOX, FormFieldKind.RADIO):
+        _press(field, value)
+        return
+    for node in field.nodes:
+        node.V = Array([String(item) for item in value]) if isinstance(value, list) else String(value)
+        # the same value again, as rich text and as positions in the options
+        for key in ('/RV', '/I'):
+            if key in node:
+                del node[key]
+
+
+def _press(field: _Field, value: str | bool) -> None:
+    """Selects a button of a radio group, or ticks and clears a checkbox"""
+    from pikepdf import Name
+
+    state = value
+    if isinstance(value, bool):
+        on = _on_states(field)
+        current = _text(field.entries.get('/V'))
+        # a checkbox can have several boxes, each with its own state: a ticked one stays
+        state = (current if current in on else on[0]) if value else _OFF
+    pressed = Name.Off
+    for widget in field.widgets:
+        key = _states(widget).get(state) if state != _OFF else None
+        widget.AS = Name.Off if key is None else _name(key)
+        if key is not None:
+            pressed = widget.AS
+    for node in field.nodes:
+        node.V = pressed
+
+
+def _name(key: str) -> 'Object':
+    """`Name` takes only valid UTF-8, the names of older writers are Latin-1"""
+    from pikepdf import Object
+
+    return Object.parse(b'/' + b''.join(b'#%02X' % byte for byte in key[1:].encode(errors='surrogateescape')))
+
+
+def _on_states(field: _Field) -> list[str]:
+    return list(dict.fromkeys(state for widget in field.widgets for state in _states(widget) if state != _OFF))
+
+
 def _fillable_fields(document: 'Pdf') -> dict[str, _Field]:
     """The form fields by full name; refuses a form that cannot be filled"""
     from pikepdf import Dictionary
@@ -73,7 +180,10 @@ def _fillable_fields(document: 'Pdf') -> dict[str, _Field]:
         first = fields.setdefault(name, field)
         if first is not field:
             first.widgets.extend(field.widgets)
-            if '/V' in field.entries and field.kind == first.kind:
+            if field.kind != first.kind:
+                continue
+            first.nodes.extend(field.nodes)
+            if '/V' in field.entries:
                 first.entries.setdefault('/V', field.entries['/V'])
     if not fields:
         raise UnsupportedForm('the PDF has no form fields')
@@ -100,7 +210,7 @@ def _walk(form: 'Object') -> Iterator[tuple[str, _Field]]:
         if any('/T' in kid or '/Kids' in kid for kid in kids):
             pending.extend((kid, name, entries) for kid in reversed(kids))
         elif kind := _kind(entries):
-            yield name, _Field(kind, entries, kids or [node])
+            yield name, _Field(kind, entries, kids or [node], [node])
 
 
 def _dictionaries(items: Any) -> 'list[Object]':
@@ -160,8 +270,7 @@ def _options(field: _Field) -> list[FormFieldOption]:
     from pikepdf import Array, String
 
     if field.kind == FormFieldKind.RADIO:
-        states = dict.fromkeys(state for widget in field.widgets for state in _states(widget) if state != _OFF)
-        return [FormFieldOption(value=state, label=state) for state in states]
+        return [FormFieldOption(value=state, label=state) for state in _on_states(field)]
     items = field.entries.get('/Opt')
     if field.kind not in _CHOICES or not isinstance(items, Array):
         return []
@@ -214,15 +323,15 @@ def _turn(box: BoundingBox) -> BoundingBox:
     return BoundingBox(-box.y2, box.x1, -box.y1, box.x2)
 
 
-def _states(widget: 'Object') -> list[str]:
-    """The names a button can take, one per appearance"""
+def _states(widget: 'Object') -> dict[str, str]:
+    """The names a button can take, one per appearance, with the key of each in the PDF"""
     from pikepdf import Dictionary
 
     appearances = widget.get('/AP')
     looks = appearances.get('/N') if isinstance(appearances, Dictionary) else None
     if not isinstance(looks, Dictionary):
-        return []
-    return [_decode(key.encode(errors='surrogateescape')).removeprefix('/') for key in looks.keys()]
+        return {}
+    return {_decode(key.encode(errors='surrogateescape')).removeprefix('/'): key for key in looks.keys()}
 
 
 def _text(value: Any) -> str:
