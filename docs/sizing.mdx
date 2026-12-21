@@ -22,7 +22,7 @@ From `processes`, Papyrus sizes every pool:
 | Markdown | `processes` | Text extraction and chunking |
 | Render | `processes` | Page and image rendering, page images for OCR |
 | Convert | half of `processes`, at least 1 | LibreOffice, for legacy and office formats |
-| PDF | half of `processes`, at least 1 | Splitting and merging PDFs |
+| PDF | half of `processes`, at least 1 | Splitting and merging PDFs, reading and filling forms |
 | Browser | half of `processes`, at least 1, pages | Screenshots and website thumbnails, in one Chromium |
 
 ## Memory
@@ -38,7 +38,7 @@ Add headroom for the documents in flight. Each LibreOffice worker uses about 330
 
 ## Temporary disk
 
-Every request keeps its files in `limits.tmp_dir` while it runs. An upload takes up to twice `limits.max_file_size`, because it is received and then copied. A split adds its files, up to another two times the limit, plus the largest of them while the zip is written. Count about five times the limit for each large split that runs at once. A merge needs less, about three times the limit: its sources together stay within the limit, and it adds the merged file.
+Every request keeps its files in `limits.tmp_dir` while it runs. An upload takes up to twice `limits.max_file_size`, because it is received and then copied. A split adds its files, up to another two times the limit, plus the largest of them while the zip is written. Count about five times the limit for each large split that runs at once. A merge needs less, about three times the limit: its sources together stay within the limit, and it adds the merged file. A fill also takes about three times: the upload twice, and the filled PDF.
 
 ## Concurrency and back pressure
 
@@ -63,4 +63,4 @@ Containers are stateless and independent. Add replicas behind any HTTP load bala
 
 ## Measure
 
-Set `PAPYRUS_TIMING=true` on a test deployment to add a `Server-Timing` header to every response, with the duration of each stage such as `parse`, `materialize`, `detect`, `convert`, `render`, `split`, `merge` and `markdown`. The same values are logged once per request. Keep it off in production: the header reveals internal timings.
+Set `PAPYRUS_TIMING=true` on a test deployment to add a `Server-Timing` header to every response, with the duration of each stage such as `parse`, `materialize`, `detect`, `convert`, `render`, `split`, `merge`, `form` and `markdown`. The same values are logged once per request. Keep it off in production: the header reveals internal timings.

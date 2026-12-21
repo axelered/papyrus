@@ -10,8 +10,7 @@ from pydantic.alias_generators import to_camel, to_pascal
 
 # facts of the schema the client does not mirror: bounds are the server's, texts are not part of the contract
 _IGNORED = {'title', 'description', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'additionalProperties'}
-# request envelopes and the values in them (wire.py builds them, `MergeSource` from any input form) and `GET /`, which
-# the SDK does not call
+# requests, built by wire.py and typed on its methods, and `GET /`, which the SDK does not call
 _NOT_MIRRORED = {'FormText', 'FormValue', 'HelloResponse', 'MergeSource', 'OutputMode'}
 
 MODELS = {

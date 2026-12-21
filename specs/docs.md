@@ -63,7 +63,7 @@ carries the rest.
 | (top)        | builder | Introduction (`index`): what Papyrus does, one diagram · Quickstart: Docker run, first Markdown request, first chunked request |
 | Markdown     | builder | Markdown extraction · OCR (read modes, backends, page limits) · RAG chunking       |
 | Images       | builder | Image rendering · Web screenshots                                                  |
-| Utilities    | builder | Inspect · Split and merge · later document tools that are neither Markdown nor images (scan, sign, lock, strip, form detection) |
+| Utilities    | builder | Inspect · Split and merge · PDF forms · later document tools that are neither Markdown nor images (scan, sign, lock, strip) |
 | Concepts     | both    | Request format (`source`, `options`, `result`) · URI formats · Remote storage · File formats · Error codes |
 | SDKs         | builder | Python SDK · TypeScript SDK                                                        |
 | Deploy       | operator | Docker setup · Configuration · Security (SSRF, sandbox, limits, reverse proxy) · Sizing |
@@ -76,7 +76,7 @@ carries the rest.
 
 - Built from OpenAPI and `bruno/`; no pages under `docs/api/`.
 - Bruno stays flat (no folders) until a new group of endpoints makes the list hard to scan. Order by `info.seq`:
-  Markdown, Render, Thumbnail, Screenshot, Convert, Inspect, Split, Merge, Root, Health, Ready.
+  Markdown, Render, Thumbnail, Screenshot, Convert, Inspect, Split, Merge, Form fields, Fill, Root, Health, Ready.
 - `opencollection.yml` docs are the API overview: the pitch, one paragraph introducing the request model, and
   Authentication. Request format, errors, URIs and formats live in the Concepts guides and are not repeated.
 - Endpoint docs are one, at most two, paragraphs of framing: what the endpoint returns and what for, then when to

@@ -359,7 +359,7 @@ def test_flattening_without_values_keeps_the_form_as_it_is(client: TestClient, a
     form = _filled(_fill(client, auth_headers, JOB_APPLICATION.read_bytes(), VALUES))
     expected = _pictures(flattened(form))
     with pikepdf.open(io.BytesIO(form)) as document:
-        # a form whose looks are up to date
+        # a form whose appearances are up to date
         del document.Root.AcroForm.NeedAppearances
         buffer = io.BytesIO()
         document.save(buffer)
@@ -367,7 +367,7 @@ def test_flattening_without_values_keeps_the_form_as_it_is(client: TestClient, a
     assert _pictures(_flat(client, auth_headers, buffer.getvalue(), {})) == expected
 
 
-def test_a_form_filled_before_keeps_its_looks(client: TestClient, auth_headers: dict[str, str]):
+def test_a_form_filled_before_keeps_its_appearances(client: TestClient, auth_headers: dict[str, str]):
     source = _real(_set('position', Ff=1 << 12, Rect=Array([190, 480, 390, 525])))
     form = _filled(_fill(client, auth_headers, source, {**VALUES, 'position': 'Head of\nresearch'}))
 
@@ -378,7 +378,7 @@ def test_a_form_filled_before_keeps_its_looks(client: TestClient, auth_headers: 
     assert {'Head of', 'research'} <= set(text.splitlines())
 
 
-def test_values_stored_without_a_look_are_drawn(client: TestClient, auth_headers: dict[str, str]):
+def test_values_stored_without_an_appearance_are_drawn(client: TestClient, auth_headers: dict[str, str]):
     def edit(document: pikepdf.Pdf) -> None:
         # as writers that leave the drawing to the viewer
         _set('name', V=String('Grace Hopper'))(document)
@@ -392,7 +392,7 @@ def test_values_stored_without_a_look_are_drawn(client: TestClient, auth_headers
     assert _pictures(_flat(client, auth_headers, _real(edit), {})) == _pictures(flattened(drawn))
 
 
-def test_a_field_that_has_no_look_is_drawn(client: TestClient, auth_headers: dict[str, str]):
+def test_a_field_without_an_appearance_is_drawn(client: TestClient, auth_headers: dict[str, str]):
     def edit(document: pikepdf.Pdf) -> None:
         name = form_field(document, 'name')
         name.V = String('Grace Hopper')
@@ -403,7 +403,7 @@ def test_a_field_that_has_no_look_is_drawn(client: TestClient, auth_headers: dic
     assert 'Grace Hopper' in text and 'Rome' in text
 
 
-def test_fields_without_any_look_leave_no_widget(client: TestClient, auth_headers: dict[str, str]):
+def test_fields_that_cannot_be_drawn_leave_no_widget(client: TestClient, auth_headers: dict[str, str]):
     content = _flat(client, auth_headers, samples.pdf_form(), {'colors': ['red']})
 
     with pikepdf.open(io.BytesIO(content)) as result:
@@ -427,6 +427,70 @@ def test_fields_that_do_not_print_are_left_out(client: TestClient, auth_headers:
     assert 'Ada' not in text and 'Rome' in text
     # not kept in the file either
     assert b'Ada' not in everything(content)
+
+
+def _drop_name(document: pikepdf.Pdf) -> None:
+    del form_field(document, 'name').T
+
+
+def _share_name(document: pikepdf.Pdf) -> None:
+    # a text field after a checkbox of the same name
+    fields = document.Root.AcroForm.Fields
+    name, privacy = form_field(document, 'name'), form_field(document, 'privacy')
+    name.T = 'privacy'
+    document.Root.AcroForm.Fields = Array([privacy, *(item for item in fields if item != privacy)])
+
+
+def _unlist(document: pikepdf.Pdf) -> None:
+    fields = document.Root.AcroForm.Fields
+    document.Root.AcroForm.Fields = Array([item for item in fields if str(item.T) != 'name'])
+
+
+def _store_in_page(document: pikepdf.Pdf) -> None:
+    page = document.pages[0].obj
+    page.Annots = Array([Dictionary(dict(widget.items())) for widget in page.Annots])
+
+
+@pytest.mark.parametrize('edit', [_drop_name, _share_name, _unlist, _store_in_page])
+def test_fields_a_form_reading_leaves_out_are_drawn(
+    client: TestClient, auth_headers: dict[str, str], edit: Callable[[pikepdf.Pdf], None]
+):
+    def store(document: pikepdf.Pdf) -> None:
+        _set('name', V=String('Grace Hopper'))(document)
+        edit(document)
+        document.Root.AcroForm.NeedAppearances = True
+
+    [text] = page_texts(_flat(client, auth_headers, _real(store), {}))
+
+    assert 'Grace Hopper' in text
+
+
+@pytest.mark.parametrize('redraw', [True, False], ids=['outdated', 'missing'])
+def test_long_text_kept_in_a_stream_is_drawn(client: TestClient, auth_headers: dict[str, str], redraw: bool):
+    def edit(document: pikepdf.Pdf) -> None:
+        name = form_field(document, 'name')
+        name.V = document.make_stream(b'Grace Hopper')
+        if redraw:
+            document.Root.AcroForm.NeedAppearances = True
+        else:
+            del name.AP
+
+    [text] = page_texts(_flat(client, auth_headers, _real(edit), {}))
+
+    assert 'Grace Hopper' in text
+
+
+def test_a_tagged_pdf_keeps_no_hidden_values(client: TestClient, auth_headers: dict[str, str]):
+    def edit(document: pikepdf.Pdf) -> None:
+        _set('name', F=2)(document)
+        _set('email', F=2, V=String('grace@axelered.com'))(document)
+        # the tags of a page point to its widgets
+        tags = [Dictionary(Type=Name.OBJR, Obj=form_field(document, name)) for name in ('name', 'email')]
+        document.Root.StructTreeRoot = document.make_indirect(Dictionary(Type=Name.StructTreeRoot, K=Array(tags)))
+
+    content = everything(_flat(client, auth_headers, _real(edit), {'name': 'Ada'}))
+
+    assert b'Ada' not in content and b'grace@' not in content
 
 
 def test_flattening_leaves_comments_and_links(client: TestClient, auth_headers: dict[str, str]):

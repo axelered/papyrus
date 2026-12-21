@@ -72,19 +72,6 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 - [!] Image descriptions, option to drop page headers and footers
 - [!] Token and cost reporting
 
-### Forms (spec: `specs/form.md`)
-
-- [x] 1. `POST /v1/form-fields`: route, `PdfService.form_fields` worker, `unsupported_form`, route tests (done: Form Fields, Form Reading, Errors)
-  - Workers in `server/services/form.py`, wire models in `server/types/form.py`; follow `server/api/inspect.py` for a response without a Result
-  - Port the reading logic of `idp/src/ai/files/forms.py` and the cases of `idp/test/ai/files/test_forms.py`
-  - Boxes: compute from `/Rotate` and `/CropBox`, not the MediaBox; XFA, signed and rotated PDFs built in `test/fixtures/`
-- [x] 2. `POST /v1/fill` without flattening: `values` checks, `invalid_form_values`, appearances, every Output Mode and Destination (done: Form Filling except `options.flatten`, Errors)
-  - Follow `server/api/merge.py` for the Result and output
-  - `pikepdf.form` treats a multi-select list as single-select: write its `/V` array directly; checkbox and radio through their own `/AS` states
-- [ ] 3. `options.flatten`, both SDKs, Bruno, the guide in `docs/` and the OpenAPI export (done: Form Filling, Decisions, Tests)
-  - Bruno and guide examples on `job_application.pdf`, every kind of Form Field
-  - After a TypeScript change, `bun run check` in `sdk/typescript`
-
 ### OCR Auto (spec: `specs/ocr-auto.md`)
 
 - [!] Per page routing for mixed documents

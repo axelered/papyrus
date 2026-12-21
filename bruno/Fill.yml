@@ -1,0 +1,309 @@
+info:
+  name: Fill
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{host}}/v1/fill"
+  body:
+    type: multipart-form
+    data:
+      - name: metadata
+        type: text
+        value: '{"values": {"name": "Ada Lovelace", "email": "ada@axelered.com", "city": "Rome", "country": "IT", "languages": ["English", "French"], "privacy": true, "contract": "part-time"}}'
+        contentType: application/json
+      - name: file
+        type: file
+        value:
+          - job_application.pdf
+        contentType: application/pdf
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  content: |-
+    Writes values into the fields of a PDF form and returns the PDF. The fields can still be edited, unless you set `flatten` to turn them into page content. Get their names and the options they accept from Form fields first.
+
+    Nothing is written unless every value fits its field, and `detail` lists the ones that do not. The response does not repeat the values. A flattened PDF does not mark new picks in a multiple choice.
+  type: text/markdown
+
+examples:
+  - name: Fill every kind of field
+    description: Text, checkbox, radio group, choice, editable choice and multiple choice in one request. `country` takes the `value` of its option, `IT`, and the page shows its label, `Italy`.
+    request:
+      url: "{{host}}/v1/fill"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "values": {"name": "Ada Lovelace", "email": "ada@axelered.com", "city": "Rome", "country": "IT", "languages": ["English", "French"], "privacy": true, "contract": "part-time"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - job_application.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "job_application.pdf",
+              "size": 15811,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "result": {
+              "name": "job_application-filled.pdf",
+              "size": 14131,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1,
+              "encoding": "base64",
+              "content": "JVBERi0xLjMKJb/3ov4KMSAwIG9iago8PCAvQWNy…"
+            },
+            "options": { "flatten": false }
+          }
+  - name: Fill and flatten
+    description: Return a PDF with the values as page content and no form left.
+    request:
+      url: "{{host}}/v1/fill"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "values": {"name": "Ada Lovelace", "country": "IT"}, "options": {"flatten": true}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - job_application.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "job_application.pdf",
+              "size": 15811,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "result": {
+              "name": "job_application-filled.pdf",
+              "size": 9362,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1,
+              "encoding": "base64",
+              "content": "JVBERi0xLjMKJb/3ov4KMSAwIG9iago8PCAvSW5m…"
+            },
+            "options": { "flatten": true }
+          }
+  - name: Flatten a form filled before
+    description: Send no values to flatten the form as it is.
+    request:
+      url: "{{host}}/v1/fill"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "values": {}, "options": {"flatten": true}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - ada.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "ada.pdf",
+              "size": 14131,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "result": {
+              "name": "ada-filled.pdf",
+              "size": 9806,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1,
+              "encoding": "base64",
+              "content": "JVBERi0xLjMKJb/3ov4KMSAwIG9iago8PCAvSW5m…"
+            },
+            "options": { "flatten": true }
+          }
+  - name: Empty fields
+    description: Empty text, a list and a checkbox. The other fields keep their values.
+    request:
+      url: "{{host}}/v1/fill"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"output": "json", "values": {"name": "", "languages": [], "privacy": false}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - ada.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "ada.pdf",
+              "size": 14131,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "result": {
+              "name": "ada-filled.pdf",
+              "size": 14088,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1,
+              "encoding": "base64",
+              "content": "JVBERi0xLjMKJb/3ov4KMSAwIG9iago8PCAvQWNy…"
+            },
+            "options": { "flatten": false }
+          }
+  - name: Fill a form in a bucket
+    description: Read the form from a storage connector, here an S3 connector named `demo-s3`, and write the filled PDF back to it. The response has the `uri` of the file instead of its `content`.
+    request:
+      url: "{{host}}/v1/fill"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "source": "s3://demo-s3/papyrus-test/job_application.pdf",
+            "values": {
+              "name": "Ada Lovelace",
+              "email": "ada@axelered.com",
+              "city": "Rome",
+              "country": "IT",
+              "languages": ["English", "French"],
+              "privacy": true,
+              "contract": "part-time"
+            },
+            "destination": "s3://demo-s3/papyrus-test/ada.pdf"
+          }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "s3://demo-s3/papyrus-test/job_application.pdf",
+              "name": "job_application.pdf",
+              "size": 15811,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "result": {
+              "uri": "s3://demo-s3/papyrus-test/ada.pdf",
+              "name": "job_application-filled.pdf",
+              "size": 14131,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "options": { "flatten": false }
+          }
+  - name: List every refused value
+    description: A label sent in place of its `value`, text for a checkbox and a name the form does not have. No PDF is returned.
+    request:
+      url: "{{host}}/v1/fill"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: metadata
+            type: text
+            value: '{"values": {"country": "Italy", "privacy": "yes", "surname": "Lovelace"}}'
+            contentType: application/json
+          - name: file
+            type: file
+            value:
+              - job_application.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "invalid_form_values",
+            "retryable": false,
+            "detail": "`country` takes one of its options; `privacy` takes a boolean; `surname` is not a form field"
+          }

@@ -4,7 +4,7 @@ description: The fields every operation takes and the envelope every operation r
 icon: Send
 ---
 
-Markdown, render, thumbnail, screenshot and convert take the same four fields and return the same three-key envelope. Inspect takes only `source` and `options`, and returns no `result`. [Split](./pdf) takes its page ranges in `ranges`, each with its own optional `destination`, and returns a list, `results`, in place of `result`. [Merge](./pdf#merge-pdfs) takes several documents in `sources`, and returns a list, `sources`, in place of `source`.
+Markdown, render, thumbnail, screenshot and convert take the same four fields and return the same three-key envelope. Inspect takes only `source` and `options`, and returns no `result`. [Split](./pdf) takes its page ranges in `ranges`, each with its own optional `destination`, and returns a list, `results`, in place of `result`. [Merge](./pdf#merge-pdfs) takes several documents in `sources`, and returns a list, `sources`, in place of `source`. [Fill](./forms#fill-the-form) also takes `values`, and [form-fields](./forms) takes only `source` and `options` and returns `formFields` in place of `result`.
 
 ## Fields
 
@@ -85,6 +85,6 @@ Operation data such as `chunks` sits next to these three keys. Fields Papyrus do
 | `output: file` | The artifact itself, with its name in `Content-Disposition`; for split, a zip of the files |
 | `destination` set | The envelope without `content`; `result.uri` is where the file was written |
 
-Markdown defaults to `json`; render, thumbnail, screenshot, convert, split and merge default to `file`. When the response carries operation data, such as chunks, `output: file` and `destination` deliver the full JSON document instead of the bare artifact.
+Markdown defaults to `json`; render, thumbnail, screenshot, convert, split, merge and fill default to `file`. When the response carries operation data, such as chunks, `output: file` and `destination` deliver the full JSON document instead of the bare artifact.
 
-Inspect produces no file. It always returns JSON and rejects `output` and `destination`.
+Inspect and form-fields produce no file. They always return JSON and reject `output` and `destination`.

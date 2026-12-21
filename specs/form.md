@@ -11,7 +11,8 @@
 - **All or nothing**: every value is checked against the Form Fields before anything is written.
 - **Both routes refuse what Form Filling cannot fill**, so a caller learns it at the read, not after preparing values.
 - **Values are never altered**: text its Form Field cannot hold is refused, not cut.
-- **Flattening keeps what prints**: qpdf `flatten_annotations('print')` after the appearances are generated, then the form is dropped. Choices are drawn by their own appearance, no text of our own.
+- **Flattening keeps what prints**: qpdf `flatten_annotations('print')`, then the form is dropped, and the values with it: a tagged PDF would keep them in the file. Only widgets are flattened: qpdf would also flatten the comments, and delete the ones that do not print.
+- **Missing appearances are drawn before flattening**: every widget without one, or all of them when the PDF sets `NeedAppearances`, drawn as Form Filling draws them. qpdf's own generation would show the exported value of a choice instead of its label, and multiline text on one line.
 - **No `formFields` Data Section on the fill Envelope**: the caller sent the values; Form Reading on the Result checks what was written. Adding it later is not breaking.
 
 ## Form Fields
@@ -84,7 +85,7 @@ None is Retryable. `unsupported_form` and `invalid_form_values` are new Error Co
 
 - **Routes** `/v1/form-fields` and `/v1/fill` through the `client` fixture with the real `PdfService`, following the split and merge tests. They read the Result back with pikepdf for values, appearance states and, flattened, the absence of the form:
   - reading: every kind on `test/data/job_application.pdf`, form order, omitted values, boxes on rotated and cropped Pages, hidden widgets
-  - filling: every kind, a radio group, a multi-select list, an empty `values`, `flatten`, every Output Mode and a Destination
+  - filling: every kind, a radio group, a multi-select list, an empty `values`, `flatten` (hidden values gone, comments kept), every Output Mode and a Destination
   - refusals on both routes: XFA, no Form Fields, signed, encrypted, corrupt, another format; every rejected value listed
 - PDFs for XFA, signed and rotated forms are built with pikepdf in `test/fixtures/`, not committed.
 - **SDKs** at their clients, as the other Operations (`specs/sdk-python.md`).

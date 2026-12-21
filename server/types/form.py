@@ -92,7 +92,7 @@ class FillOptions(OptionsModel):
 
     flatten: bool = Field(
         default=False,
-        description='Turn the form fields into page content: they keep their looks and can no longer be filled',
+        description='Turn the form fields into page content: they keep their appearance and can no longer be filled',
     )
 
 

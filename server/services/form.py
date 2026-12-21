@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
@@ -74,7 +74,7 @@ def fill_pdf_form(source: str, values: dict[str, FormValue], target: str, flatte
             _write(form[name], value)
             _draw(document, form[name], value)
         if flatten:
-            _draw_outdated(document, {name: field for name, field in form.items() if name not in values})
+            _draw_missing(document, form, values)
             _flatten(document)
         else:
             document.Root.AcroForm.NeedAppearances = True
@@ -181,27 +181,56 @@ def _draw_choice(field: _Field, value: str) -> None:
                 widget[key] = entry
 
 
-def _draw_outdated(document: 'Pdf', form: dict[str, _Field]) -> None:
-    """Draws the fields a viewer would draw: those without a look, or all of them when the form asks for it
+def _draw_missing(document: 'Pdf', form: dict[str, _Field], filled: Container[str]) -> None:
+    """Draws the fields not in `filled` as a viewer would: without an appearance, or all when the form asks for it
 
     Not left to qpdf: it draws the stored value of a choice, not its label, and multiline text as one line.
     """
+    from pikepdf import String
+
     redraw = document.Root.AcroForm.get('/NeedAppearances') is True
-    for field in form.values():
+    done = {widget.objgen for name, field in form.items() if name in filled for widget in field.widgets}
+    for field in _shown_fields(document, form):
+        widgets = [widget for widget in field.widgets if widget.objgen not in done]
+        if not widgets:
+            continue
+        done.update(widget.objgen for widget in widgets)
         value = _value(field)
         if field.kind in (FormFieldKind.CHECKBOX, FormFieldKind.RADIO):
             # a ticked box without an appearance for it has nothing to show
             if redraw and '/V' in field.entries and (value is not True or _on_states(field)):
-                _press(field, value)
-        else:
-            widgets = [widget for widget in field.widgets if redraw or '/AP' not in widget]
-            _draw(document, replace(field, widgets=widgets), value or '')
+                _press(replace(field, widgets=widgets), value)
+            continue
+        widgets = [widget for widget in widgets if redraw or '/AP' not in widget]
+        if field.kind == FormFieldKind.TEXT:
+            for widget in widgets:
+                # pikepdf draws no text kept in a stream
+                widget.V = String(value or '')
+        _draw(document, replace(field, widgets=widgets), value or '')
+
+
+def _shown_fields(document: 'Pdf', form: dict[str, _Field]) -> Iterator[_Field]:
+    """The fields of `form`, then the ones it leaves out: without a name, with a name taken, or only on a page"""
+    yield from form.values()
+    yield from (field for _, field in _walk(document.Root.AcroForm))
+    for page in document.pages:
+        for index, widget in enumerate(page.obj.get('/Annots', [])):
+            if not is_widget(widget):
+                continue
+            if not widget.is_indirect:
+                # qpdf draws no widget stored inside the page
+                widget = page.obj.Annots[index] = document.make_indirect(widget)
+            lineage = reversed(field_lineage(widget))
+            entries = {key: node[key] for node in lineage for key in _INHERITED if node.get(key) is not None}
+            if kind := _kind(entries):
+                yield _Field(kind, entries, [widget], [widget])
 
 
 def _flatten(document: 'Pdf') -> None:
     """Turns the printed widgets into page content and drops the form; comments and links stay as they are"""
     from pikepdf import Array
 
+    nodes = _nodes(document)
     others = []
     for page in document.pages:
         items = page.obj.get('/Annots')
@@ -212,8 +241,25 @@ def _flatten(document: 'Pdf') -> None:
     document.Root.AcroForm.NeedAppearances = False
     document.flatten_annotations('print')
     for page, items in zip(document.pages, others, strict=True):
-        # replaced also when empty: qpdf leaves the widgets without a look
+        # replaced also when empty: qpdf leaves the widgets without an appearance
         page.obj.Annots = Array(items)
+    # the tags of a page can still point to a field, and keep its value in the file
+    for node in nodes:
+        for key in list(node.keys()):
+            del node[key]
+
+
+def _nodes(document: 'Pdf') -> 'list[Object]':
+    """Every field, group and widget of the document"""
+    pending = _dictionaries(document.Root.AcroForm.get('/Fields'))
+    pending += [node for page in document.pages for widget in page_widgets(page) for node in field_lineage(widget)]
+    nodes = {}
+    while pending:
+        node = pending.pop()
+        if node.is_indirect and node.objgen not in nodes:
+            nodes[node.objgen] = node
+            pending += _dictionaries(node.get('/Kids'))
+    return list(nodes.values())
 
 
 def _press(field: _Field, value: str | bool) -> None:

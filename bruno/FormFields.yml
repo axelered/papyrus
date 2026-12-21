@@ -1,0 +1,439 @@
+info:
+  name: Form fields
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{host}}/v1/form-fields"
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - job_application.pdf
+        contentType: application/pdf
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  content: |-
+    Lists the fields of a PDF form in form order: the name and kind of each, its current value, the options it accepts and its boxes on the pages. Use it before Fill, which takes values by these names, or after it to check what was written.
+
+    It reads the fields a PDF viewer can fill, so a scanned or printed form has none. A PDF that Fill cannot fill, such as an XFA form or a signed PDF, is refused here too.
+  type: text/markdown
+
+examples:
+  - name: List the fields of a form
+    description: Upload a form with a field of every kind that can be filled. `country` takes the `value` of an option and displays its `label`.
+    request:
+      url: "{{host}}/v1/form-fields"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: file
+            type: file
+            value:
+              - job_application.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "job_application.pdf",
+              "size": 15811,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "options": {},
+            "formFields": [
+              {
+                "name": "name",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.1722, 0.8235, 0.1936] }]
+              },
+              {
+                "name": "email",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.2055, 0.8235, 0.2268] }]
+              },
+              {
+                "name": "phone",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.2387, 0.5882, 0.2601] }]
+              },
+              {
+                "name": "city",
+                "kind": "editable_choice",
+                "options": [
+                  { "value": "Milan", "label": "Milan" },
+                  { "value": "Rome", "label": "Rome" },
+                  { "value": "Turin", "label": "Turin" },
+                  { "value": "Paris", "label": "Paris" },
+                  { "value": "Berlin", "label": "Berlin" },
+                  { "value": "Madrid", "label": "Madrid" },
+                  { "value": "London", "label": "London" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.272, 0.6555, 0.2933] }]
+              },
+              {
+                "name": "country",
+                "kind": "choice",
+                "options": [
+                  { "value": "IT", "label": "Italy" },
+                  { "value": "FR", "label": "France" },
+                  { "value": "DE", "label": "Germany" },
+                  { "value": "ES", "label": "Spain" },
+                  { "value": "GB", "label": "United Kingdom" },
+                  { "value": "US", "label": "United States" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.3052, 0.6555, 0.3266] }]
+              },
+              {
+                "name": "position",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.3765, 0.8235, 0.3979] }]
+              },
+              {
+                "name": "languages",
+                "kind": "multi_choice",
+                "value": [],
+                "options": [
+                  { "value": "English", "label": "English" },
+                  { "value": "Italian", "label": "Italian" },
+                  { "value": "French", "label": "French" },
+                  { "value": "German", "label": "German" },
+                  { "value": "Spanish", "label": "Spanish" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.443, 0.5714, 0.519] }]
+              },
+              {
+                "name": "start_date",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.5321, 0.521, 0.5534] }]
+              },
+              {
+                "name": "privacy",
+                "kind": "checkbox",
+                "value": false,
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.084, 0.6033, 0.1042, 0.6176] }]
+              },
+              {
+                "name": "contract",
+                "kind": "radio",
+                "options": [
+                  { "value": "full-time", "label": "full-time" },
+                  { "value": "part-time", "label": "part-time" },
+                  { "value": "internship", "label": "internship" }
+                ],
+                "boxes": [
+                  { "pageIndex": 0, "bbox": [0.3193, 0.4121, 0.3395, 0.4264] },
+                  { "pageIndex": 0, "bbox": [0.5042, 0.4121, 0.5244, 0.4264] },
+                  { "pageIndex": 0, "bbox": [0.6891, 0.4121, 0.7092, 0.4264] }
+                ]
+              }
+            ]
+          }
+  - name: Check a filled form
+    description: Read back the PDF that Fill returned. `value` holds what each field has now, and is omitted for the fields left empty.
+    request:
+      url: "{{host}}/v1/form-fields"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: file
+            type: file
+            value:
+              - ada.pdf
+            contentType: application/pdf
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "file://file",
+              "name": "ada.pdf",
+              "size": 14131,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "options": {},
+            "formFields": [
+              {
+                "name": "name",
+                "kind": "text",
+                "value": "Ada Lovelace",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.1722, 0.8235, 0.1936] }]
+              },
+              {
+                "name": "email",
+                "kind": "text",
+                "value": "ada@axelered.com",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.2055, 0.8235, 0.2268] }]
+              },
+              {
+                "name": "phone",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.2387, 0.5882, 0.2601] }]
+              },
+              {
+                "name": "city",
+                "kind": "editable_choice",
+                "value": "Rome",
+                "options": [
+                  { "value": "Milan", "label": "Milan" },
+                  { "value": "Rome", "label": "Rome" },
+                  { "value": "Turin", "label": "Turin" },
+                  { "value": "Paris", "label": "Paris" },
+                  { "value": "Berlin", "label": "Berlin" },
+                  { "value": "Madrid", "label": "Madrid" },
+                  { "value": "London", "label": "London" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.272, 0.6555, 0.2933] }]
+              },
+              {
+                "name": "country",
+                "kind": "choice",
+                "value": "IT",
+                "options": [
+                  { "value": "IT", "label": "Italy" },
+                  { "value": "FR", "label": "France" },
+                  { "value": "DE", "label": "Germany" },
+                  { "value": "ES", "label": "Spain" },
+                  { "value": "GB", "label": "United Kingdom" },
+                  { "value": "US", "label": "United States" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.3052, 0.6555, 0.3266] }]
+              },
+              {
+                "name": "position",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.3765, 0.8235, 0.3979] }]
+              },
+              {
+                "name": "languages",
+                "kind": "multi_choice",
+                "value": ["English", "French"],
+                "options": [
+                  { "value": "English", "label": "English" },
+                  { "value": "Italian", "label": "Italian" },
+                  { "value": "French", "label": "French" },
+                  { "value": "German", "label": "German" },
+                  { "value": "Spanish", "label": "Spanish" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.443, 0.5714, 0.519] }]
+              },
+              {
+                "name": "start_date",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.5321, 0.521, 0.5534] }]
+              },
+              {
+                "name": "privacy",
+                "kind": "checkbox",
+                "value": true,
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.084, 0.6033, 0.1042, 0.6176] }]
+              },
+              {
+                "name": "contract",
+                "kind": "radio",
+                "value": "part-time",
+                "options": [
+                  { "value": "full-time", "label": "full-time" },
+                  { "value": "part-time", "label": "part-time" },
+                  { "value": "internship", "label": "internship" }
+                ],
+                "boxes": [
+                  { "pageIndex": 0, "bbox": [0.3193, 0.4121, 0.3395, 0.4264] },
+                  { "pageIndex": 0, "bbox": [0.5042, 0.4121, 0.5244, 0.4264] },
+                  { "pageIndex": 0, "bbox": [0.6891, 0.4121, 0.7092, 0.4264] }
+                ]
+              }
+            ]
+          }
+  - name: Read a form in a bucket
+    description: Read the form from a storage connector, here an S3 connector named `demo-s3`.
+    request:
+      url: "{{host}}/v1/form-fields"
+      method: POST
+      body:
+        type: json
+        data: |-
+          { "source": "s3://demo-s3/papyrus-test/job_application.pdf" }
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: |-
+          {
+            "source": {
+              "uri": "s3://demo-s3/papyrus-test/job_application.pdf",
+              "name": "job_application.pdf",
+              "size": 15811,
+              "mimeType": "application/pdf",
+              "extension": "pdf",
+              "label": "pdf",
+              "group": "document",
+              "pageCount": 1
+            },
+            "options": {},
+            "formFields": [
+              {
+                "name": "name",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.1722, 0.8235, 0.1936] }]
+              },
+              {
+                "name": "email",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.2055, 0.8235, 0.2268] }]
+              },
+              {
+                "name": "phone",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.2387, 0.5882, 0.2601] }]
+              },
+              {
+                "name": "city",
+                "kind": "editable_choice",
+                "options": [
+                  { "value": "Milan", "label": "Milan" },
+                  { "value": "Rome", "label": "Rome" },
+                  { "value": "Turin", "label": "Turin" },
+                  { "value": "Paris", "label": "Paris" },
+                  { "value": "Berlin", "label": "Berlin" },
+                  { "value": "Madrid", "label": "Madrid" },
+                  { "value": "London", "label": "London" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.272, 0.6555, 0.2933] }]
+              },
+              {
+                "name": "country",
+                "kind": "choice",
+                "options": [
+                  { "value": "IT", "label": "Italy" },
+                  { "value": "FR", "label": "France" },
+                  { "value": "DE", "label": "Germany" },
+                  { "value": "ES", "label": "Spain" },
+                  { "value": "GB", "label": "United Kingdom" },
+                  { "value": "US", "label": "United States" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.3052, 0.6555, 0.3266] }]
+              },
+              {
+                "name": "position",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.3765, 0.8235, 0.3979] }]
+              },
+              {
+                "name": "languages",
+                "kind": "multi_choice",
+                "value": [],
+                "options": [
+                  { "value": "English", "label": "English" },
+                  { "value": "Italian", "label": "Italian" },
+                  { "value": "French", "label": "French" },
+                  { "value": "German", "label": "German" },
+                  { "value": "Spanish", "label": "Spanish" }
+                ],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.443, 0.5714, 0.519] }]
+              },
+              {
+                "name": "start_date",
+                "kind": "text",
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.3193, 0.5321, 0.521, 0.5534] }]
+              },
+              {
+                "name": "privacy",
+                "kind": "checkbox",
+                "value": false,
+                "options": [],
+                "boxes": [{ "pageIndex": 0, "bbox": [0.084, 0.6033, 0.1042, 0.6176] }]
+              },
+              {
+                "name": "contract",
+                "kind": "radio",
+                "options": [
+                  { "value": "full-time", "label": "full-time" },
+                  { "value": "part-time", "label": "part-time" },
+                  { "value": "internship", "label": "internship" }
+                ],
+                "boxes": [
+                  { "pageIndex": 0, "bbox": [0.3193, 0.4121, 0.3395, 0.4264] },
+                  { "pageIndex": 0, "bbox": [0.5042, 0.4121, 0.5244, 0.4264] },
+                  { "pageIndex": 0, "bbox": [0.6891, 0.4121, 0.7092, 0.4264] }
+                ]
+              }
+            ]
+          }
+  - name: Refuse a PDF without form fields
+    description: A PDF whose form was flattened. XFA forms and signed PDFs fail with the same code, and `detail` says which it is.
+    request:
+      url: "{{host}}/v1/form-fields"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: file
+            type: file
+            value:
+              - flattened.pdf
+            contentType: application/pdf
+    response:
+      status: 422
+      statusText: Unprocessable Content
+      headers:
+        - name: content-type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "about:blank",
+            "title": "Unprocessable Content",
+            "status": 422,
+            "code": "unsupported_form",
+            "retryable": false,
+            "detail": "the PDF has no form fields"
+          }

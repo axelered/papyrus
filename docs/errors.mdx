@@ -57,7 +57,9 @@ Retrying these returns the same error.
 | 422 | `ocr_not_configured` | `readMode: ocr` on a server without an OCR backend. Ask the operator to [configure one](./configuration#ocr) |
 | 422 | `page_out_of_range` | `page`, or a page in `pageRange`, is past the end of the document |
 | 422 | `unreadable_file` | The format is accepted but the file cannot be read: it is corrupt, encrypted, or has no pages. Papyrus never asks for passwords |
-| 422 | `file_too_complex` | Papyrus stopped working on the file at its time limit: 120 s for LibreOffice conversion, text extraction, or splitting or merging PDFs, 60 s for rendering a page. Send a smaller file, or select fewer pages with `pageRange` where the endpoint takes one |
+| 422 | `unsupported_form` | The PDF has no form fields, is an XFA form or is signed; `detail` says which. See [PDF forms](./forms#limits) |
+| 422 | `invalid_form_values` | A name in `values` is not a field of the form, or its value does not fit the field; `detail` lists every one. See [Fill the form](./forms#fill-the-form) |
+| 422 | `file_too_complex` | Papyrus stopped working on the file at its time limit: 120 s for LibreOffice conversion, text extraction, splitting or merging PDFs, or reading or filling forms, 60 s for rendering a page. Send a smaller file, or select fewer pages with `pageRange` where the endpoint takes one |
 | 422 | `page_range_unsupported` | `pageRange` on a format without pages, or on a Word document outside `readMode: ocr`. See [Read selected pages](./markdown#read-selected-pages) |
 | 504 | `deadline_exceeded` | The whole request exceeded `limits.deadline` (300 s by default). Send a smaller input, or ask the operator to raise the deadline |
 

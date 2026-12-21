@@ -1,0 +1,145 @@
+---
+title: PDF forms
+description: Read the fields of a PDF form, fill them and flatten the result
+icon: TextCursorInput
+---
+
+`POST /v1/form-fields` lists the fields of a PDF form, and [`POST /v1/fill`](#fill-the-form) writes values into them and returns the PDF. Read the fields first: their names are the keys of the values you send.
+
+```shell
+curl http://127.0.0.1:8000/v1/form-fields \
+  -H 'Authorization: Bearer dev' \
+  -F file=@job_application.pdf
+```
+
+```json
+{
+  "source": {"uri": "file://file", "name": "job_application.pdf", "size": 15811, "label": "pdf", "pageCount": 1, "...": "..."},
+  "options": {},
+  "formFields": [
+    {"name": "name", "kind": "text", "options": [], "boxes": [{"pageIndex": 0, "bbox": [0.3193, 0.1722, 0.8235, 0.1936]}]},
+    {
+      "name": "country",
+      "kind": "choice",
+      "options": [{"value": "IT", "label": "Italy"}, {"value": "FR", "label": "France"}, "…"],
+      "boxes": [{"pageIndex": 0, "bbox": [0.3193, 0.3052, 0.6555, 0.3266]}]
+    },
+    {"name": "privacy", "kind": "checkbox", "value": false, "options": [], "boxes": ["…"]},
+    "…"
+  ]
+}
+```
+
+Fields come in the order of the form. A field inside a group has the names of its parents in its own, joined by dots, such as `applicant.address.zip`. `value` is present when the field holds one; a checkbox always has `true` or `false`, and a multiple choice always has a list.
+
+## Fill the form
+
+Send the values in `values`, by field name. The response body is the filled PDF, named `job_application-filled.pdf`:
+
+```shell
+curl http://127.0.0.1:8000/v1/fill \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"values": {"name": "Ada Lovelace", "email": "ada@axelered.com", "city": "Rome", "country": "IT", "languages": ["English", "French"], "privacy": true, "contract": "part-time"}};type=application/json' \
+  -F file=@job_application.pdf \
+  -o ada.pdf
+```
+
+The `kind` of a field says which value it takes:
+
+| `kind` | Value |
+|---|---|
+| `text` | A string. Line breaks need a multiline field |
+| `checkbox` | `true` or `false` |
+| `radio` | The `value` of one of its `options` |
+| `choice` | The `value` of one of its `options`: `IT`, not `Italy` |
+| `editable_choice` | Any string; `options` are suggestions |
+| `multi_choice` | A list of `value`s from its `options` |
+| `signature` | None. Papyrus does not sign PDFs |
+
+Fields you leave out keep their values. To empty a field, send `""` for a `text` or an `editable_choice`, `[]` for a `multi_choice` and `false` for a `checkbox`. A `radio` or a `choice` cannot be emptied. Read-only fields are filled like the others.
+
+Papyrus checks every value before it writes any. When some do not fit, the request fails with `422 invalid_form_values`, and `detail` lists all of them without repeating the values:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "invalid_form_values",
+  "retryable": false,
+  "detail": "`country` takes one of its options; `privacy` takes a boolean; `surname` is not a form field"
+}
+```
+
+## Flatten the form
+
+With `flatten`, the fields become part of the page and the result has no form left:
+
+```shell
+curl http://127.0.0.1:8000/v1/fill \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"values": {"name": "Ada Lovelace", "country": "IT"}, "options": {"flatten": true}};type=application/json' \
+  -F file=@job_application.pdf \
+  -o ada.pdf
+```
+
+To flatten a form that is already filled, send `"values": {}`. The result has what the form prints: fields that are hidden or set not to print are removed with their values. Comments and links stay as they are.
+
+A viewer can redraw the fields of a form, but not a flattened page. Check for these fields before you flatten:
+
+| Field | In the flattened PDF |
+|---|---|
+| `multi_choice` | New picks are not marked. The list looks as it did before the fill, or is missing when the form did not draw it |
+| Text in Chinese, Japanese, Korean and most other non-Latin scripts | Drawn wrong |
+| Long lines of a multiline `text` | Can be cut at the edge of the field. Add line breaks to the value |
+| Centered or right-aligned `text` | Left-aligned |
+
+[Render](./images) the flattened PDF to see its pages as images.
+
+## Fill a form with an agent
+
+An agent can fill a form with facts from another document. The files in this example are in a bucket behind the `prod` connector, set up by the operator as in [Remote storage](./storage).
+
+1. Extract the [Markdown](./markdown) of the document that has the facts, here a CV:
+
+   ```shell
+   curl http://127.0.0.1:8000/v1/markdown \
+     -H 'Authorization: Bearer dev' \
+     -H 'Content-Type: application/json' \
+     -d '{"source": "s3://prod/docs/cv.pdf"}'
+   ```
+
+2. Read the fields of the form:
+
+   ```shell
+   curl http://127.0.0.1:8000/v1/form-fields \
+     -H 'Authorization: Bearer dev' \
+     -H 'Content-Type: application/json' \
+     -d '{"source": "s3://prod/docs/job_application.pdf"}'
+   ```
+
+3. Pass `result.content` and `formFields` to your model, and ask for a JSON object with a value per field name. When a name says little, such as `Text12`, also pass an image of the page from [render](./images): `boxes` locates every field on it, as fractions of the page width and height from the top left corner.
+
+4. Fill the form. With a `destination`, Papyrus writes the PDF to your bucket:
+
+   ```shell
+   curl http://127.0.0.1:8000/v1/fill \
+     -H 'Authorization: Bearer dev' \
+     -H 'Content-Type: application/json' \
+     -d '{
+       "source": "s3://prod/docs/job_application.pdf",
+       "values": {"name": "Ada Lovelace", "country": "IT", "privacy": true},
+       "destination": "s3://prod/docs/ada.pdf"
+     }'
+   ```
+
+On `422 invalid_form_values`, give `detail` back to the model and send the corrected values. The response of a fill does not repeat the values: to check what was written, read the fields of the result.
+
+## Limits
+
+- Both operations read PDFs only, and any other format fails with `415 unsupported_format`.
+- A PDF without form fields, an XFA form or a signed PDF fails with `422 unsupported_form`, and `detail` says which. A scanned or printed form has no form fields.
+- A corrupt PDF, or one that needs a password to open, fails with `422 unreadable_file`.
+- One request takes up to 1000 values, and a string up to 10,000 characters. Beyond that it fails with `422 validation_error`.
+- Text longer than its field allows fails with `422 invalid_form_values`. Papyrus never cuts it.
+- Reading or filling that runs over 120 seconds fails with `422 file_too_complex`.

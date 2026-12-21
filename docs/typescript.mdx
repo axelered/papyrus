@@ -69,7 +69,7 @@ Call the global `fetch`. The one exported by `undici` sends uploads as the text 
 
 ## Choose how you send the document
 
-`markdown`, `render`, `thumbnail`, `convert`, `split` and `inspect` take the document as their first argument:
+`markdown`, `render`, `thumbnail`, `convert`, `split`, `formFields`, `fill` and `inspect` take the document as their first argument:
 
 | Value | What the client sends |
 |---|---|
@@ -149,6 +149,24 @@ console.log(merged.sources.map((source) => source.pageCount), merged.result.page
 
 ```text
 [ 6, 17 ] 20
+```
+
+`formFields` lists the fields of a PDF form, and `fill` takes their values as an object by field name ([PDF forms](./forms)):
+
+```ts
+const form = await openAsBlob('job_application.pdf')
+
+const { formFields } = await client.formFields(form)
+for (const { name, kind, options } of formFields) {
+  console.log(name, kind, options.map((option) => option.value))
+}
+
+const filled = await client.fill(form, {
+  filename: 'job_application.pdf',
+  values: { name: 'Ada Lovelace', country: 'IT', privacy: true },
+  flatten: true,
+})
+await writeFile('ada.pdf', bytes(filled.result))
 ```
 
 The last argument of every operation also takes `timeout` and `signal`. When you abort, the call rejects with the signal's reason.

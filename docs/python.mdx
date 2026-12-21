@@ -47,7 +47,7 @@ Keep `timeout` above the server's `limits.deadline`, 300 seconds by default. The
 
 ## Choose how you send the document
 
-`markdown`, `render`, `thumbnail`, `convert`, `split` and `inspect` take the document in one of three forms:
+`markdown`, `render`, `thumbnail`, `convert`, `split`, `form_fields`, `fill` and `inspect` take the document in one of three forms:
 
 | Form | What the client sends |
 |---|---|
@@ -123,6 +123,18 @@ print([source.page_count for source in merged.sources], merged.result.page_count
 ```
 
 `MergeSource` takes the same three forms, so pass strings that come from users or models as `MergeSource(source=...)`. `AsyncPapyrus` uploads `bytes` only, in a merge too.
+
+`form_fields` lists the fields of a PDF form, and `fill` takes their values as a dictionary by field name ([PDF forms](./forms)):
+
+```python
+form = Path('job_application.pdf')
+
+for field in client.form_fields(form).form_fields:
+    print(field.name, field.kind.value, [option.value for option in field.options])
+
+filled = client.fill(form, values={'name': 'Ada Lovelace', 'country': 'IT', 'privacy': True}, flatten=True)
+filled.result.save('ada.pdf')
+```
 
 ## Read scans and images
 

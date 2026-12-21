@@ -22,8 +22,7 @@ const IGNORED = new Set([
   'additionalProperties',
   'default',
 ])
-// request envelopes and the values in them (wire.ts builds them, `MergeSource` from any input) and `GET /`, which the
-// client does not call
+// requests, built by wire.ts and typed on its methods, and `GET /`, which the client does not call
 const NOT_MIRRORED = new Set(['FormText', 'FormValue', 'HelloResponse', 'MergeSource', 'OutputMode'])
 
 const MIRRORS = new Map(

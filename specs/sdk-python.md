@@ -90,6 +90,8 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 | `screenshot(url)` | `ScreenshotResponse` | screenshot options |
 | `split` | `SplitResponse` | `ranges`, no `destination` |
 | `merge(documents)` | `MergeResponse` | none |
+| `form_fields` | `FormFieldsResponse` | none, no `destination` |
+| `fill` | `FillResponse` | `values`, `flatten` |
 | `inspect` | `InspectResponse` | none, no `destination` |
 | `health` | `StatusResponse` | none |
 | `ready` | `bool` | none |
@@ -119,7 +121,7 @@ client.merge(['a.pdf', MergeSource('b.pdf', page_range='2-5')])
 
 ### Input
 
-`markdown`, `render`, `thumbnail`, `split` and `inspect` take exactly one of the three forms, otherwise `TypeError`:
+`markdown`, `render`, `thumbnail`, `convert`, `split`, `form_fields`, `fill` and `inspect` take exactly one of the three forms, otherwise `TypeError`:
 
 | Form | `Papyrus` | `AsyncPapyrus` |
 |---|---|---|
@@ -136,7 +138,7 @@ client.merge(['a.pdf', MergeSource('b.pdf', page_range='2-5')])
 
 ### Output
 
-- The SDK always sends `output=json` (`inspect` excluded, it rejects the field) and does not expose `output`: one return type, metadata always present, at the cost of base64 on images of at most 4096 px per side.
+- The SDK always sends `output=json` (`form_fields` and `inspect` excluded, they reject the field) and does not expose `output`: one return type, metadata always present, at the cost of base64 on images of at most 4096 px per side.
 - `result.data` is `bytes`, decoded per `encoding`. `result.text` is `str`, `ValueError` unless `utf-8`. `result.save(path)` writes the bytes and returns the `Path`.
 - With `destination` there is no content and no `chunks`: the three accessors raise `ValueError` pointing to `result.uri`.
 - todo: streaming variants (`output=file`) if artifacts too large for memory appear.

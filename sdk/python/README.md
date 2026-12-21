@@ -51,10 +51,12 @@ asyncio.run(main())
 | `convert` | The document in another format of its family (document, spreadsheet, presentation) or in `pdf` |
 | `split` | One PDF per page range of a PDF, in `results`; `SplitRange('1-3', destination=...)` in `ranges` writes each file to storage |
 | `merge` | One PDF from a list of them, in `result`; `MergeSource('b.pdf', page_range='2-5')` takes only some pages |
+| `form_fields` | The fields of a PDF form in `form_fields`, with their values, options and places on the pages |
+| `fill` | The PDF form filled with `values`, a dictionary by field name; `flatten=True` turns the fields into page content |
 | `inspect` | Detected format and checks of a document |
 | `health`, `ready` | Server probes; they do not verify the API key |
 
-Responses are typed models with `source` (`sources`, a list, for `merge`), `options` and, except for `inspect`, `result` (`results`, a list, for `split`). Read the artifact with `result.data` (bytes), `result.text` (Markdown and text formats) or `result.save(path)`. With `destination` the server writes it to storage and only `result.uri` is set.
+Responses are typed models with `source` (`sources`, a list, for `merge`), `options` and, except for `form_fields` and `inspect`, `result` (`results`, a list, for `split`). Read the artifact with `result.data` (bytes), `result.text` (Markdown and text formats) or `result.save(path)`. With `destination` the server writes it to storage and only `result.uri` is set.
 
 ## Input
 
