@@ -1,12 +1,12 @@
-# Split and Merge
+# Cut and Merge
 
-`POST /v1/split` cuts one PDF into one Result per Page Range, `POST /v1/merge` joins Pages of several PDFs into one Result. They let a caller, typically an agent that has read the document through `/v1/markdown`, rearrange documents deterministically. Reuses Page Ranges (`specs/liteparse.md`, Page Range), Locations and Worker Hardening (`specs/architecture.md`), and extends the Envelope and Output Modes of `specs/api.md` to several Sources and several Results.
+`POST /v1/cut` cuts one PDF into one Result per Page Range, `POST /v1/merge` joins Pages of several PDFs into one Result. They let a caller, typically an agent that has read the document through `/v1/markdown`, rearrange documents deterministically. Reuses Page Ranges (`specs/liteparse.md`, Page Range), Locations and Worker Hardening (`specs/architecture.md`), and extends the Envelope and Output Modes of `specs/api.md` to several Sources and several Results.
 
 ## Decisions
 
 - **The caller chooses the Pages.** Papyrus never looks for document boundaries: the same request always gives the same Pages in the same order. Files are not byte-identical between runs, so their hashes are not a cache key.
 - **PDF only.** The pages of an office document depend on the layout engine; `/v1/convert` to `pdf` comes first. Anything else is `415 unsupported_format`.
-- **Many ranges per split call**, so cutting a bundle takes one request, one Admission slot and one read of the Source. This is why `results[]` exists.
+- **Many ranges per cut call**, so cutting a bundle takes one request, one Admission slot and one read of the Source. This is why `results[]` exists.
 - **A Destination per range, not a folder prefix.** A presigned URL names one object, and a file stored under a known Locator can be the Source of the next request.
 - **Explicit ranges only**, no "every N pages": the caller derives intervals from `source.pageCount`. Adding a mode later is not breaking.
 - **Explicit order in merge**, the order of `sources`, never file names.
@@ -14,7 +14,7 @@
 - **One `PdfService` with its own pool**, also running Form Reading and Form Filling (`specs/form.md`): the files are untrusted, so the work needs hardened workers, and a separate pool keeps a large merge from delaying thumbnails. Sized as convert, `max(1, processes // 2)`, timeout 120 s.
 - **Limits are constants in code**, no configuration until a deployment needs another value.
 
-## Split
+## Cut
 
 ```json
 {
@@ -110,15 +110,15 @@ A copied field brings its whole group along: every field under the same parent, 
 | A Page past the end | `422 page_out_of_range`, never clipped |
 | More than 100 ranges or 50 Sources, or an invalid range | `422 validation_error` |
 | Merge Sources over `limits.max_file_size` in total | `413 source_too_large` (`payload_too_large` when the upload itself is too large) |
-| Split Results over twice `limits.max_file_size` in total | `413 result_too_large` (`ResultTooLarge`), not retryable |
+| Cut Results over twice `limits.max_file_size` in total | `413 result_too_large` (`ResultTooLarge`), not retryable |
 
 - The total of the merge Sources keeps disk use and the request body limit as they are for one Source.
-- Split output needs its own cap: overlapping ranges multiply the Source, and Pages that share fonts and images each carry a copy. The worker stops as soon as the total passes it. The error is not `source_too_large`, whose fix is another Source: here it is fewer or smaller ranges.
+- Cut output needs its own cap: overlapping ranges multiply the Source, and Pages that share fonts and images each carry a copy. The worker stops as soon as the total passes it. The error is not `source_too_large`, whose fix is another Source: here it is fewer or smaller ranges.
 
 ## Tests
 
-- **Routes** `/v1/split` and `/v1/merge` through the `client` fixture with the real `PdfService`, following the convert and render API tests. They prove the contracts above in every Output Mode, reading the produced PDFs back for Pages, order, fields and bookmarks:
-  - split: overlapping, repeated and partial ranges, zip names and order, Destinations on some ranges only, a Page past the end uploads nothing, a failed upload midway
+- **Routes** `/v1/cut` and `/v1/merge` through the `client` fixture with the real `PdfService`, following the convert and render API tests. They prove the contracts above in every Output Mode, reading the produced PDFs back for Pages, order, fields and bookmarks:
+  - cut: overlapping, repeated and partial ranges, zip names and order, Destinations on some ranges only, a Page past the end uploads nothing, a failed upload midway
   - merge: order, the same Source twice, `pageRange` per Source, mixed uploads and URLs, two Sources with the same field names and different values, the position in errors
   - partial forms: a field group spread over two Pages; the excluded value is not in the decompressed bytes, the included one is still fillable; a field on no Page, fields outside a form, a reset button, a signature, checkboxes and radio groups
   - a PDF that needs a password, a corrupt one, another format, both totals
@@ -127,7 +127,7 @@ A copied field brings its whole group along: every field under the same parent, 
 
 ## Known Issues
 
-- Small splits can weigh more together than the Source, and merging them back does not remove the duplicates.
+- Small cuts can weigh more together than the Source, and merging them back does not remove the duplicates.
 - Two ranges with the same Destination are accepted: the later one overwrites the earlier.
 - A Destination that is the Source itself is accepted: when a later upload fails, the Source is already replaced, and the same request would cut the wrong file.
 - A Source listed twice in a merge is fetched twice and counts twice in the total. todo: fetch equal Locators once if callers reorder large files.

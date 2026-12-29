@@ -14,7 +14,7 @@ A stateless document API: each request runs one Operation on a Source, returning
 ## Requests
 
 **Operation**:
-One call to a public endpoint that reads a Source and yields a Result: markdown, Conversion, render, Thumbnail, Screenshot, Split, Merge, Inspection, Form Reading or Form Filling. A Merge reads several Sources, a Split yields several Results.
+One call to a public endpoint that reads a Source and yields a Result: markdown, Conversion, render, Thumbnail, Screenshot, Cut, Merge, Inspection, Form Reading or Form Filling. A Merge reads several Sources, a Cut yields several Results.
 _Avoid_: Job, task, endpoint (the HTTP route of an Operation); `op` only in code identifiers
 
 **Source**:
@@ -56,7 +56,7 @@ _Avoid_: Token, password
 ## Responses
 
 **Envelope**:
-The JSON response of an Operation: `source` (`sources` for a Merge), `options`, `result` (`results` for a Split) and its Data Sections.
+The JSON response of an Operation: `source` (`sources` for a Merge), `options`, `result` (`results` for a Cut) and its Data Sections.
 _Avoid_: Payload, wrapper
 
 **Artifact**:
@@ -64,7 +64,7 @@ A file an Operation produces, described by its file facts and deliverable to a D
 _Avoid_: Output, asset, product
 
 **Result**:
-The primary Artifact of an Operation. Every Operation has one, except a Split, which has one per Page Range.
+The primary Artifact of an Operation. Every Operation has one, except a Cut, which has one per Page Range.
 _Avoid_: Output, response
 
 **Data Section**:
@@ -176,9 +176,9 @@ _Avoid_: Preview, icon
 An image of a web page navigated in the browser, not downloaded as a file.
 _Avoid_: Capture, snapshot
 
-**Split**:
+**Cut**:
 Cutting one PDF Source into one Result per Page Range.
-_Avoid_: Extract, burst, part (a multipart part)
+_Avoid_: Split, extract, burst, part (a multipart part)
 
 **Merge**:
 Joining Pages of several PDF Sources, in request order, into one Result.

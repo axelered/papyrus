@@ -16,12 +16,12 @@ from pydantic.alias_generators import to_camel
 from papyrus_sdk.errors import APIError, ConnectionFailed, InvalidResponse, PapyrusError, TimedOut
 from papyrus_sdk.models import (
     ApiModel,
+    CutRange,
     Locator,
     MergeResponse,
     Problem,
     S3Locator,
     S3PresignedLocator,
-    SplitRange,
     StatusResponse,
     TracedModel,
 )
@@ -263,11 +263,11 @@ def merge_call(
     return _document_call('/v1/merge', MergeResponse, {'sources': sources}, uploads, {}, destination)
 
 
-def page_ranges(ranges: Sequence[str | SplitRange]) -> list[dict[str, Any]]:
+def page_ranges(ranges: Sequence[str | CutRange]) -> list[dict[str, Any]]:
     # a string is a sequence too: '1-3' would become one range per character
     if isinstance(ranges, str):
         raise TypeError("ranges is a list of page ranges, e.g. ['1-3', '4-17']")
-    return [_wire(SplitRange(item) if isinstance(item, str) else item) for item in ranges]
+    return [_wire(CutRange(item) if isinstance(item, str) else item) for item in ranges]
 
 
 def _wire(value: Any) -> Any:

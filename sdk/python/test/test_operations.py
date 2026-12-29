@@ -11,6 +11,7 @@ from papyrus_sdk import (
     ChunkingOptions,
     ChunkKind,
     ConvertFormat,
+    CutRange,
     Encoding,
     Fit,
     FormatGroup,
@@ -24,7 +25,6 @@ from papyrus_sdk import (
     Papyrus,
     ReadMode,
     S3Locator,
-    SplitRange,
     TextBlock,
     Tokenizer,
 )
@@ -198,8 +198,8 @@ def test_convert_outside_the_family_is_unsupported(sdk: Papyrus):
     assert (error.value.status, error.value.code) == (415, 'unsupported_format')
 
 
-def test_split(sdk: Papyrus, tmp_path: Path):
-    response = sdk.split(pdf(PAGE, PAGE, PAGE), filename='bundle.pdf', ranges=['3,1', '2'])
+def test_cut(sdk: Papyrus, tmp_path: Path):
+    response = sdk.cut(pdf(PAGE, PAGE, PAGE), filename='bundle.pdf', ranges=['3,1', '2'])
 
     assert response.source.page_count == 3
     assert [(r.name, r.page_range, r.page_count) for r in response.results] == [
@@ -210,16 +210,16 @@ def test_split(sdk: Papyrus, tmp_path: Path):
     assert response.results[1].save(tmp_path / 'b.pdf').read_bytes() == response.results[1].data
 
 
-def test_split_to_an_unknown_connector(sdk: Papyrus):
+def test_cut_to_an_unknown_connector(sdk: Papyrus):
     with pytest.raises(APIError) as error:
-        sdk.split(pdf(PAGE), ranges=[SplitRange('1', destination='s3://nope/docs/a.pdf')])
+        sdk.cut(pdf(PAGE), ranges=[CutRange('1', destination='s3://nope/docs/a.pdf')])
 
     assert (error.value.status, error.value.code) == (422, 'unknown_connector')
 
 
-def test_split_past_the_end(sdk: Papyrus):
+def test_cut_past_the_end(sdk: Papyrus):
     with pytest.raises(APIError) as error:
-        sdk.split(pdf(PAGE), ranges=['1-2'])
+        sdk.cut(pdf(PAGE), ranges=['1-2'])
 
     assert (error.value.status, error.value.code) == (422, 'page_out_of_range')
 

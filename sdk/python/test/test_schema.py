@@ -96,7 +96,7 @@ def test_models_match(components: dict[str, Any], name: str):
     assert set(mine.get('required', [])) == set(theirs.get('required', []))
 
 
-OPS = ['markdown', 'render', 'thumbnail', 'screenshot', 'convert', 'split', 'merge', 'inspect', 'form_fields', 'fill']
+OPS = ['markdown', 'render', 'thumbnail', 'screenshot', 'convert', 'cut', 'merge', 'inspect', 'form_fields', 'fill']
 # how a document is passed and the call itself, not options of the operation
 _INPUT = {'document', 'documents', 'source', 'file', 'filename', 'url', 'timeout'}
 

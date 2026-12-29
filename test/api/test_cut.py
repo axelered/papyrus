@@ -30,7 +30,7 @@ def config(config: Config, locations: LocationsConfig) -> Config:
     return config.model_copy(update={'locations': locations})
 
 
-def _split(
+def _cut(
     client: TestClient,
     headers: dict[str, str],
     *ranges: str,
@@ -39,14 +39,12 @@ def _split(
     **metadata: Any,
 ) -> Response:
     data = {'ranges': [{'pageRange': value} for value in ranges], **metadata}
-    return client.post(
-        '/v1/split', files={'file': (name, content)}, data={'metadata': json.dumps(data)}, headers=headers
-    )
+    return client.post('/v1/cut', files={'file': (name, content)}, data={'metadata': json.dumps(data)}, headers=headers)
 
 
 def _one(client: TestClient, headers: dict[str, str], page_range: str, content: bytes = BUNDLE) -> bytes:
-    """The only Result of a split"""
-    return next(iter(_unzip(_split(client, headers, page_range, content=content)).values()))
+    """The only Result of a cut"""
+    return next(iter(_unzip(_cut(client, headers, page_range, content=content)).values()))
 
 
 def _unzip(response: Response) -> dict[str, bytes]:
@@ -64,7 +62,7 @@ def _leftovers(work_dir: Path) -> list[Path]:
 
 
 def test_returns_a_zip_in_request_order(client: TestClient, auth_headers: dict[str, str], work_dir: Path):
-    response = _split(client, auth_headers, '2-3', '3, 1')
+    response = _cut(client, auth_headers, '2-3', '3, 1')
 
     assert response.headers['content-type'] == 'application/zip'
     assert 'filename="bundle.zip"' in response.headers['content-disposition']
@@ -78,14 +76,14 @@ def test_returns_a_zip_in_request_order(client: TestClient, auth_headers: dict[s
 
 
 def test_a_single_range_is_a_zip_too(client: TestClient, auth_headers: dict[str, str]):
-    response = _split(client, auth_headers, '1')
+    response = _cut(client, auth_headers, '1')
 
     assert response.headers['content-type'] == 'application/zip'
     assert list(_unzip(response)) == ['bundle-1.pdf']
 
 
 def test_json_lists_one_result_per_range(client: TestClient, auth_headers: dict[str, str], work_dir: Path):
-    response = _split(client, auth_headers, '3,1-2', '2', output='json')
+    response = _cut(client, auth_headers, '3,1-2', '2', output='json')
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -104,14 +102,14 @@ def test_json_lists_one_result_per_range(client: TestClient, auth_headers: dict[
 
 
 def test_repeated_ranges_get_their_own_file(client: TestClient, auth_headers: dict[str, str]):
-    files = _unzip(_split(client, auth_headers, '1', '1', '1-2', '1'))
+    files = _unzip(_cut(client, auth_headers, '1', '1', '1-2', '1'))
 
     assert list(files) == ['bundle-1.pdf', 'bundle-1 (2).pdf', 'bundle-1-2.pdf', 'bundle-1 (3).pdf']
     assert [len(page_texts(content)) for content in files.values()] == [1, 1, 2, 1]
 
 
 def test_long_names_stay_unique(client: TestClient, auth_headers: dict[str, str]):
-    files = _unzip(_split(client, auth_headers, '1', '2', '2', name=f'{"x" * 200}.pdf'))
+    files = _unzip(_cut(client, auth_headers, '1', '2', '2', name=f'{"x" * 200}.pdf'))
 
     assert [page_texts(content) for content in files.values()] == [['Page text 1'], ['Page text 2'], ['Page text 2']]
     assert all(name.endswith('.pdf') and len(name) <= 128 for name in files)
@@ -119,7 +117,7 @@ def test_long_names_stay_unique(client: TestClient, auth_headers: dict[str, str]
 
 def test_names_of_long_ranges_end_at_a_whole_page(client: TestClient, auth_headers: dict[str, str]):
     ranges = ','.join(str(page) for page in range(101, 140, 2))
-    files = _unzip(_split(client, auth_headers, ranges, content=samples.pdf_pages(*[(200, 200)] * 140)))
+    files = _unzip(_cut(client, auth_headers, ranges, content=samples.pdf_pages(*[(200, 200)] * 140)))
 
     assert list(files) == ['bundle-101_103_105_107_109_111_113_115_117_119_121_123.pdf']
 
@@ -135,7 +133,7 @@ def test_destinations_receive_every_result(
         {'pageRange': '2-3', 'destination': 's3://store/out/last.pdf'},
         {'pageRange': '1', 'destination': 's3://store/docs/first.pdf'},
     ]
-    response = _split(client, auth_headers, ranges=ranges, **output)
+    response = _cut(client, auth_headers, ranges=ranges, **output)
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -177,7 +175,7 @@ def test_destination_objects_keep_their_secrets(
         {'pageRange': '1', 'destination': inline},
         {'pageRange': '2', 'destination': {'type': 's3presigned', 'url': signed}},
     ]
-    response = _split(client, auth_headers, ranges=ranges)
+    response = _cut(client, auth_headers, ranges=ranges)
 
     assert response.status_code == 200, response.text
     uris = [result['uri'] for result in response.json()['results']]
@@ -189,7 +187,7 @@ def test_destination_objects_keep_their_secrets(
 
 def test_destination_on_some_ranges_only(client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem):
     ranges = [{'pageRange': '1', 'destination': 's3://store/out/a.pdf'}, {'pageRange': '2'}]
-    response = _split(client, auth_headers, ranges=ranges)
+    response = _cut(client, auth_headers, ranges=ranges)
 
     body = response.json()
     assert (response.status_code, body['code']) == (422, 'validation_error')
@@ -220,7 +218,7 @@ def test_invalid_destination_fails_before_the_source_is_read(
         {'pageRange': '2', 'destination': destination},
     ]
     # a source that would fail on its own
-    response = _split(client, auth_headers, ranges=ranges, content=BUNDLE[:200])
+    response = _cut(client, auth_headers, ranges=ranges, content=BUNDLE[:200])
 
     assert (response.status_code, response.json()['code']) == (status, code)
     assert response.json()['detail'].startswith('ranges[1]: ')
@@ -232,13 +230,13 @@ def test_page_past_the_end_uploads_nothing(client: TestClient, auth_headers: dic
         {'pageRange': '1', 'destination': 's3://store/out/a.pdf'},
         {'pageRange': '2-4', 'destination': 's3://store/out/b.pdf'},
     ]
-    response = _split(client, auth_headers, ranges=ranges)
+    response = _cut(client, auth_headers, ranges=ranges)
 
     assert (response.status_code, response.json()['code']) == (422, 'page_out_of_range')
     assert s3_fs.ls('out') == []
 
 
-def test_failed_upload_stops_the_split(
+def test_failed_upload_stops_the_cut(
     client: TestClient, auth_headers: dict[str, str], s3_fs: AbstractFileSystem, work_dir: Path
 ):
     ranges = [
@@ -246,7 +244,7 @@ def test_failed_upload_stops_the_split(
         {'pageRange': '2', 'destination': 's3://store/missing/b.pdf'},
         {'pageRange': '3', 'destination': 's3://store/out/c.pdf'},
     ]
-    response = _split(client, auth_headers, ranges=ranges)
+    response = _cut(client, auth_headers, ranges=ranges)
 
     assert (response.status_code, response.json()['code']) == (502, 'destination_failed')
     detail = response.json()['detail']
@@ -304,7 +302,7 @@ def test_fields_of_excluded_pages_are_dropped_from_their_group(client: TestClien
 
 
 def test_each_range_keeps_its_own_fields(client: TestClient, auth_headers: dict[str, str]):
-    files = _unzip(_split(client, auth_headers, '1', '1-3', '3', content=samples.pdf_shared_form()))
+    files = _unzip(_cut(client, auth_headers, '1', '1-3', '3', content=samples.pdf_shared_form()))
 
     names = []
     for content in files.values():
@@ -506,7 +504,7 @@ def test_open_restrictions_are_dropped(client: TestClient, auth_headers: dict[st
 
 
 def test_page_past_the_end_fails_the_request(client: TestClient, auth_headers: dict[str, str], work_dir: Path):
-    response = _split(client, auth_headers, '1', '2-4')
+    response = _cut(client, auth_headers, '1', '2-4')
 
     assert (response.status_code, response.json()['code']) == (422, 'page_out_of_range')
     assert _leftovers(work_dir) == []
@@ -523,10 +521,10 @@ def test_page_past_the_end_fails_the_request(client: TestClient, auth_headers: d
     ],
     ids=['corrupt', 'damaged page tree', 'password', 'office', 'image'],
 )
-def test_sources_that_cannot_be_split(
+def test_sources_that_cannot_be_cut(
     client: TestClient, auth_headers: dict[str, str], name: str, content: bytes, status: int, code: str
 ):
-    response = _split(client, auth_headers, '1', name=name, content=content)
+    response = _cut(client, auth_headers, '1', name=name, content=content)
 
     assert (response.status_code, response.json()['code']) == (status, code)
 
@@ -546,7 +544,7 @@ def test_sources_that_cannot_be_split(
     ids=['none', 'too many', 'page zero', 'descending', 'empty', 'missing', 'unknown field', 'bare string'],
 )
 def test_invalid_ranges(client: TestClient, auth_headers: dict[str, str], ranges: list[Any]):
-    response = _split(client, auth_headers, ranges=ranges)
+    response = _cut(client, auth_headers, ranges=ranges)
 
     body = response.json()
     assert (response.status_code, body['code']) == (422, 'validation_error')
@@ -554,20 +552,20 @@ def test_invalid_ranges(client: TestClient, auth_headers: dict[str, str], ranges
 
 
 def test_a_hundred_ranges_are_accepted(client: TestClient, auth_headers: dict[str, str]):
-    assert len(_unzip(_split(client, auth_headers, *['1'] * 100))) == 100
+    assert len(_unzip(_cut(client, auth_headers, *['1'] * 100))) == 100
 
 
 def test_takes_no_top_level_destination(client: TestClient, auth_headers: dict[str, str]):
-    response = _split(client, auth_headers, '1', destination='s3://store/out/a.pdf')
+    response = _cut(client, auth_headers, '1', destination='s3://store/out/a.pdf')
 
     assert (response.status_code, response.json()['code']) == (422, 'validation_error')
 
 
 @pytest.mark.parametrize('max_file_size', [len(BUNDLE)])
 def test_results_over_twice_the_file_size_limit(client: TestClient, auth_headers: dict[str, str], work_dir: Path):
-    assert _split(client, auth_headers, '1').status_code == 200
+    assert _cut(client, auth_headers, '1').status_code == 200
 
-    response = _split(client, auth_headers, *['1-3'] * 10)
+    response = _cut(client, auth_headers, *['1-3'] * 10)
 
     body = response.json()
     assert (response.status_code, body['code'], body['retryable']) == (413, 'result_too_large', False)

@@ -48,7 +48,7 @@ Retrying these returns the same error.
 | 413 | `source_too_large` | The URL or storage object exceeds `limits.max_file_size`, or the sources of a [merge](./pdf#merge-pdfs) exceed it together |
 | 413 | `too_many_pages` | With `readMode: ocr`, the document or its `pageRange` has more pages than `ocr.max_pages` (100 by default); `auto` reads it as text instead. Read it in slices with `pageRange`, or use `readMode: auto` or `text` |
 | 413 | `image_too_large` | The image has more pixels than the decompression guard allows |
-| 413 | `result_too_large` | The files of a [split](./pdf) total more than twice `limits.max_file_size`. Ask for fewer or smaller ranges |
+| 413 | `result_too_large` | The files of a [cut](./pdf) total more than twice `limits.max_file_size`. Ask for fewer or smaller ranges |
 | 415 | `unsupported_media_type` | The request is neither `application/json` nor `multipart/form-data` |
 | 415 | `unsupported_format` | The operation does not accept the detected format. See [file formats](./formats) |
 | 422 | `validation_error` | The body or `metadata` is not a JSON object, or a field is missing, unknown or out of range; see `errors` |
@@ -59,7 +59,7 @@ Retrying these returns the same error.
 | 422 | `unreadable_file` | The format is accepted but the file cannot be read: it is corrupt, encrypted, or has no pages. Papyrus never asks for passwords |
 | 422 | `unsupported_form` | The PDF has no form fields, is an XFA form or is signed; `detail` says which. See [PDF forms](./forms#limits) |
 | 422 | `invalid_form_values` | A name in `values` is not a field of the form, or its value does not fit the field; `detail` lists every one. See [Fill the form](./forms#fill-the-form) |
-| 422 | `file_too_complex` | Papyrus stopped working on the file at its time limit: 120 s for LibreOffice conversion, text extraction, splitting or merging PDFs, or reading or filling forms, 60 s for rendering a page. Send a smaller file, or select fewer pages with `pageRange` where the endpoint takes one |
+| 422 | `file_too_complex` | Papyrus stopped working on the file at its time limit: 120 s for LibreOffice conversion, text extraction, cutting or merging PDFs, or reading or filling forms, 60 s for rendering a page. Send a smaller file, or select fewer pages with `pageRange` where the endpoint takes one |
 | 422 | `page_range_unsupported` | `pageRange` on a format without pages, or on a Word document outside `readMode: ocr`. See [Read selected pages](./markdown#read-selected-pages) |
 | 504 | `deadline_exceeded` | The whole request exceeded `limits.deadline` (300 s by default). Send a smaller input, or ask the operator to raise the deadline |
 
@@ -77,7 +77,7 @@ Retrying these returns the same error.
 | Status | Code | Cause | Retry |
 |---|---|---|---|
 | 502 | `source_fetch_failed` | The remote server failed, returned an error status or redirected too often | with backoff |
-| 502 | `destination_failed` | Writing to storage failed | with backoff; the result was not stored. A [split](./pdf#write-the-files-to-storage) keeps the files uploaded before the failure, and the retry overwrites them |
+| 502 | `destination_failed` | Writing to storage failed | with backoff; the result was not stored. A [cut](./pdf#write-the-files-to-storage) keeps the files uploaded before the failure, and the retry overwrites them |
 | 502 | `ocr_failed` | The OCR backend failed or rejected a page, or its answer was cut off (`qwen` only); `detail` names the page | once, with backoff; a page that fails again needs `readMode: text` or a different model |
 | 503 | `ocr_rate_limited` | The OCR backend is still at its rate limit after several attempts | after the `Retry-After` seconds |
 | 503 | `queue_full` | The server is at capacity | after the `Retry-After` seconds |

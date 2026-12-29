@@ -113,15 +113,15 @@ export type S3PresignedLocator = z.infer<typeof s3PresignedLocator>
 /** A source or destination given as an object rather than a URI string */
 export type Locator = S3Locator | S3PresignedLocator
 
-export const splitRange = z.object({
+export const cutRange = z.object({
   pageRange: z.string(),
   destination: z.optional(z.union([z.string(), s3Locator, s3PresignedLocator])),
 })
 /**
- * One file of a split: `pageRange` lists pages from 1 (`'1-3,7'`), `destination` is where the server writes it, a
+ * One file of a cut: `pageRange` lists pages from 1 (`'1-3,7'`), `destination` is where the server writes it, a
  * connector URI or a location object, set on every range or on none
  */
-export type SplitRange = z.infer<typeof splitRange>
+export type CutRange = z.infer<typeof cutRange>
 
 // - - - Files
 
@@ -171,9 +171,9 @@ export type Source = z.infer<typeof source>
 /** The primary artifact, read with `text()` or `bytes()`; without content when it was written to a destination */
 export type Result = z.infer<typeof result>
 
-export const splitResult = z.extend(result, { pageRange: z.string() })
-/** One file of a split, `pageRange` as normalized by the server */
-export type SplitResult = z.infer<typeof splitResult>
+export const cutResult = z.extend(result, { pageRange: z.string() })
+/** One file of a cut, `pageRange` as normalized by the server */
+export type CutResult = z.infer<typeof cutResult>
 
 export const mergedSource = z.extend(source, { pageRange: z.optional(z.string()) })
 /** One source document of a merge, `pageRange` as normalized by the server, undefined when all pages were taken */
@@ -225,7 +225,7 @@ export const convertOptions = z.object({ format: convertFormat })
 
 export const inspectOptions = z.object({})
 
-export const splitOptions = z.object({})
+export const cutOptions = z.object({})
 export const mergeOptions = z.object({})
 
 export const formFieldsOptions = z.object({})
@@ -245,7 +245,7 @@ export type RenderOptions = z.infer<typeof renderOptions>
 export type ScreenshotOptions = z.infer<typeof screenshotOptions>
 export type ConvertOptions = z.infer<typeof convertOptions>
 export type InspectOptions = z.infer<typeof inspectOptions>
-export type SplitOptions = z.infer<typeof splitOptions>
+export type CutOptions = z.infer<typeof cutOptions>
 export type MergeOptions = z.infer<typeof mergeOptions>
 export type FormFieldsOptions = z.infer<typeof formFieldsOptions>
 /** `flatten` turns the form fields into page content, the result has no form left */
@@ -363,7 +363,7 @@ export const thumbnailResponse = z.object({ source, result, options: thumbnailOp
 export const renderResponse = z.object({ source, result, options: renderOptions })
 export const screenshotResponse = z.object({ source, result, options: screenshotOptions })
 export const convertResponse = z.object({ source, result, options: convertOptions })
-export const splitResponse = z.object({ source, options: splitOptions, results: z.array(splitResult) })
+export const cutResponse = z.object({ source, options: cutOptions, results: z.array(cutResult) })
 export const mergeResponse = z.object({ sources: z.array(mergedSource), options: mergeOptions, result })
 export const inspectResponse = z.object({ source, options: inspectOptions, checks: inspectChecks })
 export const formFieldsResponse = z.object({ source, options: formFieldsOptions, formFields: z.array(formField) })
@@ -398,7 +398,7 @@ export type RenderResponse = z.infer<typeof renderResponse> & Traced
 export type ScreenshotResponse = z.infer<typeof screenshotResponse> & Traced
 export type ConvertResponse = z.infer<typeof convertResponse> & Traced
 /** `results` has one PDF per range, in request order */
-export type SplitResponse = z.infer<typeof splitResponse> & Traced
+export type CutResponse = z.infer<typeof cutResponse> & Traced
 export type MergeResponse = z.infer<typeof mergeResponse> & Traced
 export type InspectResponse = z.infer<typeof inspectResponse> & Traced
 /** `formFields` is in form order */

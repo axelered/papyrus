@@ -62,7 +62,7 @@ resources:
 
 # Size of /tmp, which holds request workspaces and LibreOffice profiles.
 # The worst case is config.workers.max_queue times twice config.limits.max_file_size: an upload is spooled, then
-# copied into the workspace. A split can need about five times and a merge three: count them for
+# copied into the workspace. A cut can need about five times and a merge three: count them for
 # the ones you expect at once.
 tmpSizeLimit: 2Gi
 

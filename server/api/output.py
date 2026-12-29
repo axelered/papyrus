@@ -30,7 +30,7 @@ from server.io.workspace import Workspace
 from server.services.detect import Document, lookup
 from server.types.base import ApiModel
 from server.types.common import Encoding, Fetch, FormatLabel, ImageFormat, OpResponse, OutputMode, Result, Source
-from server.types.pdf import MergeResponse, SplitResponse
+from server.types.pdf import CutResponse, MergeResponse
 from server.utils.openapi import problem_ranges, problem_responses
 from server.utils.problem import (
     BadRequest,
@@ -176,11 +176,11 @@ async def respond(op: Op, response: OpResponse | MergeResponse, artifact: Path, 
     return _json(response)
 
 
-async def respond_all(op: Op, response: SplitResponse, artifacts: list[Path], archive: str) -> Response:
+async def respond_all(op: Op, response: CutResponse, artifacts: list[Path], archive: str) -> Response:
     """Like `respond` for several results: uploaded, inline in the envelope, or one zip named `archive`"""
     if op.destinations:
         with stage('deliver'):
-            # one at a time: after a failure only the results before it are stored (specs/pdf.md, Split)
+            # one at a time: after a failure only the results before it are stored (specs/pdf.md, Cut)
             uploads = zip(response.results, artifacts, op.destinations, strict=True)
             for index, (result, artifact, destination) in enumerate(uploads):
                 with destination_errors(type(op.model), index):

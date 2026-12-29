@@ -1,13 +1,13 @@
 ---
-title: Split and merge
+title: Cut and merge
 description: Cut a PDF into one file per page range, or join pages of several PDFs
 icon: Scissors
 ---
 
-`POST /v1/split` cuts a PDF into one PDF per page range, and [`POST /v1/merge`](#merge-pdfs) joins pages of several PDFs into one. Use split, for example, to cut a scanned bundle into the invoice and the contract it holds. List the pages of each file in `ranges`. By default the response body is a zip with the files in the order you listed them.
+`POST /v1/cut` cuts a PDF into one PDF per page range, and [`POST /v1/merge`](#merge-pdfs) joins pages of several PDFs into one. Use it, for example, to cut a scanned bundle into the invoice and the contract it holds. List the pages of each file in `ranges`. By default the response body is a zip with the files in the order you listed them.
 
 ```shell
-curl http://127.0.0.1:8000/v1/split \
+curl http://127.0.0.1:8000/v1/cut \
   -H 'Authorization: Bearer dev' \
   -F 'metadata={"ranges": [{"pageRange": "1-3"}, {"pageRange": "4-17"}]};type=application/json' \
   -F file=@bundle.pdf \
@@ -31,7 +31,7 @@ Papyrus does not look for the boundaries between documents. To find them, [read 
 With `output: json` the response is the [envelope](./requests#the-envelope) with `results`, a list, in place of `result`:
 
 ```shell
-curl http://127.0.0.1:8000/v1/split \
+curl http://127.0.0.1:8000/v1/cut \
   -H 'Authorization: Bearer dev' \
   -F 'metadata={"output": "json", "ranges": [{"pageRange": "1-3"}, {"pageRange": "4-17"}]};type=application/json' \
   -F file=@bundle.pdf
@@ -55,7 +55,7 @@ curl http://127.0.0.1:8000/v1/split \
 Give every range a `destination` and Papyrus writes each file to your bucket, so the files do not pass through your service. The `prod` connector in this example is set up by the operator; [Remote storage](./storage) covers connectors, location objects and presigned URLs.
 
 ```shell
-curl http://127.0.0.1:8000/v1/split \
+curl http://127.0.0.1:8000/v1/cut \
   -H 'Authorization: Bearer dev' \
   -H 'Content-Type: application/json' \
   -d '{
@@ -110,7 +110,7 @@ Every page of a PDF starts with a marker that carries its number:
 …
 ```
 
-Scanned pages need an [OCR](./ocr) backend on the server, otherwise they come back empty. For a scan, set `readMode: ocr`, and read a bundle over the server's [page limit](./ocr#long-documents), 100 by default, in slices with `options.pageRange`: the markers keep the page numbers of the whole document. Pass `result.content` to your model and ask for the first and last page of each document. The numbers in the markers are the ones `pageRange` takes: an invoice that ends on page 3, followed by a contract up to page 17, gives the ranges `1-3` and `4-17`. Send them to `/v1/split` with a `destination` each, as in [the request above](#write-the-files-to-storage). Each stored file can then be the `source` of another request, for example to extract its Markdown alone.
+Scanned pages need an [OCR](./ocr) backend on the server, otherwise they come back empty. For a scan, set `readMode: ocr`, and read a bundle over the server's [page limit](./ocr#long-documents), 100 by default, in slices with `options.pageRange`: the markers keep the page numbers of the whole document. Pass `result.content` to your model and ask for the first and last page of each document. The numbers in the markers are the ones `pageRange` takes: an invoice that ends on page 3, followed by a contract up to page 17, gives the ranges `1-3` and `4-17`. Send them to `/v1/cut` with a `destination` each, as in [the request above](#write-the-files-to-storage). Each stored file can then be the `source` of another request, for example to extract its Markdown alone.
 
 ## Merge PDFs
 
@@ -125,7 +125,7 @@ curl http://127.0.0.1:8000/v1/merge \
   -o final.pdf
 ```
 
-The response body is the merged PDF, named after the first source: `invoice-merged.pdf`. Without a `pageRange` a source gives all its pages. With one, the pages keep the order of the document, as in split. To change their order, list the same source more than once: `17` and then `1-16` move the last page of a 17-page PDF to the front.
+The response body is the merged PDF, named after the first source: `invoice-merged.pdf`. Without a `pageRange` a source gives all its pages. With one, the pages keep the order of the document, as in a cut. To change their order, list the same source more than once: `17` and then `1-16` move the last page of a 17-page PDF to the front.
 
 A source can also be a URL or a storage object, and one request can mix them with uploads. With a `destination`, Papyrus writes the merged PDF to [your bucket](./storage):
 
@@ -174,8 +174,8 @@ When two sources have a form field with the same name, the later one is renamed,
 
 ## Limits
 
-- Split and merge read PDFs only, and any other format fails with `415 unsupported_format`. [Convert](./convert) Office files and web pages to PDF first.
+- Cut and merge read PDFs only, and any other format fails with `415 unsupported_format`. [Convert](./convert) Office files and web pages to PDF first.
 - A corrupt PDF, or one that needs a password to open, fails with `422 unreadable_file`.
-- The files of one split can total twice `limits.max_file_size`, 200 MiB by default. Beyond that the request fails with `413 result_too_large`: ask for fewer or smaller ranges. Fonts and images that several pages share are copied into every file, so the files can weigh more together than the source.
+- The files of one cut can total twice `limits.max_file_size`, 200 MiB by default. Beyond that the request fails with `413 result_too_large`: ask for fewer or smaller ranges. Fonts and images that several pages share are copied into every file, so the files can weigh more together than the source.
 - The sources of one merge can total `limits.max_file_size`, 100 MiB by default, and a source listed twice counts twice. Beyond that the request fails with `413 source_too_large`, or `413 payload_too_large` when the upload itself is too large.
-- A split or a merge that runs over 120 seconds fails with `422 file_too_complex`.
+- A cut or a merge that runs over 120 seconds fails with `422 file_too_complex`.

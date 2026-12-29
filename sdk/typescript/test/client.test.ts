@@ -110,10 +110,10 @@ describe('requests', () => {
     )
   })
 
-  test('split sends ranges outside the options', async () => {
+  test('cut sends ranges outside the options', async () => {
     const server = new FakeServer(problem(422, 'validation_error'))
 
-    await apiError(server.client().split(URI, { ranges: ['1-3', '4'], timeout: 1000 }))
+    await apiError(server.client().cut(URI, { ranges: ['1-3', '4'], timeout: 1000 }))
 
     assert.deepEqual(JSON.parse(server.sent[0]?.text ?? ''), {
       source: URI,
@@ -123,12 +123,12 @@ describe('requests', () => {
     })
   })
 
-  test('split sends the destination of each range', async () => {
+  test('cut sends the destination of each range', async () => {
     const server = new FakeServer(problem(422, 'validation_error'))
     const signed: S3PresignedLocator = { type: 's3presigned', url: 'https://s3.test/b.pdf?X-Amz-Signature=x' }
 
     await apiError(
-      server.client().split(URI, {
+      server.client().cut(URI, {
         ranges: [
           { pageRange: '1', destination: 's3://prod/docs/a.pdf' },
           { pageRange: '2', destination: signed },
@@ -146,7 +146,7 @@ describe('requests', () => {
     ])
   })
 
-  test('split results at their destinations', async () => {
+  test('cut results at their destinations', async () => {
     const uri = 's3://prod/docs/a.pdf'
     const stored = { uri, name: 'in-1.pdf', size: 4, mimeType: 'application/pdf', extension: 'pdf', label: 'pdf' }
     const body = {
@@ -157,7 +157,7 @@ describe('requests', () => {
 
     const { results } = await new FakeServer(ok(body))
       .client()
-      .split(URI, { ranges: [{ pageRange: '1', destination: uri }] })
+      .cut(URI, { ranges: [{ pageRange: '1', destination: uri }] })
 
     assert.deepEqual(
       results.map((result) => [result.uri, result.pageRange]),

@@ -26,7 +26,7 @@ One living spec per subsystem: how it is meant to work now, edited in place, eac
 | `render.md` | `POST /v1/thumbnail` and `POST /v1/render`: one page rasterized |
 | `convert.md` | LibreOffice conversion, internal for other Operations and public through `POST /v1/convert` |
 | `browser.md` | Headless Chromium: `POST /v1/screenshot` of live web pages |
-| `pdf.md` | `POST /v1/split` and `POST /v1/merge`: cutting a PDF by Page Ranges and joining several |
+| `pdf.md` | `POST /v1/cut` and `POST /v1/merge`: cutting a PDF by Page Ranges and joining several |
 | `form.md` | `POST /v1/form-fields` and `POST /v1/fill`: reading and filling the Form Fields of a PDF |
 | `inspect.md` | `POST /v1/inspect`: file facts and Checks of a Source, without a Result |
 

@@ -6,7 +6,7 @@ from server.auth import require_api_key
 from server.errors import PageOutOfRange, ResultTooLarge, UnreadableFile, UnsupportedFormat
 from server.io.workspace import MAX_NAME
 from server.types.common import FormatLabel
-from server.types.pdf import SplitRequest, SplitResponse, SplitResult
+from server.types.pdf import CutRequest, CutResponse, CutResult
 from server.utils.pages import PageRange
 from server.utils.timing import stage
 
@@ -18,19 +18,19 @@ _SUFFIX_NAME = 10
 
 _ZIP = {'application/zip': {'schema': {'type': 'string', 'format': 'binary'}}}
 
-router = APIRouter(prefix='/v1', tags=['split'], dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix='/v1', tags=['cut'], dependencies=[Depends(require_api_key)])
 
 
 @router.post(
-    '/split',
+    '/cut',
     summary='Cut a PDF into one file per page range',
-    openapi_extra=openapi_body(SplitRequest),
-    response_model=SplitResponse,
+    openapi_extra=openapi_body(CutRequest),
+    response_model=CutResponse,
     responses=op_responses(_ZIP, UnsupportedFormat, UnreadableFile, PageOutOfRange, ResultTooLarge),
 )
-async def split(request: Request) -> Response:
+async def cut(request: Request) -> Response:
     services = request.app.state.services
-    async with op_context(request, SplitRequest) as op:
+    async with op_context(request, CutRequest) as op:
         with stage('materialize'):
             source = await op.source.get(op.workspace)
         name = source.path.name
@@ -38,22 +38,22 @@ async def split(request: Request) -> Response:
             document = await services.detect.detect(source.path)
         check_shared_file(source, document)
         if document.format.label != FormatLabel.PDF:
-            raise UnsupportedFormat(f'only a pdf can be split, the source is {document.format.label}')
+            raise UnsupportedFormat(f'only a pdf can be cut, the source is {document.format.label}')
         stem = document.path.stem
         ranges = [item.pages for item in op.model.ranges]
         files = [op.workspace.new_file(file_name) for file_name in result_names(stem, ranges)]
         cuts = list(zip(ranges, files, strict=True))
         max_total = RESULTS_FACTOR * int(request.app.state.config.limits.max_file_size)
-        with stage('split'):
-            page_count = await services.pdf.split(document.path, cuts, max_total)
+        with stage('cut'):
+            page_count = await services.pdf.cut(document.path, cuts, max_total)
         results = [
-            SplitResult(
+            CutResult(
                 **dict(result_of(file, FormatLabel.PDF, page_count=pages.count(page_count))),
                 page_range=str(pages),
             )
             for pages, file in cuts
         ]
-        reply = SplitResponse(
+        reply = CutResponse(
             source=source_of(name, document, source, page_count=page_count),
             options=op.model.options,
             results=results,

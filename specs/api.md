@@ -34,7 +34,7 @@ even for one item, never both keys.
 |------------|--------------------------------------------------------------------------------------------|
 | `source`   | `Source`: the input document. `sources`, a list, for `/v1/merge`                           |
 | `options`  | The op options with defaults applied (resolved), always present, `{}` when nothing applies |
-| `result`   | `Result`: the primary artifact. `results`, a list, for `/v1/split`; omitted by ops without an artifact |
+| `result`   | `Result`: the primary artifact. `results`, a list, for `/v1/cut`; omitted by ops without an artifact |
 | `<section>`| Op data sections, e.g. `chunks` for markdown                                               |
 
 The items of `sources` and `results` add their `pageRange` (`specs/pdf.md`).
@@ -74,7 +74,7 @@ Shared by `source` and `result`.
 ### Artifacts and data
 
 - An **artifact** is a produced file: it has a `FileInfo`, can be delivered and returned as `output=file`. `result`
-  is always the one primary artifact; only `/v1/split`, whose artifacts are equal, has `results`.
+  is always the one primary artifact; only `/v1/cut`, whose artifacts are equal, has `results`.
 - **Data** is structured information about the content (chunks today; bbox, links, page structure later): JSON only,
   typed per op, in top-level sections. Additional artifacts, if ever needed, are a data section listing `FileInfo`
   entries (additive).
@@ -105,7 +105,7 @@ inline JSON body, `result.content` included). The stored file is then self-descr
 | `/v1/thumbnail`           | `pageCount`, `width`/`height` (images)  | `<stem>.<ext>`, `width`, `height`, `base64`| none       |
 | `/v1/render`              | `pageCount`, `width`/`height` (images)  | `<stem>-<page>.<ext>`, `width`, `height`, `base64` | none |
 | `/v1/screenshot`          | `uri`, `fetch` only                     | `<host>.<ext>`, `width`, `height`, `base64`| none       |
-| `/v1/split`               | `pageCount`                             | `results`: `<stem>-<range>.pdf` each, `pageCount`, `pageRange`, `base64`; `output=file` is `<stem>.zip` | none |
+| `/v1/cut`                 | `pageCount`                             | `results`: `<stem>-<range>.pdf` each, `pageCount`, `pageRange`, `base64`; `output=file` is `<stem>.zip` | none |
 | `/v1/merge`               | `sources`: `pageCount`, `pageRange?` each | `<stem>-merged.pdf`, `pageCount`, `base64` | none |
 | `/v1/inspect`             | none                                    | none                                       | `checks`   |
 
@@ -155,7 +155,7 @@ The problem+json shape of `specs/architecture.md` is unchanged except for camelC
   of being repeated per route, so each reference page shows the errors that matter for it.
 - Routes list only their own errors, as error classes: markdown `UnsupportedFormat`, `UnreadableFile`,
   `ImageTooLarge`, `TooManyPages`, `OcrNotConfigured`, `OcrFailed`, `OcrRateLimited`; thumbnail and render
-  `UnsupportedFormat`, `UnreadableFile`, `ImageTooLarge`, `PageOutOfRange`; convert `UnsupportedFormat`, `UnreadableFile`; split `UnsupportedFormat`, `UnreadableFile`, `PageOutOfRange`, `ResultTooLarge`; merge `UnsupportedFormat`, `UnreadableFile`, `PageOutOfRange`; screenshot none.
+  `UnsupportedFormat`, `UnreadableFile`, `ImageTooLarge`, `PageOutOfRange`; convert `UnsupportedFormat`, `UnreadableFile`; cut `UnsupportedFormat`, `UnreadableFile`, `PageOutOfRange`, `ResultTooLarge`; merge `UnsupportedFormat`, `UnreadableFile`, `PageOutOfRange`; screenshot none.
 - A listed status carries every code it can return, shared ones included (render `422`: `page_out_of_range`,
   `validation_error`, `unsupported_uri`, `unknown_connector`). Headers come from the error classes' `headers()`;
   shared headers (`WWW-Authenticate` on `401`, `Retry-After` on `503`) are documented in the guides.

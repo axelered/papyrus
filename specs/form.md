@@ -83,7 +83,7 @@ None is Retryable. `unsupported_form` and `invalid_form_values` are new Error Co
 
 ## Tests
 
-- **Routes** `/v1/form-fields` and `/v1/fill` through the `client` fixture with the real `PdfService`, following the split and merge tests. They read the Result back with pikepdf for values, appearance states and, flattened, the absence of the form:
+- **Routes** `/v1/form-fields` and `/v1/fill` through the `client` fixture with the real `PdfService`, following the cut and merge tests. They read the Result back with pikepdf for values, appearance states and, flattened, the absence of the form:
   - reading: every kind on `test/data/job_application.pdf`, form order, omitted values, boxes on rotated and cropped Pages, hidden widgets
   - filling: every kind, a radio group, a multi-select list, an empty `values`, `flatten` (hidden values gone, comments kept), every Output Mode and a Destination
   - refusals on both routes: XFA, no Form Fields, signed, encrypted, corrupt, another format; every rejected value listed

@@ -34,7 +34,7 @@ settings:
 
 docs:
   content: |-
-    Joins the pages of up to 50 PDFs into one PDF, in the order of `sources`. Use it to put a cover in front of a document, or to assemble a file from pages that Split or a storage bucket already holds. Each item takes the whole PDF, or the pages in its `pageRange`.
+    Joins the pages of up to 50 PDFs into one PDF, in the order of `sources`. Use it to put a cover in front of a document, or to assemble a file from pages that Cut or a storage bucket already holds. Each item takes the whole PDF, or the pages in its `pageRange`.
 
     Merge accepts PDFs only: convert other documents to PDF first. Uploads go in file parts with names of your choice, and each item of `sources` names its part as `file://<part>`. When one source causes an error, `detail` starts with its position, counted from 0.
   type: text/markdown

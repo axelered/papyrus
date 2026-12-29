@@ -182,8 +182,8 @@ class S3PresignedLocator(ApiModel):
 Locator = S3Locator | S3PresignedLocator
 
 
-class SplitRange(ApiModel):
-    """One file of a split and where the server writes it, set on every range or on none"""
+class CutRange(ApiModel):
+    """One file of a cut and where the server writes it, set on every range or on none"""
 
     page_range: str
     """Pages from 1 (`1-3,7`), always taken in document order"""
@@ -267,8 +267,8 @@ class Result(FileInfo):
         return self.content
 
 
-class SplitResult(Result):
-    """One file of a split"""
+class CutResult(Result):
+    """One file of a cut"""
 
     page_range: str
     """Pages of the source in this file, normalized by the server (`8, 1-3` is `1-3,8`)"""
@@ -333,7 +333,7 @@ class ConvertOptions(ApiModel):
     format: ConvertFormat
 
 
-class SplitOptions(ApiModel):
+class CutOptions(ApiModel):
     pass
 
 
@@ -518,9 +518,9 @@ class ConvertResponse(OpResponse):
     options: ConvertOptions
 
 
-class SplitResponse(OpModel):
-    options: SplitOptions
-    results: list[SplitResult]
+class CutResponse(OpModel):
+    options: CutOptions
+    results: list[CutResult]
     """One PDF per range, in request order"""
 
 

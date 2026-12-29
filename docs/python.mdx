@@ -47,7 +47,7 @@ Keep `timeout` above the server's `limits.deadline`, 300 seconds by default. The
 
 ## Choose how you send the document
 
-`markdown`, `render`, `thumbnail`, `convert`, `split`, `form_fields`, `fill` and `inspect` take the document in one of three forms:
+`markdown`, `render`, `thumbnail`, `convert`, `cut`, `form_fields`, `fill` and `inspect` take the document in one of three forms:
 
 | Form | What the client sends |
 |---|---|
@@ -86,23 +86,23 @@ page=1 width=800 height=None dpi=None format=<ImageFormat.WEBP: 'webp'>
 client.convert(Path('report.docx'), format='pdf').result.save('report.pdf')
 ```
 
-`split` takes the page ranges as a list and returns one file per range in `results` ([Split and merge](./pdf)):
+`cut` takes the page ranges as a list and returns one file per range in `results` ([Cut and merge](./pdf)):
 
 ```python
-for result in client.split(Path('bundle.pdf'), ranges=['1-3', '4-17']).results:
+for result in client.cut(Path('bundle.pdf'), ranges=['1-3', '4-17']).results:
     result.save(result.name)
 ```
 
-To write each file to [remote storage](./storage), pass a `SplitRange` with a `destination` for every range. The results then have a `uri` and no content:
+To write each file to [remote storage](./storage), pass a `CutRange` with a `destination` for every range. The results then have a `uri` and no content:
 
 ```python
-from papyrus_sdk import SplitRange
+from papyrus_sdk import CutRange
 
-client.split(
+client.cut(
     source='s3://prod/docs/bundle.pdf',
     ranges=[
-        SplitRange('1-3', destination='s3://prod/docs/invoice.pdf'),
-        SplitRange('4-17', destination='s3://prod/docs/contract.pdf'),
+        CutRange('1-3', destination='s3://prod/docs/invoice.pdf'),
+        CutRange('4-17', destination='s3://prod/docs/contract.pdf'),
     ],
 )
 ```

@@ -88,7 +88,7 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 | `render` | `RenderResponse` | render options |
 | `thumbnail` | `ThumbnailResponse` | thumbnail options |
 | `screenshot(url)` | `ScreenshotResponse` | screenshot options |
-| `split` | `SplitResponse` | `ranges`, no `destination` |
+| `cut` | `CutResponse` | `ranges`, no `destination` |
 | `merge(documents)` | `MergeResponse` | none |
 | `form_fields` | `FormFieldsResponse` | none, no `destination` |
 | `fill` | `FillResponse` | `values`, `flatten` |
@@ -100,18 +100,18 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 - Enum parameters accept the enum or its literal value (`ImageFormat | Literal['png', 'jpeg', 'webp']`).
 - The SDK does not validate options: bounds and combinations are the server's `422`.
 
-### Split and Merge
+### Cut and Merge
 
 ```python
-client.split('bundle.pdf', ranges=['1-3', '4-17'])
-client.split(source='s3://prod/docs/bundle.pdf', ranges=[SplitRange('1-3', destination='s3://prod/docs/invoice.pdf')])
+client.cut('bundle.pdf', ranges=['1-3', '4-17'])
+client.cut(source='s3://prod/docs/bundle.pdf', ranges=[CutRange('1-3', destination='s3://prod/docs/invoice.pdf')])
 client.merge(['a.pdf', MergeSource('b.pdf', page_range='2-5')])
 ```
 
-- A `ranges` item is a Page Range string, or a `SplitRange` when it has a `destination`.
+- A `ranges` item is a Page Range string, or a `CutRange` when it has a `destination`.
 - A `merge` item is anything the positional form of Input takes, or a `MergeSource`: the three forms of Input, `filename` and `page_range`. Strings coming from users or LLMs go in `MergeSource(source=...)`, which never reads the disk.
 - Uploads of a merge become file parts with generated names.
-- `SplitResponse.results` is a list of `Result`, each with `data` and `save()`.
+- `CutResponse.results` is a list of `Result`, each with `data` and `save()`.
 
 ### Health
 
@@ -121,7 +121,7 @@ client.merge(['a.pdf', MergeSource('b.pdf', page_range='2-5')])
 
 ### Input
 
-`markdown`, `render`, `thumbnail`, `convert`, `split`, `form_fields`, `fill` and `inspect` take exactly one of the three forms, otherwise `TypeError`:
+`markdown`, `render`, `thumbnail`, `convert`, `cut`, `form_fields`, `fill` and `inspect` take exactly one of the three forms, otherwise `TypeError`:
 
 | Form | `Papyrus` | `AsyncPapyrus` |
 |---|---|---|

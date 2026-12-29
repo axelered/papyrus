@@ -132,7 +132,7 @@ const DESTINATION: {
   thumbnail: true,
   screenshot: true,
   convert: true,
-  split: false,
+  cut: false,
   merge: true,
   inspect: false,
   formFields: false,

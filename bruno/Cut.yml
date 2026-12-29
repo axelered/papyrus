@@ -1,11 +1,11 @@
 info:
-  name: Split
+  name: Cut
   type: http
   seq: 7
 
 http:
   method: POST
-  url: "{{host}}/v1/split"
+  url: "{{host}}/v1/cut"
   body:
     type: multipart-form
     data:
@@ -31,14 +31,14 @@ docs:
   content: |-
     Cuts a PDF into one PDF per page range and returns them in a zip, in the order of `ranges`. Use it to take the single documents out of a scanned bundle, or to send only some pages of a file. Ranges can overlap, repeat and leave pages out.
 
-    Split accepts PDFs only: convert other documents to PDF first. One range with a page past the end of the document fails the whole request. Each file keeps only the form fields shown on its pages.
+    Cut accepts PDFs only: convert other documents to PDF first. One range with a page past the end of the document fails the whole request. Each file keeps only the form fields shown on its pages.
   type: text/markdown
 
 examples:
-  - name: Split a bundle as JSON
+  - name: Cut a bundle as JSON
     description: Return both files as base64 in `results`, one item per range in request order, with the page count of the source.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: multipart-form
@@ -100,7 +100,7 @@ examples:
   - name: Pick single pages
     description: The first file joins the first and last page. Page 1 is in both files, because ranges can overlap.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: multipart-form
@@ -162,7 +162,7 @@ examples:
   - name: Repeat a range
     description: Each range gives its own file, so the second copy of a repeated range has ` (2)` in its name.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: multipart-form
@@ -221,10 +221,10 @@ examples:
               }
             ]
           }
-  - name: Split a document from a bucket
+  - name: Cut a document from a bucket
     description: Read the source from a storage connector, here an S3 connector named `demo-s3`. A URL works the same way. The files come back in the response.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: json
@@ -282,7 +282,7 @@ examples:
   - name: Store each file in a bucket
     description: Write every file to a storage connector, here an S3 connector named `demo-s3`, and get the `uri` of each one instead of its `content`.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: json
@@ -340,7 +340,7 @@ examples:
   - name: Ask for a page past the end
     description: The document has 17 pages, so the request fails with `page_out_of_range` and returns no file.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: multipart-form
@@ -374,7 +374,7 @@ examples:
   - name: Send an invalid range
     description: Intervals go from the lower to the higher page. `errors` names the range that is wrong, counted from 0.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: multipart-form
@@ -411,7 +411,7 @@ examples:
   - name: Set a destination on some ranges only
     description: A `destination` goes on every range or on none, so this request fails with `validation_error` and stores nothing.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: json
@@ -443,10 +443,10 @@ examples:
               { "loc": ["ranges"], "msg": "Value error, destination must be set on every range or on none", "type": "value_error" }
             ]
           }
-  - name: Split a Word document
-    description: Only PDFs can be split. Convert the document to PDF first.
+  - name: Cut a Word document
+    description: Only PDFs can be cut. Convert the document to PDF first.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: multipart-form
@@ -475,12 +475,12 @@ examples:
             "status": 415,
             "code": "unsupported_format",
             "retryable": false,
-            "detail": "only a pdf can be split, the source is docx"
+            "detail": "only a pdf can be cut, the source is docx"
           }
   - name: Reject a corrupt file
     description: This PDF was cut off partway, so the request fails with `unreadable_file`. A PDF that needs a password fails the same way.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: multipart-form
@@ -514,7 +514,7 @@ examples:
   - name: Ask for too much in one request
     description: The files of one request can total twice the server's `limits.max_file_size`, here 200 MiB. Send fewer or smaller ranges in each request.
     request:
-      url: "{{host}}/v1/split"
+      url: "{{host}}/v1/cut"
       method: POST
       body:
         type: multipart-form

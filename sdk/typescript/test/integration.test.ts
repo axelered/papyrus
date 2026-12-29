@@ -162,8 +162,8 @@ describe('operations', () => {
     assert.match(text(page.result), /Hello/)
   })
 
-  test('split of a Uint8Array', async () => {
-    const { source, results } = await client.split(pdf(3), { filename: 'bundle.pdf', ranges: ['3,1', '2'] })
+  test('cut of a Uint8Array', async () => {
+    const { source, results } = await client.cut(pdf(3), { filename: 'bundle.pdf', ranges: ['3,1', '2'] })
 
     assert.equal(source.pageCount, 3)
     assert.deepEqual(
@@ -245,10 +245,10 @@ describe('errors', () => {
   const cases: [string, () => Promise<unknown>, number, string][] = [
     ['a wrong key', () => new Papyrus({ apiKey: 'wrong' }).inspect(CSV), 401, 'unauthorized'],
     ['a page out of range', () => client.render(PDF, { page: 3 }), 422, 'page_out_of_range'],
-    ['a split past the end', () => client.split(PDF, { ranges: ['1-3'] }), 422, 'page_out_of_range'],
+    ['a cut past the end', () => client.cut(PDF, { ranges: ['1-3'] }), 422, 'page_out_of_range'],
     [
-      'a split to an unknown connector',
-      () => client.split(PDF, { ranges: [{ pageRange: '1', destination: 's3://nope/docs/a.pdf' }] }),
+      'a cut to an unknown connector',
+      () => client.cut(PDF, { ranges: [{ pageRange: '1', destination: 's3://nope/docs/a.pdf' }] }),
       422,
       'unknown_connector',
     ],

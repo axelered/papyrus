@@ -33,11 +33,11 @@ def init_worker() -> None:
     import pikepdf  # noqa: F401
 
 
-def split_pdf(source: str, cuts: list[tuple[PageRange, str]], max_total: int) -> int:
+def cut_pdf(source: str, cuts: list[tuple[PageRange, str]], max_total: int) -> int:
     """Pool worker: writes the pages of each range to its target and returns the page count of the source"""
     import pikepdf
 
-    with pdf_problems('splitting'), pikepdf.open(source) as document:
+    with pdf_problems('cutting'), pikepdf.open(source) as document:
         count = count_pages(document)
         form = _take_form(document)
         for pages, _ in cuts:
@@ -322,11 +322,11 @@ class PdfService(Service):
     async def warm(self) -> None:
         await self._pool.start()
 
-    async def split(self, source: Path, cuts: list[tuple[PageRange, Path]], max_total: int) -> int:
+    async def cut(self, source: Path, cuts: list[tuple[PageRange, Path]], max_total: int) -> int:
         """Writes one PDF per cut, at most `max_total` bytes together; returns the page count of `source`"""
         with pool_errors():
             return await self._pool.run(
-                split_pdf, str(source), [(pages, str(target)) for pages, target in cuts], max_total
+                cut_pdf, str(source), [(pages, str(target)) for pages, target in cuts], max_total
             )
 
     async def merge(self, sources: list[tuple[Path, PageRange | None]], target: Path) -> list[int]:
