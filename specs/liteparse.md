@@ -47,7 +47,7 @@ LiteParse (`liteparse`, Apache-2.0) replaces markitdown as the `text` mode reade
 - A page past the end is `422 page_out_of_range` (`PageOutOfRange`, as `/v1/render`). No silent clipping. `ocr` checks it after rendering the first selected page, before any model call; `text` checks it in the worker against LiteParse's `total_pages`, which ignores pages past the end, instead of opening the PDF twice.
 - Images have one page: only `1` is in range.
 - `source.pageCount` stays the page count of the whole document.
-- `ocr.max_pages` counts the selected pages: a long document is read in slices. This replaces the on-hold `options.pages` of `specs/ocr.md`.
+- `max_pages` of the backend counts the selected pages: a long document is read in slices. This replaces the on-hold `options.pages` of `specs/ocr.md`.
 
 ### Formats
 

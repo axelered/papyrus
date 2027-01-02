@@ -111,7 +111,7 @@ What turns one format into Blocks: LiteParse for PDFs, MarkItDown for the other 
 _Avoid_: Parser, extractor, engine
 
 **OCR Adapter**:
-A Reader that sends page images to one vision model provider (Mistral, Qwen). The guides and the configuration say backend for the adapter chosen by `ocr.type`.
+A Reader that sends page images to one vision model provider (Mistral, Qwen). The guides and the configuration say backend for a named entry of `ocr.backends`, whose `type` picks the adapter.
 _Avoid_: OCR engine, OCR provider
 
 **Classifier**:

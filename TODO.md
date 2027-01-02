@@ -66,6 +66,8 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### OCR (spec: `specs/ocr.md`)
 
+- [ ] Named OCR backends (`mistral` and `qwen`): replace the single `ocr` section with `ocr.default` and `ocr.backends.<name>`, selected per request with `options.ocr.backend`; `concurrency` and `max_pages` per backend, per container; no keys or URLs in requests
+- [!] Per-backend `rate`, caller keys and inline backends in requests
 - [!] Quality and speed on real documents, hidden slides in the PDF export
 - [!] `options.onPageError: skip`
 - [!] Whole document in one call for Mistral

@@ -92,7 +92,7 @@ Falls back to `text` only on facts known before any model call; a backend failur
 | Case                                | `auto`                       | `ocr`                              |
 |-------------------------------------|------------------------------|------------------------------------|
 | No backend configured               | `text`                       | `422 ocr_not_configured`           |
-| More pages than `ocr.max_pages`     | `text`, logged               | `413 too_many_pages`               |
+| More pages than the backend's `max_pages` | `text`, logged               | `413 too_many_pages`               |
 | Backend error, rate limit, timeout  | as `ocr`                     | `502`, `503`, `504` (`specs/ocr.md`) |
 | Format without pages                | `text`                       | `text`                             |
 

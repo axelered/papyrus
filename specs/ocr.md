@@ -17,6 +17,7 @@ Remote service of `specs/architecture.md`; pages come from `specs/render.md`.
 | Option     | Type            | Default | Rules                                                         |
 |------------|-----------------|---------|---------------------------------------------------------------|
 | `readMode` | `text` \| `auto` \| `ocr` | `auto` | `ReadMode` `StrEnum` in `types/markdown.py`, combines with `chunking` |
+| `ocr.backend` | str | `ocr.default` of the configuration | Name of a configured backend (Backend Choice) |
 
 - Named after where the content comes from, not speed or quality: `text` is exact on born-digital files, a model can
   misread digits and names.
@@ -24,6 +25,21 @@ Remote service of `specs/architecture.md`; pages come from `specs/render.md`.
 - `ocr` means "OCR where the format has pages": every page is read from its image, also when the PDF has a text layer.
 - `auto`, picking `text` or `ocr` per document, and the default: `specs/ocr-auto.md`.
 - `pageRange` selects the pages to read; outside PDFs only `ocr` has pages (`specs/liteparse.md`, Page Range).
+
+### Backend Choice
+
+```json
+{"options": {"readMode": "ocr", "ocr": {"backend": "accurate"}}}
+```
+
+- The operator lists the backends and the default, a request picks one by name. Never a URL, a key or a model in a
+  request: the client has no SSRF guard (Architecture), and `options` is echoed in the response.
+- `backend` picks who reads the pages, not whether OCR runs: `readMode` decides that, so `auto` still reads a PDF with
+  good text as `text`.
+- The name is checked before any work, also when the document ends up read as `text`: a typo never passes unnoticed.
+- No fallback to another backend on failure: pages never go to a provider the caller did not pick.
+- `options.ocr.backend` in the response is the backend that read the document, the default included; `options.ocr` is
+  omitted when the effective mode is `text`.
 
 ## Formats
 
@@ -98,7 +114,8 @@ server/services/ocr.py   OcrService(render, convert, markdown): configured, acce
   `chunks[].page`), `\r\n` becomes `\n`, content is trimmed. Depends on `RenderService`, `ConvertService` and `MarkdownService`
   (chunking) per `specs/architecture.md`, Services; the coordinator only routes. Identical for every adapter. SDK retries are disabled
   (`max_retries=0`, no `retry_config`), otherwise they multiply with ours and hold the slot while waiting.
-- **Imports:** only the SDK of the configured `type`, in the API process, so deployments without OCR pay nothing.
+- **Backends:** `OcrService` keeps one config, adapter and slot semaphore per name; the render cap is shared by all.
+- **Imports:** only the SDKs of the configured types, in the API process, so deployments without OCR pay nothing.
 - The client does not use the SSRF guard: the URL comes from the operator, often on a private network.
 - New dependencies: `openai`, `mistralai`, `httpx2` (the HTTP client of both SDKs), `tenacity`.
 - SDK exceptions are never chained or logged: their messages carry the upstream body, and may quote the document.
@@ -142,7 +159,7 @@ each page:  OCR slot { render slot { render }, model call } -> delete the JPEG
 join by page number, write the .md, chunk in the markdown pool
 ```
 
-- Each page takes an OCR slot (`asyncio.Semaphore(concurrency)`), renders inside it, then calls the adapter.
+- Each page takes an OCR slot of its backend (`asyncio.Semaphore(concurrency)`), renders inside it, then calls the adapter.
   Rendering inside the slot bounds the OCR renders in flight per container; outside it, 64 requests would queue
   hundreds of tasks in the FIFO render pool and starve `/v1/thumbnail`.
 - A private render semaphore of `max(1, processes // 2)` (`Topology.ocr_renders`) wraps every OCR render, page 1
@@ -165,28 +182,40 @@ join by page number, write the .md, chunk in the markdown pool
 ## Configuration
 
 ```yaml
-ocr:                                  # absent: OCR is disabled
-  type: qwen                          # qwen | mistral
-  model: Qwen/Qwen3-VL-8B-Instruct    # required for qwen, mistral defaults to mistral-ocr-latest
-  url: http://vllm:8000/v1            # required for qwen, optional for mistral
-  api_key: ${OCR_API_KEY}             # optional for qwen, required for mistral
-  concurrency: 8                      # pages in flight per container
-  max_pages: 100                      # longest document, raise together with limits.deadline
-  extra_body: {}                      # qwen only, merged verbatim into the request
+ocr:                                    # absent: OCR is disabled
+  default: fast                         # required, a name in backends
+  backends:
+    fast:
+      type: qwen                        # qwen | mistral
+      model: Qwen/Qwen3-VL-8B-Instruct  # required for qwen, mistral defaults to mistral-ocr-latest
+      url: http://vllm:8000/v1          # required for qwen, optional for mistral
+      api_key: ${QWEN_API_KEY}          # optional for qwen, required for mistral
+      concurrency: 8                    # pages in flight per container
+      max_pages: 100                    # longest document, raise together with limits.deadline
+      extra_body: {}                    # qwen only, merged verbatim into the request
+    accurate:
+      type: mistral
+      api_key: ${MISTRAL_API_KEY}
 ```
 
-- Discriminated union on `type`, `api_key` is a `SecretStr`. One backend per deployment: where a document may be sent
-  is the operator's decision, never a request field. Two data perimeters are two deployments.
+- Discriminated union on `type`, `api_key` is a `SecretStr`. Names follow the rule of
+  connector names; two backends may share a `type`.
+- `default` is required also with one backend, so adding a second never changes which one is used. A `default` missing
+  from `backends` fails at startup.
+- Where a document may be sent stays the operator's decision: requests choose only among the listed backends. Any API
+  Key can choose any of them, so two data perimeters are still two deployments.
+- Breaking: replaces the single `ocr` section (`ocr.type`), announced in the release notes.
 - `concurrency` is per container: replicas multiply it. No distributed rate limiter (stateless service).
-- `warm()` builds the client and never calls the backend: an OCR outage must not stop startup or affect `/ready`.
-- Startup log: `type`, `model`, `concurrency`, `max_pages` only.
+- `warm()` builds every client and never calls a backend: an OCR outage must not stop startup or affect `/ready`.
+- Startup log: the default, then name, `type`, `model`, `concurrency`, `max_pages` of each backend only.
 
 ## Errors
 
 | Case                                                              | Code                                    |
 |-------------------------------------------------------------------|-----------------------------------------|
 | `readMode: ocr` without a configured backend, for every format    | `422 ocr_not_configured`                |
-| More pages than `ocr.max_pages`, selected pages with `pageRange`  | `413 too_many_pages` (`TooManyPages(SourceTooLarge)`), page count in `detail` |
+| `ocr.backend` names no configured backend, in every `readMode`    | `422 unknown_ocr_backend`, `422 ocr_not_configured` when there is no `ocr` section |
+| More pages than `max_pages` of the backend, selected pages with `pageRange`  | `413 too_many_pages` (`TooManyPages(SourceTooLarge)`), page count in `detail` |
 | A selected page past the end                                      | `422 page_out_of_range`                 |
 | Source image trips the bomb guard                                 | `413 image_too_large`                   |
 | Corrupt or encrypted PDF, PDF without pages                       | `415 unsupported_format`                |
@@ -211,9 +240,11 @@ ocr:                                  # absent: OCR is disabled
 
 - Adapters: real SDKs over a fake httpx transport; model cleaning, truncation, error mapping, no SDK retry, no
   environment key.
-- Service: fake adapter; slots, render cap, attempts, slot released while waiting, cancellation, model markers
+- Configuration: `default` missing or not in `backends` fails.
+- Service: fake adapter; slots per backend, render cap, attempts, slot released while waiting, cancellation, model markers
   stripped.
-- API: real `OcrService` over a fake adapter; fallback and effective mode, page limit before any call, page order, markers, chunks with
+- API: real `OcrService` over a fake adapter; default and named backend, unknown name also with `text`, no fallback to
+  another backend, echo of the backend used; fallback and effective mode, page limit before any call, page order, markers, chunks with
   `page`, `output=file`, destination, first frame only.
 - `live` mark against real backends, deselected by default and in CI (`specs/development.md`).
 
@@ -228,4 +259,5 @@ ocr:                                  # absent: OCR is disabled
 
 - todo: whole document in one call for Mistral, to save requests on long PDFs.
 - todo: token and cost reporting, with metrics.
-- Layout blocks and bounding boxes, other backends (`dots`), local inference, per-request backend choice.
+- Layout blocks and bounding boxes, other backends (`dots`), local inference.
+- Per-backend `rate`, caller keys and inline backends in requests (`TODO.md`, OCR).

@@ -84,7 +84,7 @@ Rules:
 - **Registry:** services extend `services/base.py` `Service` (`warm()`, `aclose()`, async context manager), are
   constructed in the FastAPI lifespan, exposed via a dependency, and closed on shutdown through an `AsyncExitStack`.
 - **Heavy imports** (markitdown, pypdfium2, Pillow) happen only inside worker functions so the API process stays light.
-  OCR SDKs load in the API process, only the one of the configured backend.
+  OCR SDKs load in the API process, only those of the configured backends.
 - **Pool helper** (`utils/pool.py`): wraps `pool.schedule(fn, args, timeout)` with `asyncio.wrap_future`, gated by an `asyncio.Semaphore(processes)`, raises
   `PoolTimeout` and `PoolFailed` (worker crash), and cancels the future on `CancelledError`; `services/base.py`
   `pool_errors()` maps them to `422 file_too_complex` (local work on the file, it fails again unchanged) and `500 processing_failed`. See Worker Hardening for the
@@ -421,9 +421,12 @@ browser:
   sandbox: false           # see specs/browser.md
 
 ocr:                       # absent: readMode ocr is disabled, see specs/ocr.md
-  type: qwen
-  model: Qwen/Qwen3-VL-8B-Instruct
-  url: http://vllm:8000/v1
+  default: fast
+  backends:
+    fast:
+      type: qwen
+      model: Qwen/Qwen3-VL-8B-Instruct
+      url: http://vllm:8000/v1
 
 cors:
   allow_origins: []        # empty: no CORS headers; ["*"] or exact scheme://host[:port]
@@ -466,7 +469,7 @@ RFC 9457 problem+json with a stable `code` extension. Codes are part of the publ
 | 405    | `method_not_allowed`                                                               |
 | 413    | `payload_too_large` (request body, upload), `source_too_large` (http, connector), `image_too_large` (pixel bomb guard), `too_many_pages` (OCR), `result_too_large` (cut, `specs/pdf.md`) |
 | 415 | `unsupported_format` (detected format not accepted by the operation), `unsupported_media_type` (request body) |
-| 422 | `validation_error`, `unsupported_uri`, `unknown_connector`, `page_out_of_range`, `page_range_unsupported`, `ocr_not_configured`, `unreadable_file` (corrupt, encrypted or empty document), `file_too_complex` (local pool timeout) |
+| 422 | `validation_error`, `unsupported_uri`, `unknown_connector`, `page_out_of_range`, `page_range_unsupported`, `ocr_not_configured`, `unknown_ocr_backend`, `unreadable_file` (corrupt, encrypted or empty document), `file_too_complex` (local pool timeout) |
 | 500    | `processing_failed`, `internal_error` (unhandled, details only in logs)            |
 | 502    | `source_fetch_failed`, `destination_failed`, `ocr_failed`                          |
 | 503    | `queue_full` (with `Retry-After`), `not_ready` (`/ready`), `ocr_rate_limited` (with `Retry-After`) |
