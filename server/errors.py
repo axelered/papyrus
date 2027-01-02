@@ -1,3 +1,4 @@
+import math
 from typing import ClassVar
 
 from server.utils.problem import PayloadTooLarge, ProblemError
@@ -142,7 +143,11 @@ class OcrRateLimited(ProblemError):
     """OCR backend still rate limits after retries"""
 
     status, code = 503, 'ocr_rate_limited'
-    retry_after: ClassVar[int] = 30
+
+    def __init__(self, detail: str | None = None, retry_after: float | None = None):
+        super().__init__(detail)
+        # the delay asked by the provider, rounded up so clients never come back early
+        self.retry_after = 30 if retry_after is None else math.ceil(retry_after)
 
     def headers(self) -> dict[str, str]:
         return {'Retry-After': str(self.retry_after)}

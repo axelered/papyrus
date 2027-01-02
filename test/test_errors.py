@@ -2,7 +2,14 @@ import pickle
 
 from fastapi.testclient import TestClient
 
-from server.errors import DeadlineExceeded, ProcessingTimeout, QueueFull, SourceTooLarge, UnsupportedFormat
+from server.errors import (
+    DeadlineExceeded,
+    OcrRateLimited,
+    ProcessingTimeout,
+    QueueFull,
+    SourceTooLarge,
+    UnsupportedFormat,
+)
 from server.utils.problem import PayloadTooLarge
 
 
@@ -34,6 +41,10 @@ def test_retryable_survives_pickling():
 
 def test_queue_full_sets_retry_after():
     assert QueueFull().headers() == {'Retry-After': '2'}
+
+
+def test_ocr_rate_limited_without_a_provider_delay_asks_for_30_seconds():
+    assert OcrRateLimited().headers() == {'Retry-After': '30'}
 
 
 def test_app_renders_problem_json(client: TestClient):

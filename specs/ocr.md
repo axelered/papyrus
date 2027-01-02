@@ -222,7 +222,7 @@ ocr:                                    # absent: OCR is disabled
 | Corrupt or encrypted PDF, PDF without pages                       | `415 unsupported_format`                |
 | Backend fails after retries, rejects the request or answers garbage | `502 ocr_failed`                      |
 | Output truncated                                                  | `502 ocr_failed`, page in `detail` (`qwen` only) |
-| Still rate limited after retries                                  | `503 ocr_rate_limited` with `Retry-After`: the provider's value, 30 s when it gives none |
+| Still rate limited after retries                                  | `503 ocr_rate_limited` with `Retry-After`: the provider's value rounded up, 30 s when it gives none in seconds |
 | Page times out after retries                                      | `504 processing_timeout`                |
 
 - All or nothing: one failed page fails the request. todo: `options.onPageError: skip`, returning the other pages.
@@ -251,7 +251,6 @@ ocr:                                    # absent: OCR is disabled
 
 ## Known Issues
 
-- `503 ocr_rate_limited` always answers `Retry-After: 30`, also when the provider asked for longer (`TODO.md`, OCR).
 - `mistral` answers `200` with no finish reason, so a page cut off (dense pages past about 500 lines) or read as
   empty cannot be told from a good one. todo: confidence scores in the request as a signal.
 - `max_pages` assumes about 10 s per page; speed, repetition loops and quality on scans, dense tables, receipts

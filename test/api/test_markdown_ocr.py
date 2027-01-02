@@ -407,12 +407,12 @@ def test_one_failed_page_fails_the_request(
 
 
 def test_rate_limit_asks_to_retry_later(client: TestClient, auth_headers: dict[str, str], install: Install):
-    install(FakeAdapter(OcrThrottled('busy', 60)))
+    install(FakeAdapter(OcrThrottled('busy', 119.2)))
 
     response = _post(client, auth_headers, 'photo.png', samples.image('PNG'))
 
     assert (response.status_code, response.json()['code']) == (503, 'ocr_rate_limited')
-    assert response.headers['retry-after'] == '30'
+    assert response.headers['retry-after'] == '120'
 
 
 @pytest.mark.parametrize(

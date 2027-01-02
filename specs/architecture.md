@@ -457,8 +457,8 @@ RFC 9457 problem+json with a stable `code` extension. Codes are part of the publ
 - `errors.py` is the application error catalog: every app-specific `ProblemError` subclass, each commented with when
   it is raised. App errors may specialize a generic one (`SourceTooLarge(PayloadTooLarge)`) to refine the `code`.
 - FastAPI validation errors are wrapped into the same shape with an `errors` list of `{loc, msg, type}` (inputs are
-  never echoed). `ProblemError` takes a single `detail` argument so it pickles across process pools; workers raise
-  them directly.
+  never echoed). Every `ProblemError` can be built from `detail` alone, so it pickles across process pools and
+  `located` can rebuild it; workers raise them directly.
 
 | Status | Codes                                                                              |
 |--------|------------------------------------------------------------------------------------|

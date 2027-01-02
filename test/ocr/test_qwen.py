@@ -107,7 +107,12 @@ async def test_maps_failures_without_sdk_retries(page_image: Path, response: htt
 
 @pytest.mark.parametrize(
     ('headers', 'delay'),
-    [({'retry-after': '7'}, 7.0), ({}, None), ({'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT'}, None)],
+    [
+        ({'retry-after': '7'}, 7.0),
+        ({}, None),
+        ({'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT'}, None),
+        ({'retry-after': 'inf'}, None),
+    ],
 )
 async def test_rate_limit_carries_the_delay(page_image: Path, headers: dict[str, str], delay: float | None):
     with pytest.raises(OcrThrottled) as raised:

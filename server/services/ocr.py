@@ -300,7 +300,7 @@ def _log_retry(number: int) -> Callable[[RetryCallState], None]:
 def _problem(number: int, error: OcrError) -> ProblemError:
     detail = f'page {number}: {error}'
     if isinstance(error, OcrThrottled):
-        return OcrRateLimited(detail)
+        return OcrRateLimited(detail, error.retry_after)
     if isinstance(error, OcrTimeout):
         return ProcessingTimeout(detail)
     return OcrFailed(detail)

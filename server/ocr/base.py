@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from pathlib import Path
@@ -76,6 +77,7 @@ def status_error(status: int, headers: Mapping[str, str]) -> OcrError:
 def _retry_after(headers: Mapping[str, str]) -> float | None:
     """Delay in seconds; the HTTP date form is ignored, backoff applies"""
     try:
-        return max(0.0, float(headers['retry-after']))
+        delay = float(headers['retry-after'])
     except (KeyError, ValueError):
         return None
+    return max(0.0, delay) if math.isfinite(delay) else None
