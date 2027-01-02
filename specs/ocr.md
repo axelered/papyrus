@@ -205,7 +205,8 @@ ocr:                                    # absent: OCR is disabled
 - Where a document may be sent stays the operator's decision: requests choose only among the listed backends. Any API
   Key can choose any of them, so two data perimeters are still two deployments.
 - Breaking: replaces the single `ocr` section (`ocr.type`), announced in the release notes.
-- `concurrency` is per container: replicas multiply it. No distributed rate limiter (stateless service).
+- `concurrency` is per container: replicas multiply it. No rate limit: a stateless replica counts only its own
+  calls, so quotas and scheduling belong to the calling system, which follows `503 ocr_rate_limited`.
 - `warm()` builds every client and never calls a backend: an OCR outage must not stop startup or affect `/ready`.
 - Startup log: the default, then name, `type`, `model`, `concurrency`, `max_pages` of each backend only.
 
@@ -221,7 +222,7 @@ ocr:                                    # absent: OCR is disabled
 | Corrupt or encrypted PDF, PDF without pages                       | `415 unsupported_format`                |
 | Backend fails after retries, rejects the request or answers garbage | `502 ocr_failed`                      |
 | Output truncated                                                  | `502 ocr_failed`, page in `detail` (`qwen` only) |
-| Still rate limited after retries                                  | `503 ocr_rate_limited` with `Retry-After` |
+| Still rate limited after retries                                  | `503 ocr_rate_limited` with `Retry-After`: the provider's value, 30 s when it gives none |
 | Page times out after retries                                      | `504 processing_timeout`                |
 
 - All or nothing: one failed page fails the request. todo: `options.onPageError: skip`, returning the other pages.
@@ -250,6 +251,7 @@ ocr:                                    # absent: OCR is disabled
 
 ## Known Issues
 
+- `503 ocr_rate_limited` always answers `Retry-After: 30`, also when the provider asked for longer (`TODO.md`, OCR).
 - `mistral` answers `200` with no finish reason, so a page cut off (dense pages past about 500 lines) or read as
   empty cannot be told from a good one. todo: confidence scores in the request as a signal.
 - `max_pages` assumes about 10 s per page; speed, repetition loops and quality on scans, dense tables, receipts
@@ -260,4 +262,4 @@ ocr:                                    # absent: OCR is disabled
 - todo: whole document in one call for Mistral, to save requests on long PDFs.
 - todo: token and cost reporting, with metrics.
 - Layout blocks and bounding boxes, other backends (`dots`), local inference.
-- Per-backend `rate`, caller keys in requests (`TODO.md`, OCR).
+- Caller keys in requests (`TODO.md`, OCR).
