@@ -260,4 +260,4 @@ ocr:                                    # absent: OCR is disabled
 - todo: whole document in one call for Mistral, to save requests on long PDFs.
 - todo: token and cost reporting, with metrics.
 - Layout blocks and bounding boxes, other backends (`dots`), local inference.
-- Per-backend `rate`, caller keys and inline backends in requests (`TODO.md`, OCR).
+- Per-backend `rate`, caller keys in requests (`TODO.md`, OCR).
