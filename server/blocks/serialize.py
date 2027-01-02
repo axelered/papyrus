@@ -20,8 +20,8 @@ _SEPARATOR = '\n\n'
 def to_markdown(document: PagedDocument, sha256: str, reader: str) -> str:
     """Markdown of the document; fills `offset` and `id` of the document, its pages and blocks in place
 
-    Ids derive from the source hash and the `reader` (`liteparse`, `markitdown`, `code`, `mistral`, `qwen`): the same
-    file read by another reader has other blocks, so it gets other ids.
+    Ids derive from the source hash and the `reader` (`liteparse`, `markitdown`, `code`, or the name of the OCR
+    backend): the same file read by another reader has other blocks, so it gets other ids.
 
     Block content is normalized before it is written, so `content[lower:upper]` is the block as written.
     """

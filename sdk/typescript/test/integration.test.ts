@@ -273,6 +273,12 @@ describe('errors', () => {
       415,
       'unsupported_format',
     ],
+    [
+      'an OCR backend on a server without any',
+      () => client.markdown(CSV, { filename: 'a.csv', ocr: { backend: 'mistral' } }),
+      422,
+      'ocr_not_configured',
+    ],
     ['an unknown connector', () => client.markdown('s3://nope/bucket/a.pdf'), 422, 'unknown_connector'],
     [
       'a location object on a server without objects',

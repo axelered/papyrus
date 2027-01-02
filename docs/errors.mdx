@@ -46,7 +46,7 @@ Retrying these returns the same error.
 | 405 | `method_not_allowed` | The endpoint does not accept this HTTP method |
 | 413 | `payload_too_large` | The upload exceeds `limits.max_file_size` (100 MiB by default), or a JSON body exceeds 1 MiB |
 | 413 | `source_too_large` | The URL or storage object exceeds `limits.max_file_size`, or the sources of a [merge](./pdf#merge-pdfs) exceed it together |
-| 413 | `too_many_pages` | With `readMode: ocr`, the document or its `pageRange` has more pages than `ocr.max_pages` (100 by default); `auto` reads it as text instead. Read it in slices with `pageRange`, or use `readMode: auto` or `text` |
+| 413 | `too_many_pages` | With `readMode: ocr`, the document or its `pageRange` has more pages than `max_pages` of the OCR backend (100 by default); `auto` reads it as text instead. Read it in slices with `pageRange`, or use `readMode: auto` or `text` |
 | 413 | `image_too_large` | The image has more pixels than the decompression guard allows |
 | 413 | `result_too_large` | The files of a [cut](./pdf) total more than twice `limits.max_file_size`. Ask for fewer or smaller ranges |
 | 415 | `unsupported_media_type` | The request is neither `application/json` nor `multipart/form-data` |
@@ -54,7 +54,8 @@ Retrying these returns the same error.
 | 422 | `validation_error` | The body or `metadata` is not a JSON object, or a field is missing, unknown or out of range; see `errors` |
 | 422 | `unsupported_uri` | The URI is malformed or has an unknown scheme, `file://` is used in a JSON request, or a [share link](./uris#share-links) points to a folder |
 | 422 | `unknown_connector` | The storage URI names a connector the server does not have |
-| 422 | `ocr_not_configured` | `readMode: ocr` on a server without an OCR backend. Ask the operator to [configure one](./configuration#ocr) |
+| 422 | `unknown_ocr_backend` | `options.ocr.backend` names an OCR backend the server does not have. See [Choose a backend](./ocr#choose-a-backend) |
+| 422 | `ocr_not_configured` | `readMode: ocr`, or a named OCR backend, on a server without an OCR backend. Ask the operator to [configure one](./configuration#ocr) |
 | 422 | `page_out_of_range` | `page`, or a page in `pageRange`, is past the end of the document |
 | 422 | `unreadable_file` | The format is accepted but the file cannot be read: it is corrupt, encrypted, or has no pages. Papyrus never asks for passwords |
 | 422 | `unsupported_form` | The PDF has no form fields, is an XFA form or is signed; `detail` says which. See [PDF forms](./forms#limits) |

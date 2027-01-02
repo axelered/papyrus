@@ -55,6 +55,7 @@ export type {
   MergedSource,
   MergeOptions,
   MergeResponse,
+  OcrOptions,
   PageBlock,
   PagedDocument,
   ProblemCode,

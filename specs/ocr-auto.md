@@ -33,12 +33,12 @@ document = await convert.modernize(document, workspace)
 
 mode = options.read_mode
 if mode == ReadMode.OCR:
-    if not ocr.configured:
+    if backend is None:
         raise OcrNotConfigured(...)
     if not ocr.accepts(document.format):
         mode = ReadMode.TEXT  # fallback: formats without pages are read as text
 elif mode == ReadMode.AUTO:
-    if not ocr.configured or not ocr.accepts(document.format):
+    if backend is None or not ocr.accepts(document.format):
         mode = ReadMode.TEXT  # fallback: no backend, or a format without pages
     elif document.format.group in OCR_ONLY:
         mode = ReadMode.OCR  # images, presentations
@@ -75,9 +75,9 @@ if mode == ReadMode.TEXT:
 
 | Service                    | Capability                                                                              |
 |----------------------------|-----------------------------------------------------------------------------------------|
-| `ConvertService.modernize` | `doc`, `rtf`, `odt` to `docx`; `ppt`, `odp` to `pptx`; `ods` to `xlsx`; others as is. Returns `Document(path, lookup(label))`, no second detection. Owns the former `CONVERSIONS` |
-| `MarkdownService`          | `accepts(format)` (former `MARKDOWN_FORMATS`), `read(document, target, chunking, chunks_target) -> Extracted` (markitdown or `fence_code`, chunking fused in the same worker call), `needs_ocr(document) -> bool` (logs the class), `chunk` |
-| `OcrService(render, convert, markdown)` | `configured`, `resolve(name) -> str \| None` (the backend to use), `accepts(format)` (`pdf`, images, `docx`, `pptx`), `read(document, workspace, target, chunking, chunks_target, backend) -> Extracted`: the whole OCR path of `specs/ocr.md` |
+| `ConvertService.modernize` | `doc`, `rtf`, `odt` to `docx`; `ppt`, `odp` to `pptx`; `ods` to `xlsx`; others as is. Returns `Document(path, lookup(label))`, no second detection. |
+| `MarkdownService`          | `accepts(format)`, `read(document, target, chunking, chunks_target) -> Extracted` (markitdown or `fence_code`, chunking fused in the same worker call), `needs_ocr(document) -> bool` (logs the class), `chunk` |
+| `OcrService(render, convert, markdown)` | `resolve(name) -> str \| None` (the backend to use, None without any), `accepts(format)` (`pdf`, images, `docx`, `pptx`), `read(document, workspace, target, chunking, chunks_target, backend) -> Extracted`: the whole OCR path of `specs/ocr.md` |
 
 - `Extracted(title, page_count, width, height)` in `types/markdown.py`; the response `source` describes the detected
   original, filled with these facts.
@@ -138,10 +138,10 @@ Falls back to `text` only on facts known before any model call; a backend failur
 | `text`    | otherwise                                                    | native text, scans with a usable OCR layer |
 
 - `classify_pdf` returns the first page in an OCR class and stops there, else `text` if any page is `text`, else
-  `empty`. About 6 ms per page.
+  `empty`.
 - The invisible text condition keeps photo covers with a visible title on `text`.
-- Full-page figures in native reports route the whole document to OCR (87 of 704 `TEXT` labelled samples): correct
-  output at a higher cost. todo: inspect the weakest hits, consider `CONTENT_COVERAGE` 0.2.
+- Full-page figures in native reports route the whole document to OCR: correct output at a
+  higher cost. todo: inspect the weakest hits, consider `CONTENT_COVERAGE` 0.2.
 - Mojibake (wrong but valid characters) passes as `text`.
 - todo: bounds of objects nested in form XObjects may be in form space, check against real samples.
 
@@ -150,7 +150,7 @@ Falls back to `text` only on facts known before any model call; a backend failur
 DOCX text is the XML itself and always readable; OCR pays off only when images carry the content, a scan in Word.
 
 - `chars`: alphanumeric characters of the `w:t` runs of `word/document.xml`, text boxes included, streamed with
-  `iterparse` and stopped once the threshold is settled (about 1 ms on 5M character documents).
+  `iterparse` and stopped once the threshold is settled.
 - `rasters`: raster entries under `word/media/` of any size; `emf` and `wmf` are vector drawings.
 - `images`: rasters of at least 32 KB by declared zip entry size, nothing decompressed; smaller ones are logos.
 
@@ -175,8 +175,8 @@ DOCX text is the XML itself and always readable; OCR pays off only when images c
 - `test/api/test_markdown_ocr.py` over the fake adapter: `auto` default, scan to `ocr` and native to `text` with the
   resolved mode, no backend to `text`, backend failure `502`, page limit to `text`, images and presentations to
   `ocr`, legacy `doc` modernized once and classified as `docx`, `ocr` on a spreadsheet falling back to `text`.
-- Thresholds are tuned with `.nogit/detect.py` on `.nogit/dataset` (1,272 PDFs) and `.nogit/docx` (83 DOCX, labels in
-  `labels.json`), outside the repository and CI.
+- Thresholds are tuned with `.nogit/detect.py` on the labelled PDFs and DOCX of `.nogit/dataset` and `.nogit/docx`,
+  outside the repository and CI.
 
 ## Out of Scope
 

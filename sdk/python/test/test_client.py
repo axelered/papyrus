@@ -19,6 +19,7 @@ from papyrus_sdk import (
     Encoding,
     InvalidResponse,
     MergeSource,
+    OcrOptions,
     Papyrus,
     ReadMode,
     S3Locator,
@@ -302,7 +303,11 @@ def test_ocr_response():
     chunk = {'index': 0, 'kind': 'text', 'text': 'Page', 'headings': [], 'page': 2, 'start': 0, 'end': 4, 'tokens': 1}
     body = {
         'source': {'uri': 'file://file', 'name': 'scan.pdf', 'pageCount': 2},
-        'options': {'readMode': 'ocr', 'chunking': {'maxTokens': 512, 'overlap': 0, 'tokenizer': 'o200k_base'}},
+        'options': {
+            'readMode': 'ocr',
+            'ocr': {'backend': 'mistral'},
+            'chunking': {'maxTokens': 512, 'overlap': 0, 'tokenizer': 'o200k_base'},
+        },
         'result': _result('scan.md', 'text/markdown', group='markup', encoding='utf-8', content='Page'),
         'chunks': [chunk],
     }
@@ -311,6 +316,7 @@ def test_ocr_response():
     )
 
     assert (response.options.read_mode, response.source.page_count) == (ReadMode.OCR, 2)
+    assert response.options.ocr == OcrOptions(backend='mistral')
     assert response.chunks and response.chunks[0].page == 2
 
 

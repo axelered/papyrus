@@ -22,6 +22,7 @@ from papyrus_sdk import (
     ImageFormat,
     ImageMode,
     MergeSource,
+    OcrOptions,
     Papyrus,
     ReadMode,
     S3Locator,
@@ -117,6 +118,14 @@ def test_markdown_ocr_without_a_backend(sdk: Papyrus):
         sdk.markdown(pdf(PAGE), filename='scan.pdf', read_mode='ocr')
 
     assert (error.value.status, error.value.code) == (422, 'ocr_not_configured')
+
+
+def test_markdown_ocr_backend_reaches_the_server(sdk: Papyrus):
+    with pytest.raises(APIError) as error:
+        sdk.markdown(pdf(PAGE), filename='scan.pdf', ocr=OcrOptions(backend='mistral'))
+
+    assert error.value.code == 'ocr_not_configured'
+    assert error.value.detail is not None and "'mistral'" in error.value.detail
 
 
 def test_every_upload_form_sends_the_same_document(sdk: Papyrus, tmp_path: Path):

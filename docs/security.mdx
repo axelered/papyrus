@@ -50,8 +50,9 @@ LibreOffice is configured to run no macros and to load no remote or local resour
 
 ## OCR
 
-With `ocr` configured, the default `readMode: auto` sends the page images of scans, images and presentations to the backend, and `readMode: ocr` sends every page, also from clients that never asked for OCR. With `mistral`, or a hosted OpenAI-compatible server, that is a third party: check that your agreements allow it, or run the model in your own infrastructure. The operator decides where documents go; a request can keep its pages away with `readMode: text`.
+With `ocr` configured, the default `readMode: auto` sends the page images of scans, images and presentations to the default backend, and `readMode: ocr` sends every page, also from clients that never asked for OCR. With `mistral`, or a hosted OpenAI-compatible server, that is a third party: check that your agreements allow it, or run the model in your own infrastructure. The operator decides where documents can go: a request chooses only among the listed backends by name, or keeps its pages away with `readMode: text`.
 
+- Any API key can pick any listed backend. When some documents must not reach one of them, run a separate deployment.
 - Only use a backend you trust. Its URL is not subject to the fetch policy, so that it can be a private address.
 - Text on a page can steer the model, for example an instruction to ignore the rest of the page. The output is plain text and Papyrus never acts on it, but your pipeline must treat it as untrusted.
 - Papyrus does not log page content, model answers or keys, and errors never include the backend's response.

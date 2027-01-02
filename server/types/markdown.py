@@ -92,6 +92,13 @@ class ChunkingOptions(OptionsModel):
         return self
 
 
+class OcrOptions(OptionsModel):
+    backend: str | None = Field(
+        default=None,
+        description='Name of an OCR backend of the server, its default when omitted; the response has the one used',
+    )
+
+
 class MarkdownOptions(OptionsModel):
     read_mode: ReadMode = Field(
         default=ReadMode.AUTO,
@@ -99,6 +106,13 @@ class MarkdownOptions(OptionsModel):
             '`text` extracts the text stored in the file, `ocr` reads page images with a vision model, `auto` uses '
             '`ocr` for images, presentations and documents whose text cannot be extracted, `text` otherwise. Formats '
             'without pages fall back to `text`; the response reports the mode used'
+        ),
+    )
+    ocr: OcrOptions | None = Field(
+        default=None,
+        description=(
+            'Which OCR backend reads the pages; `readMode` still decides whether OCR runs. In the response only when '
+            'the document was read with `ocr`'
         ),
     )
     chunking: ChunkingOptions | None = Field(

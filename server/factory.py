@@ -165,9 +165,16 @@ def log_startup(settings: Settings, config: Config, topology: Topology) -> None:
         _on(config.workers.warmup),
     )
     if ocr := config.ocr:
-        logger.info(
-            'ocr type=%s model=%s concurrency=%s max_pages=%s', ocr.type, ocr.model, ocr.concurrency, ocr.max_pages
-        )
+        logger.info('ocr default=%s', ocr.default)
+        for name, backend in ocr.backends.items():
+            logger.info(
+                'ocr backend=%s type=%s model=%s concurrency=%s max_pages=%s',
+                name,
+                backend.type,
+                backend.model,
+                backend.concurrency,
+                backend.max_pages,
+            )
     else:
         logger.info('ocr off')
     hosts = ','.join(http.allowed_hosts) or 'any'

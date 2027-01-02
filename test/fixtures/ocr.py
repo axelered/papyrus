@@ -30,8 +30,6 @@ def mock_client(handler: Handler) -> httpx2.AsyncClient:
 class FakeAdapter(OcrAdapter):
     """Raises the scripted errors first, then answers; `gate` holds calls in flight"""
 
-    name = 'fake'
-
     def __init__(
         self,
         *errors: Exception,

@@ -76,41 +76,54 @@ The [formats table](./formats#by-operation) lists every format with its OCR beha
 
 ## Choose a backend
 
-The operator connects one backend for the whole deployment. Without one, no document leaves the server: `auto` reads as text and `ocr` fails with `422 ocr_not_configured`.
+The operator lists the backends of a server by name and sets a default, which reads every document unless the request names another:
 
-| Backend | Where page images go | Pick it when |
+```shell
+curl http://127.0.0.1:8000/v1/markdown \
+  -H 'Authorization: Bearer dev' \
+  -F 'metadata={"options": {"readMode": "ocr", "ocr": {"backend": "mistral"}}};type=application/json' \
+  -F file=@scan.pdf
+```
+
+- `ocr.backend` picks who reads the pages, and `readMode` still decides whether OCR runs: in `auto`, a PDF with good text is read as text whatever the backend.
+- `options.ocr.backend` in the response is the backend that read the document. It is absent when the document was read as text.
+- If the backend fails, the request fails: Papyrus never sends the pages to a backend you did not pick.
+- Names are chosen by the operator, so ask them which ones exist.
+
+Without any backend, no document leaves the server: `auto` reads as text and `ocr` fails with `422 ocr_not_configured`.
+
+| Type | Where page images go | Pick it when |
 |---|---|---|
 | `qwen` | A Qwen VL model on any OpenAI-compatible server: vLLM or Ollama on your GPUs, or a hosted provider such as OpenRouter | Documents must stay in your network, or you already serve models |
 | `mistral` | Mistral OCR on the Mistral API | You have no GPUs and your agreements allow sending documents to Mistral |
 
-A Qwen VL model on vLLM in your network:
+Both, with the Qwen VL model as the default:
 
 ```yaml
 ocr:
-  type: qwen
-  model: Qwen/Qwen3-VL-8B-Instruct
-  url: http://vllm:8000/v1
-  api_key: ${OCR_API_KEY}
-```
-
-Mistral OCR:
-
-```yaml
-ocr:
-  type: mistral
-  api_key: ${MISTRAL_API_KEY}
+  default: qwen
+  backends:
+    qwen:
+      type: qwen
+      model: Qwen/Qwen3-VL-8B-Instruct
+      url: http://vllm:8000/v1
+      api_key: ${QWEN_API_KEY}
+    mistral:
+      type: mistral
+      api_key: ${MISTRAL_API_KEY}
 ```
 
 ## Long documents
 
-- `ocr.max_pages`, 100 by default, is the longest document read with OCR. Papyrus checks it before any model call. A longer document is read as text in `auto`, so a long scan comes back empty, and fails with `413 too_many_pages` in `ocr`. Read it in slices with [`pageRange`](./markdown#read-selected-pages): only the selected pages count.
-- Each container reads up to `ocr.concurrency` pages at once, 8 by default, shared by all OCR requests. A document takes about `pages / concurrency` times the seconds your model needs per page: at 10 seconds per page, 100 pages take about 2 minutes.
+- `max_pages` of the backend, 100 by default, is the longest document it reads. Papyrus checks it before any model call. A longer document is read as text in `auto`, so a long scan comes back empty, and fails with `413 too_many_pages` in `ocr`. Read it in slices with [`pageRange`](./markdown#read-selected-pages): only the selected pages count.
+- Each container reads up to `concurrency` pages at once from a backend, 8 by default, shared by all requests to that backend. A document takes about `pages / concurrency` times the seconds your model needs per page: at 10 seconds per page, 100 pages take about 2 minutes.
 - `limits.deadline`, 300 seconds by default, covers the whole document. Raise it together with `max_pages`, and raise your client timeout with it. [Sizing](./sizing#ocr) has the capacity limits.
 
 ## Handle failures
 
-- `422 ocr_not_configured`: `readMode: ocr` on a server without a backend. Ask your operator, or use `auto` or `text`.
-- `413 too_many_pages`: with `readMode: ocr`, the document, or the `pageRange` selection, has more pages than `ocr.max_pages`; `detail` has the count. Read it in slices with `pageRange`, or let `auto` read it as text.
+- `422 unknown_ocr_backend`: the server has no backend with the name in `ocr.backend`, whatever the `readMode`. Ask your operator for the names.
+- `422 ocr_not_configured`: `readMode: ocr`, or a named backend, on a server without any. Ask your operator, or use `auto` or `text`.
+- `413 too_many_pages`: with `readMode: ocr`, the document, or the `pageRange` selection, has more pages than `max_pages` of the backend; `detail` has the count. Read it in slices with `pageRange`, or let `auto` read it as text.
 - `422 page_out_of_range` or `page_range_unsupported`: see [Read selected pages](./markdown#read-selected-pages).
 - `415 unsupported_format`: an image read as text, in `text` mode or in `auto` without a backend.
 - `413 image_too_large`: the image has more pixels than the decompression guard allows.

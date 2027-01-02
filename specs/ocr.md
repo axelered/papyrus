@@ -29,7 +29,7 @@ Remote service of `specs/architecture.md`; pages come from `specs/render.md`.
 ### Backend Choice
 
 ```json
-{"options": {"readMode": "ocr", "ocr": {"backend": "accurate"}}}
+{"options": {"readMode": "ocr", "ocr": {"backend": "mistral"}}}
 ```
 
 - The operator lists the backends and the default, a request picks one by name. Never a URL, a key or a model in a
@@ -93,11 +93,11 @@ Remote service of `specs/architecture.md`; pages come from `specs/render.md`.
 
 ```
 server/ocr/
-  base.py       OcrAdapter: read(image: Path, images: bool) -> PageBlock, aclose(), name, dpi, max_pixels; OcrError hierarchy
+  base.py       OcrAdapter: read(image: Path, images: bool) -> PageBlock, aclose(), dpi, max_pixels; OcrError hierarchy
   qwen.py       openai SDK, prompt, parameters, cleaning
   mistral.py    mistralai SDK, parameters, cleaning
   classify/     auto mode classifiers, run in the markdown pool (specs/ocr-auto.md)
-server/services/ocr.py   OcrService(render, convert, markdown): configured, resolve(backend), accepts, read(document, workspace, target, chunking, chunks_target, pages, document_target, images, backend)
+server/services/ocr.py   OcrService(render, convert, markdown): resolve(name), accepts, read(document, workspace, target, chunking, chunks_target, pages, document_target, images, backend)
 ```
 
 - **Layering:** `server/ocr/` imports stdlib and third-party only, like `utils/`; only `services/ocr.py` (adapters),
@@ -140,12 +140,11 @@ server/services/ocr.py   OcrService(render, convert, markdown): configured, reso
 
 ### Rendering
 
-- `RenderService.page` as is, one page per task: `RenderSpec(dpi=200, fit=contain, format=jpeg)` plus a new
-  `max_pixels` in `plan()`. `dpi` and `max_pixels` come from the adapter.
+- `RenderService.page` as is, one page per task: `RenderSpec(dpi=200, fit=contain, format=jpeg)` with
+  `max_pixels`. `dpi` and `max_pixels` come from the adapter.
 - `max_pixels` 4,718,592 (`4608 * 32 * 32`, Qwen3-VL cookbook maximum for markdown) is about 4,600 image tokens; with
   8,192 output tokens a page fits a 16k context. A4 at 200 dpi is 3.9 MP and is not reduced.
-- The PDF is reopened for each page. Measured on the host (warm cache, pool round trip excluded): 0.3 to 3.5 ms
-  against 15 to 124 ms of render and encode; 83 ms with 500,000 extra objects, 658 ms with a broken xref on top.
+- The PDF is reopened for each page: opening it is cheap next to the render and encode, but for huge or broken files.
   todo: render pages in batches if `Server-Timing` shows it matters.
 
 ### Scheduling
@@ -184,9 +183,9 @@ join by page number, write the .md, chunk in the markdown pool
 
 ```yaml
 ocr:                                    # absent: OCR is disabled
-  default: fast                         # required, a name in backends
+  default: qwen                         # required, a name in backends
   backends:
-    fast:
+    qwen:
       type: qwen                        # qwen | mistral
       model: Qwen/Qwen3-VL-8B-Instruct  # required for qwen, mistral defaults to mistral-ocr-latest
       url: http://vllm:8000/v1          # required for qwen, optional for mistral
@@ -194,13 +193,13 @@ ocr:                                    # absent: OCR is disabled
       concurrency: 8                    # pages in flight per container
       max_pages: 100                    # longest document, raise together with limits.deadline
       extra_body: {}                    # qwen only, merged verbatim into the request
-    accurate:
+    mistral:
       type: mistral
       api_key: ${MISTRAL_API_KEY}
 ```
 
 - Discriminated union on `type`, `api_key` is a `SecretStr`. Names follow the rule of
-  connector names; two backends may share a `type`.
+  connector names; two backends may share a `type`. Block ids derive from the name (`specs/blocks.md`).
 - `default` is required also with one backend, so adding a second never changes which one is used. A `default` missing
   from `backends` fails at startup.
 - Where a document may be sent stays the operator's decision: requests choose only among the listed backends. Any API

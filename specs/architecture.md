@@ -421,9 +421,9 @@ browser:
   sandbox: false           # see specs/browser.md
 
 ocr:                       # absent: readMode ocr is disabled, see specs/ocr.md
-  default: fast
+  default: qwen
   backends:
-    fast:
+    qwen:
       type: qwen
       model: Qwen/Qwen3-VL-8B-Instruct
       url: http://vllm:8000/v1

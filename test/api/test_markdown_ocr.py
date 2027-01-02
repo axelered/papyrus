@@ -24,7 +24,7 @@ MAX_PAGES = 4
 SIZES = [(72, 72), (72, 144), (72, 216)]
 PIXELS = ['200x200', '200x400', '200x600']
 
-Install = Callable[[OcrAdapter], OcrService]
+Install = Callable[..., OcrService]
 
 
 class FakePdfConvert:
@@ -44,13 +44,17 @@ class FakePdfConvert:
 
 @pytest.fixture
 def install(client: TestClient, request: pytest.FixtureRequest) -> Install:
-    def install(adapter: OcrAdapter, concurrency: int = 2) -> OcrService:
-        ocr = {'type': 'qwen', 'model': 'm', 'url': 'http://vllm/v1', 'max_pages': MAX_PAGES}
-        config = Config.model_validate({'ocr': ocr | {'concurrency': concurrency}}).ocr
+    def install(adapter: OcrAdapter, other: OcrAdapter | None = None) -> OcrService:
+        ocr = {'type': 'qwen', 'model': 'm', 'url': 'http://vllm/v1', 'max_pages': MAX_PAGES, 'concurrency': 2}
+        backends = {'main': ocr, 'other': ocr | {'max_pages': MAX_PAGES - 2}}
+        config = Config.model_validate({'ocr': {'default': 'main', 'backends': backends}}).ocr
+        adapters = {'main': adapter, 'other': other or FakeAdapter()}
         services = client.app.state.services
         # the fake LibreOffice of tests that ask for it, whatever the fixture order
         convert = request.getfixturevalue('convert') if 'convert' in request.fixturenames else services.convert
-        service = OcrService(config, services.render, convert, services.markdown, renders=1, adapter=adapter, backoff=0)
+        service = OcrService(
+            config, services.render, convert, services.markdown, renders=1, adapters=adapters, backoff=0
+        )
         client.app.state.services.ocr = service
         return service
 
@@ -99,7 +103,7 @@ def test_reads_every_pdf_page_in_order(
     assert body['result']['content'] == _pages(*PIXELS)
     assert body['source']['pageCount'] == 3
     assert 'title' not in body['source'] and 'width' not in body['source']
-    assert body['options'] == {'readMode': 'ocr', 'blocks': False, 'images': 'omit'}
+    assert body['options'] == {'readMode': 'ocr', 'ocr': {'backend': 'main'}, 'blocks': False, 'images': 'omit'}
     assert adapter.calls == 3
     assert _leftovers(work_dir) == []
 
@@ -243,7 +247,7 @@ def test_auto_reads_scans_with_ocr(client: TestClient, auth_headers: dict[str, s
 
     body = response.json()
     assert response.status_code == 200, response.text
-    assert body['options'] == {'readMode': 'ocr', 'blocks': False, 'images': 'omit'}
+    assert body['options'] == {'readMode': 'ocr', 'ocr': {'backend': 'main'}, 'blocks': False, 'images': 'omit'}
     assert body['result']['content'] == _pages('556x556')
     assert adapter.calls == 1
 
@@ -298,7 +302,7 @@ def test_auto_reads_images_and_presentations_with_ocr(
 ):
     body = _auto(client, auth_headers, name, content).json()
 
-    assert body['options'] == {'readMode': 'ocr', 'blocks': False, 'images': 'omit'}
+    assert body['options'] == {'readMode': 'ocr', 'ocr': {'backend': 'main'}, 'blocks': False, 'images': 'omit'}
 
 
 def test_auto_classifies_legacy_documents_once_modernized(
@@ -361,6 +365,74 @@ def test_chunks_of_pages_carry_their_number(client: TestClient, auth_headers: di
         (number, [pixels]) for number, pixels in enumerate(PIXELS, start=1)
     ]
     assert all('slide' not in chunk for chunk in body['chunks'])
+
+
+# - - - Backend choice
+
+
+def test_named_backend_reads_the_pages(client: TestClient, auth_headers: dict[str, str], install: Install):
+    main, other = FakeAdapter(), FakeAdapter(answer=lambda _: 'other')
+    install(main, other)
+    scan = samples.pdf_pages(SIZES[0])
+
+    named = _post(client, auth_headers, 'scan.pdf', scan, {'ocr': {'backend': 'other'}, 'blocks': True}).json()
+    default = _post(client, auth_headers, 'scan.pdf', scan, {'ocr': {}, 'blocks': True}).json()
+
+    assert named['result']['content'] == _pages('other')
+    assert (named['options']['ocr'], default['options']['ocr']) == ({'backend': 'other'}, {'backend': 'main'})
+    assert (main.calls, other.calls) == (1, 1)
+    # the same file read by another backend has other blocks, so other ids
+    assert named['document']['id'] != default['document']['id']
+
+
+def test_page_limit_is_the_one_of_the_backend(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
+    scan = samples.pdf_pages(*SIZES)
+
+    main = _post(client, auth_headers, 'scan.pdf', scan)
+    other = _post(client, auth_headers, 'scan.pdf', scan, {'ocr': {'backend': 'other'}})
+
+    assert main.status_code == 200, main.text
+    assert (other.status_code, other.json()['code']) == (413, 'too_many_pages')
+    assert f'at most {MAX_PAGES - 2}' in other.json()['detail']
+
+
+def test_backend_choice_does_not_turn_ocr_on(client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter):
+    options = {'readMode': 'auto', 'ocr': {'backend': 'other'}}
+
+    body = _post(client, auth_headers, 'data.csv', CSV, options).json()
+
+    assert body['options'] == {'readMode': 'text', 'blocks': False, 'images': 'omit'}
+
+
+def test_failure_never_falls_back_to_another_backend(
+    client: TestClient, auth_headers: dict[str, str], install: Install
+):
+    main = FakeAdapter()
+    install(main, FakeAdapter(OcrRejected('refused')))
+
+    response = _post(client, auth_headers, 'photo.png', samples.image('PNG'), {'ocr': {'backend': 'other'}})
+
+    assert (response.status_code, response.json()['code']) == (502, 'ocr_failed')
+    assert main.calls == 0
+
+
+@pytest.mark.parametrize('mode', ['text', 'auto', 'ocr'])
+def test_unknown_backend_fails_before_the_source_is_read(
+    client: TestClient, auth_headers: dict[str, str], adapter: FakeAdapter, mode: str
+):
+    # a private address: reading it would fail with source_forbidden
+    body = {'source': 'http://127.0.0.1/a.pdf', 'options': {'readMode': mode, 'ocr': {'backend': 'nope'}}}
+
+    response = client.post('/v1/markdown', headers=auth_headers, json=body)
+
+    assert (response.status_code, response.json()['code']) == (422, 'unknown_ocr_backend')
+    assert response.json()['detail'] == "OCR backend 'nope' is not configured"
+
+
+def test_named_backend_on_a_server_without_any(client: TestClient, auth_headers: dict[str, str]):
+    response = _post(client, auth_headers, 'data.csv', CSV, {'readMode': 'auto', 'ocr': {'backend': 'main'}})
+
+    assert (response.status_code, response.json()['code']) == (422, 'ocr_not_configured')
 
 
 # - - - Errors
@@ -558,5 +630,5 @@ def test_auto_classifies_the_selected_pages(client: TestClient, auth_headers: di
     scan = _ranged(client, auth_headers, 'mixed.pdf', content, None, '2').json()
 
     assert text['options'] == {'readMode': 'text', 'pageRange': '1', 'blocks': False, 'images': 'omit'}
-    assert scan['options'] == {'readMode': 'ocr', 'pageRange': '2', 'blocks': False, 'images': 'omit'}
+    assert (scan['options']['readMode'], scan['options']['pageRange']) == ('ocr', '2')
     assert adapter.calls == 1

@@ -14,9 +14,12 @@ from server.errors import (
     OcrRateLimited,
     ProcessingTimeout,
     TooManyPages,
+    UnknownOcrBackend,
 )
 from server.io.workspace import Workspace
 from server.ocr.base import OcrAdapter, OcrRejected, OcrThrottled, OcrTimeout, OcrTransient, OcrTruncated
+from server.ocr.mistral import MistralAdapter
+from server.ocr.qwen import QwenAdapter
 from server.services.detect import Document, lookup
 from server.services.ocr import ATTEMPTS, MAX_WAIT, OcrService
 from server.services.render import Raster, RenderSpec
@@ -65,12 +68,16 @@ def _service(
     timeout: float = 5,
     renders: int = 1,
     max_pages: int = 10,
+    other: OcrAdapter | None = None,
 ) -> OcrService:
     ocr = {'type': 'qwen', 'model': 'qwen-vl', 'url': 'http://vllm/v1', 'concurrency': concurrency}
-    config = Config.model_validate({'ocr': ocr | {'max_pages': max_pages}}).ocr
+    ocr |= {'max_pages': max_pages}
+    backends = {'main': ocr, 'other': ocr | {'concurrency': concurrency + 1}}
+    config = Config.model_validate({'ocr': {'default': 'main', 'backends': backends}}).ocr
+    adapters = {'main': adapter, 'other': other or FakeAdapter()}
     fake = cast(Any, render or FakeRender())
     return OcrService(
-        config, fake, cast(Any, None), cast(Any, None), renders=renders, adapter=adapter, timeout=timeout, backoff=0
+        config, fake, cast(Any, None), cast(Any, None), renders=renders, adapters=adapters, timeout=timeout, backoff=0
     )
 
 
@@ -78,9 +85,9 @@ def _pdf(tmp_path: Path) -> Document:
     return Document(tmp_path / 'scan.pdf', lookup('pdf'))
 
 
-async def _read(service: OcrService, workspace: Workspace, tmp_path: Path) -> str:
+async def _read(service: OcrService, workspace: Workspace, tmp_path: Path, backend: str = 'main') -> str:
     target = workspace.new_file('scan.md')
-    await service.read(_pdf(tmp_path), workspace, target, sha256=SHA)
+    await service.read(_pdf(tmp_path), workspace, target, backend=backend, sha256=SHA)
     return target.read_text(encoding='utf-8')
 
 
@@ -108,7 +115,9 @@ async def test_builds_the_document_blocks(workspace: Workspace, tmp_path: Path):
     service = _service(adapter, FakeRender(pages=3))
     target = workspace.new_file('scan.md')
 
-    await service.read(_pdf(tmp_path), workspace, target, pages=PageRange.parse('2-3'), sha256=SHA, images=True)
+    await service.read(
+        _pdf(tmp_path), workspace, target, pages=PageRange.parse('2-3'), backend='main', sha256=SHA, images=True
+    )
 
     content = target.read_text(encoding='utf-8')
     assert content.startswith('<!-- Page number: 2 -->\n\n# page-2\n\ntext\n\n<!-- Page number: 3 -->')
@@ -118,7 +127,7 @@ async def test_builds_the_document_blocks(workspace: Workspace, tmp_path: Path):
 async def test_reports_the_page_count(workspace: Workspace, tmp_path: Path):
     service = _service(FakeAdapter(), FakeRender(pages=2))
 
-    result = await service.read(_pdf(tmp_path), workspace, workspace.new_file('scan.md'), sha256=SHA)
+    result = await service.read(_pdf(tmp_path), workspace, workspace.new_file('scan.md'), backend='main', sha256=SHA)
 
     assert (result.page_count, result.width, result.title) == (2, None, None)
 
@@ -256,6 +265,34 @@ async def test_slot_is_free_while_waiting_for_a_retry(workspace: Workspace, tmp_
     await waiting
 
 
+async def test_a_full_backend_does_not_hold_the_others(workspace: Workspace, tmp_path: Path):
+    busy = FakeAdapter(gate=asyncio.Event())
+    service = _service(busy, concurrency=1, other=FakeAdapter(answer=lambda _: 'other'))
+    waiting = asyncio.create_task(_read(service, workspace, tmp_path))
+    await _settle(lambda: busy.in_flight == 1)
+
+    async with asyncio.timeout(2):
+        content = await _read(service, Workspace(tmp_path / 'other'), tmp_path, 'other')
+
+    assert content == '<!-- Page number: 1 -->\n\nother'
+    busy.gate.set()
+    await waiting
+
+
+@pytest.mark.parametrize(('backend', 'slots'), [('main', 2), ('other', 3)])
+async def test_each_backend_has_its_own_concurrency(backend: str, slots: int, workspace: Workspace, tmp_path: Path):
+    adapters = {name: FakeAdapter(gate=asyncio.Event()) for name in ('main', 'other')}
+    service = _service(adapters['main'], FakeRender(pages=5), concurrency=2, other=adapters['other'])
+    adapter = adapters[backend]
+
+    reading = asyncio.create_task(_read(service, workspace, tmp_path, backend))
+    await _settle(lambda: adapter.in_flight == slots)
+    adapter.gate.set()
+    await reading
+
+    assert (adapter.calls, adapter.peak) == (5, slots)
+
+
 async def test_cancelled_read_frees_its_slot(workspace: Workspace, tmp_path: Path):
     adapter = FakeAdapter(gate=asyncio.Event())
     service = _service(adapter, concurrency=1)
@@ -285,31 +322,43 @@ async def test_unconfigured_service_warms_and_rejects():
     service = OcrService(None, cast(Any, None), cast(Any, None), cast(Any, None), renders=1)
     await service.warm()
 
-    assert not service.configured
+    assert service.resolve(None) is None
     with pytest.raises(OcrNotConfigured):
-        _ = service.config
+        service.resolve('main')
     await service.aclose()
 
 
-@pytest.mark.parametrize(
-    ('ocr', 'adapter'),
-    [
-        ({'type': 'qwen', 'model': 'qwen-vl', 'url': 'http://unreachable.invalid/v1'}, 'QwenAdapter'),
-        ({'type': 'mistral', 'api_key': 'secret'}, 'MistralAdapter'),
-    ],
-)
-async def test_warm_builds_the_configured_adapter_offline(ocr: dict[str, str], adapter: str):
-    config = Config.model_validate({'ocr': ocr}).ocr
+async def test_resolves_the_default_and_named_backends():
+    service = _service(FakeAdapter())
+
+    assert (service.resolve(None), service.resolve('other')) == ('main', 'other')
+    with pytest.raises(UnknownOcrBackend, match="'nope'"):
+        service.resolve('nope')
+
+
+async def test_warm_builds_every_adapter_offline(monkeypatch: pytest.MonkeyPatch):
+    closed: list[str] = []
+
+    async def aclose(adapter: OcrAdapter) -> None:
+        closed.append(type(adapter).__name__)
+
+    monkeypatch.setattr(QwenAdapter, 'aclose', aclose)
+    monkeypatch.setattr(MistralAdapter, 'aclose', aclose)
+    backends = {
+        'qwen': {'type': 'qwen', 'model': 'qwen-vl', 'url': 'http://unreachable.invalid/v1'},
+        'mistral': {'type': 'mistral', 'api_key': 'secret'},
+    }
+    config = Config.model_validate({'ocr': {'default': 'qwen', 'backends': backends}}).ocr
     async with OcrService(config, cast(Any, None), cast(Any, None), cast(Any, None), renders=1) as service:
         await service.warm()
 
-        assert service.configured
-        assert type(service.adapter).__name__ == adapter
+    # only built adapters are closed
+    assert closed == ['QwenAdapter', 'MistralAdapter']
 
 
-async def test_close_closes_the_adapter():
-    adapter = FakeAdapter()
+async def test_close_closes_every_adapter():
+    adapters = [FakeAdapter(), FakeAdapter()]
 
-    await _service(adapter).aclose()
+    await _service(adapters[0], other=adapters[1]).aclose()
 
-    assert adapter.closed
+    assert all(adapter.closed for adapter in adapters)

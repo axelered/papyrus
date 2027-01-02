@@ -52,7 +52,7 @@ Lower `max_queue` when your requests are long, so a burst waits on other replica
 
 The model runs on its own server, so OCR adds little load to the container: one page render and one open request per page. The limits that matter:
 
-- `ocr.concurrency` is per container. Keep it times the number of replicas within what the backend accepts, or requests fail with `503 ocr_rate_limited`.
+- `concurrency` is per backend and per container. Keep it times the number of replicas within what the backend accepts, or requests fail with `503 ocr_rate_limited`.
 - OCR shares the render pool with render and thumbnail, and uses at most half of it, at least one worker.
 - A document takes about `pages / concurrency` times the seconds your model needs per page, longer when other OCR requests are running. Measure your model, then set `max_pages` so that the slowest document fits in `limits.deadline`: at 10 seconds per page, 100 pages with `concurrency: 8` take about 2 minutes.
 - Word and PowerPoint files are exported to PDF first and need a Convert worker.

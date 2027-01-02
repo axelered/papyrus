@@ -1,7 +1,7 @@
 import re
 import tempfile
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -12,6 +12,7 @@ from pydantic import (
     PositiveInt,
     SecretStr,
     field_validator,
+    model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -21,7 +22,8 @@ from server.utils.logs import LogFormat
 
 DEFAULT_CONFIG_PATH = Path('/etc/papyrus/config.yml')
 
-_CONNECTOR_NAME = r'^[a-z0-9][a-z0-9_-]*$'
+# of connectors and OCR backends
+Name = Annotated[str, Field(pattern=r'^[a-z0-9][a-z0-9_-]*$')]
 # browsers send Origin as scheme://host[:port], a trailing slash or path never matches
 _ORIGIN = r'^https?://[^/\s]+$'
 _URL = r'^https?://\S+$'
@@ -32,7 +34,8 @@ class ConfigError(Exception):
 
 
 class _Section(BaseModel):
-    model_config = ConfigDict(extra='forbid', frozen=True)
+    # inputs hidden: a startup error is logged, and a misplaced key would be printed with it
+    model_config = ConfigDict(extra='forbid', frozen=True, hide_input_in_errors=True)
 
 
 class WorkersConfig(_Section):
@@ -75,13 +78,13 @@ class BrowserConfig(_Section):
     javascript: bool = True
 
 
-class _OcrConfig(_Section):
+class _OcrBackend(_Section):
     # per container, replicas multiply it
     concurrency: PositiveInt = 8
     max_pages: PositiveInt = 100
 
 
-class QwenConfig(_OcrConfig):
+class QwenConfig(_OcrBackend):
     type: Literal['qwen']
     model: str = Field(min_length=1)
     url: str = Field(pattern=_URL)
@@ -89,14 +92,27 @@ class QwenConfig(_OcrConfig):
     extra_body: dict[str, Any] = Field(default_factory=dict)
 
 
-class MistralConfig(_OcrConfig):
+class MistralConfig(_OcrBackend):
     type: Literal['mistral']
     model: str = Field(default='mistral-ocr-latest', min_length=1)
     url: str | None = Field(default=None, pattern=_URL)
     api_key: SecretStr = Field(min_length=1)
 
 
-OcrConfig = Annotated[QwenConfig | MistralConfig, Field(discriminator='type')]
+OcrBackendConfig = Annotated[QwenConfig | MistralConfig, Field(discriminator='type')]
+
+
+class OcrConfig(_Section):
+    # always explicit, so adding a backend never changes which one reads
+    default: str
+    # the name is public: requests pick it, and block ids derive from it (specs/blocks.md)
+    backends: dict[Name, OcrBackendConfig]
+
+    @model_validator(mode='after')
+    def _check_default(self) -> Self:
+        if self.default not in self.backends:
+            raise ValueError(f'default {self.default!r} is not in backends')
+        return self
 
 
 class CorsConfig(_Section):
@@ -140,15 +156,7 @@ class Config(_Section):
     cors: CorsConfig = Field(default_factory=CorsConfig)
     locations: LocationsConfig = Field(default_factory=LocationsConfig)
     # todo: a discriminated union on `type` when a second storage type arrives
-    connectors: dict[str, S3Connector] = Field(default_factory=dict)
-
-    @field_validator('connectors')
-    @classmethod
-    def _check_connector_names(cls, value: dict[str, S3Connector]) -> dict[str, S3Connector]:
-        invalid = [name for name in value if not re.match(_CONNECTOR_NAME, name)]
-        if invalid:
-            raise ValueError(f'invalid connector names {invalid}, expected {_CONNECTOR_NAME}')
-        return value
+    connectors: dict[Name, S3Connector] = Field(default_factory=dict)
 
 
 class Settings(BaseSettings):

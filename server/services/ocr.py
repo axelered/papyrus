@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 
 from tenacity import AsyncRetrying, RetryCallState, retry_if_exception, stop_after_attempt, wait_random_exponential
@@ -8,7 +8,7 @@ from tenacity import AsyncRetrying, RetryCallState, retry_if_exception, stop_aft
 from server.blocks.block import CodeBlock, PageBlock, PagedDocument, TextBlock
 from server.blocks.markdown import MARKER
 from server.blocks.serialize import to_markdown
-from server.config import MistralConfig, OcrConfig
+from server.config import MistralConfig, OcrBackendConfig, OcrConfig
 from server.errors import (
     OcrFailed,
     OcrNotConfigured,
@@ -16,6 +16,7 @@ from server.errors import (
     PageOutOfRange,
     ProcessingTimeout,
     TooManyPages,
+    UnknownOcrBackend,
     UnreadableFile,
 )
 from server.io.workspace import Workspace
@@ -59,8 +60,28 @@ SINGLE_PAGE = IMAGES - {FormatLabel.TIFF}
 logger = logging.getLogger('papyrus.ocr')
 
 
+class _Backend:
+    """A configured backend: its own slots, and its adapter built on first use"""
+
+    def __init__(self, config: OcrBackendConfig, adapter: OcrAdapter | None):
+        self.config = config
+        self.slots = asyncio.Semaphore(config.concurrency)
+        self._adapter = adapter
+
+    @property
+    def adapter(self) -> OcrAdapter:
+        if self._adapter is None:
+            self._adapter = _create(self.config)
+        return self._adapter
+
+    async def aclose(self) -> None:
+        adapter, self._adapter = self._adapter, None
+        if adapter is not None:
+            await adapter.aclose()
+
+
 class OcrService(Service):
-    """Reads documents from their page images with the configured backend (specs/ocr.md)"""
+    """Reads documents from their page images with one of the configured backends (specs/ocr.md)"""
 
     def __init__(
         self,
@@ -69,45 +90,41 @@ class OcrService(Service):
         convert: ConvertService,
         markdown: MarkdownService,
         renders: int,
-        adapter: OcrAdapter | None = None,
+        adapters: Mapping[str, OcrAdapter] | None = None,
         timeout: float = TIMEOUT,
         backoff: float = 1,
     ):
-        self._config = config
+        self._default = config.default if config else None
+        adapters = adapters or {}
+        self._backends = (
+            {name: _Backend(backend, adapters.get(name)) for name, backend in config.backends.items()} if config else {}
+        )
         self._render = render
         self._convert = convert
         self._markdown = markdown
-        self._adapter = adapter
         self._timeout = timeout
         self._backoff = wait_random_exponential(multiplier=backoff, max=MAX_WAIT)
-        self._slots = asyncio.Semaphore(config.concurrency if config else 1)
-        # held around every OCR render, so slow documents cannot take the whole shared render pool
+        # held around every OCR render, whatever the backend, so slow documents cannot take the whole shared render pool
         self._renders = asyncio.Semaphore(renders)
 
-    @property
-    def configured(self) -> bool:
-        return self._config is not None
-
-    @property
-    def config(self) -> OcrConfig:
-        if self._config is None:
-            raise OcrNotConfigured('readMode ocr needs an OCR backend, this server has none')
-        return self._config
-
-    @property
-    def adapter(self) -> OcrAdapter:
-        if self._adapter is None:
-            self._adapter = _create(self.config)
-        return self._adapter
+    def resolve(self, name: str | None) -> str | None:
+        """The backend to read with, the default without a `name`; None when the server has no backend"""
+        if name is None:
+            return self._default
+        if not self._backends:
+            raise OcrNotConfigured(f'OCR backend {name!r} was requested, this server has none')
+        if name not in self._backends:
+            raise UnknownOcrBackend(f'OCR backend {name!r} is not configured')
+        return name
 
     def accepts(self, value: Format) -> bool:
         """Formats with pages; the others have no page image to read"""
         return value.label in FORMATS
 
     async def warm(self) -> None:
-        """Builds the client and never calls the backend: an OCR outage must not stop startup"""
-        if self._config is not None:
-            _ = self.adapter
+        """Builds every client and never calls a backend: an OCR outage must not stop startup"""
+        for configured in self._backends.values():
+            _ = configured.adapter
 
     async def read(
         self,
@@ -118,22 +135,25 @@ class OcrService(Service):
         chunks_target: Path | None = None,
         pages: PageRange | None = None,
         *,
+        backend: str,
         sha256: str,
         document_target: Path | None = None,
         images: bool = False,
     ) -> Extracted:
-        """Writes the pages read by the backend to `target` and chunks them (specs/ocr.md, Scheduling)
+        """Writes the pages read by `backend` to `target` and chunks them (specs/ocr.md, Scheduling)
 
         `pages` selects the pages to read: the first selected page is rendered first and tells the page count, the
         selection is checked against it and `max_pages` counts the selected pages (specs/liteparse.md, OCR). The
         markdown is serialized from the page blocks (specs/blocks.md), written as JSON to `document_target`; `images`
-        asks the backend for image bytes, `sha256` of the source as received keys the block ids.
+        asks the backend for image bytes, `sha256` of the source as received and the backend name key the block ids.
         """
+        configured = self._backends[backend]
+        max_pages = configured.config.max_pages
         source = await self._pdf(document, workspace)
         start = pages.spans[0][0] if pages is not None else 1
         with stage('render'):
             try:
-                first, raster = await self._render_page(source, workspace, start)
+                first, raster = await self._render_page(configured, source, workspace, start)
             except PageOutOfRange:
                 if start == 1:
                     raise UnreadableFile('the document has no pages') from None
@@ -143,25 +163,27 @@ class OcrService(Service):
             if pages is not None and pages.last > count:
                 raise PageOutOfRange(f'page {pages.last} is out of range, the document has {count} pages')
             numbers = list(pages.numbers(count)) if pages is not None else list(range(1, count + 1))
-            if len(numbers) > self.config.max_pages:
+            if len(numbers) > max_pages:
                 raise TooManyPages(
-                    f'{len(numbers)} pages selected, at most {self.config.max_pages} can be read'
+                    f'{len(numbers)} pages selected, at most {max_pages} can be read'
                     if pages is not None
-                    else f'the document has {count} pages, at most {self.config.max_pages} can be read'
+                    else f'the document has {count} pages, at most {max_pages} can be read'
                 )
         except (PageOutOfRange, TooManyPages):
             first.unlink(missing_ok=True)
             raise
 
         async def read(number: int) -> PageBlock:
-            page = await self._read_page(source, workspace, number, first if number == start else None, images)
+            page = await self._read_page(
+                configured, source, workspace, number, first if number == start else None, images
+            )
             page.index = number - 1
             return page
 
         with stage('pages'):
-            blocks = PagedDocument(children=await _in_order(read, numbers, self.config.concurrency))
+            blocks = PagedDocument(children=await _in_order(read, numbers, configured.config.concurrency))
         blocks.unit = 'Slide' if document.format.group == FormatGroup.PRESENTATION else 'Page'
-        markdown = to_markdown(blocks, sha256, self.adapter.name)
+        markdown = to_markdown(blocks, sha256, backend)
         target.write_text(markdown, encoding='utf-8', newline='')
         if document_target is not None:
             document_target.write_text(blocks.model_dump_json(), encoding='utf-8')
@@ -172,9 +194,8 @@ class OcrService(Service):
         return Extracted(page_count=raster.page_count, width=width, height=height)
 
     async def aclose(self) -> None:
-        adapter, self._adapter = self._adapter, None
-        if adapter is not None:
-            await adapter.aclose()
+        for configured in self._backends.values():
+            await configured.aclose()
 
     async def _pdf(self, document: Document, workspace: Workspace) -> Path:
         """Office documents as PDF, PDF and images as they are"""
@@ -185,22 +206,30 @@ class OcrService(Service):
             await self._convert.convert(document.path, pdf, ConvertFormat.PDF)
         return pdf
 
-    async def _render_page(self, source: Path, workspace: Workspace, number: int) -> tuple[Path, Raster]:
+    async def _render_page(
+        self, configured: _Backend, source: Path, workspace: Workspace, number: int
+    ) -> tuple[Path, Raster]:
         spec = RenderSpec(
             page=number,
             width=None,
             height=None,
-            dpi=self.adapter.dpi,
+            dpi=configured.adapter.dpi,
             fit=Fit.CONTAIN,
             format=ImageFormat.JPEG,
-            max_pixels=self.adapter.max_pixels,
+            max_pixels=configured.adapter.max_pixels,
         )
         image = workspace.new_file(f'page-{number}.jpg')
         async with self._renders:
             return image, await self._render.page(source, image, spec)
 
     async def _read_page(
-        self, source: Path, workspace: Workspace, number: int, image: Path | None, images: bool
+        self,
+        configured: _Backend,
+        source: Path,
+        workspace: Workspace,
+        number: int,
+        image: Path | None,
+        images: bool,
     ) -> PageBlock:
         """Blocks of page `number`, rendered inside the slot so the slots also bound the renders waiting
 
@@ -215,10 +244,10 @@ class OcrService(Service):
                 reraise=True,
             ):
                 with attempt:
-                    async with self._slots:
+                    async with configured.slots:
                         if image is None:
-                            image, _ = await self._render_page(source, workspace, number)
-                        return await self._call(image, images)
+                            image, _ = await self._render_page(configured, source, workspace, number)
+                        return await self._call(configured.adapter, image, images)
         except OcrError as e:
             raise _problem(number, e) from e
         finally:
@@ -226,10 +255,10 @@ class OcrService(Service):
                 image.unlink(missing_ok=True)
         raise AssertionError('unreachable: the last attempt returns or raises')
 
-    async def _call(self, image: Path, images: bool) -> PageBlock:
+    async def _call(self, adapter: OcrAdapter, image: Path, images: bool) -> PageBlock:
         try:
             async with asyncio.timeout(self._timeout):
-                page = await self.adapter.read(image, images)
+                page = await adapter.read(image, images)
         except TimeoutError:
             raise OcrTimeout(f'the OCR backend exceeded {self._timeout:g}s') from None
         for block in page.children:
@@ -267,8 +296,8 @@ async def _in_order(
     return pages
 
 
-def _create(config: OcrConfig) -> OcrAdapter:
-    # imported here: only the SDK of the configured backend is loaded
+def _create(config: OcrBackendConfig) -> OcrAdapter:
+    # imported here: only the SDKs of the configured types are loaded
     if isinstance(config, MistralConfig):
         from server.ocr.mistral import MistralAdapter
 

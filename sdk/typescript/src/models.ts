@@ -187,9 +187,14 @@ export const chunkingOptions = z.object({
   tokenizer,
 })
 
+export const ocrOptions = z.object({
+  backend: z.optional(z.string()),
+})
+
 export const markdownOptions = z.object({
   readMode,
   pageRange: z.optional(z.string()),
+  ocr: z.optional(ocrOptions),
   chunking: z.optional(chunkingOptions),
   blocks: z.boolean(),
   images: imageMode,
@@ -233,6 +238,8 @@ export const fillOptions = z.object({ flatten: z.boolean() })
 
 /** Token budget of every chunk, tokens of overlap between prose chunks, and the tokenizer counting them */
 export type ChunkingOptions = z.infer<typeof chunkingOptions>
+/** Which OCR backend of the server reads the pages, its default when left out; in a response the one used */
+export type OcrOptions = z.infer<typeof ocrOptions>
 /**
  * `readMode` in a response is the mode used, `text` or `ocr`: `auto` resolves per document, formats without pages fall back to `text`.
  * `pageRange` reads only those pages, from 1 (`'1-5,8'`): PDFs in every mode, other paged formats with `ocr`; a response echoes it normalized.
@@ -438,6 +445,7 @@ export const PROBLEM_CODES = [
   'too_many_pages',
   'unauthorized',
   'unknown_connector',
+  'unknown_ocr_backend',
   'unreadable_file',
   'unsupported_form',
   'unsupported_format',

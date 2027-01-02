@@ -17,12 +17,13 @@ from server.errors import (
     PageOutOfRange,
     PageRangeUnsupported,
     TooManyPages,
+    UnknownOcrBackend,
     UnreadableFile,
     UnsupportedFormat,
 )
 from server.services.markdown import CHUNKS
 from server.types.common import Encoding, FormatGroup, FormatLabel
-from server.types.markdown import ImageMode, MarkdownRequest, MarkdownResponse, ReadMode
+from server.types.markdown import ImageMode, MarkdownRequest, MarkdownResponse, OcrOptions, ReadMode
 from server.utils.digest import sha256_file
 from server.utils.timing import stage
 
@@ -53,6 +54,7 @@ router = APIRouter(prefix='/v1', tags=['markdown'], dependencies=[Depends(requir
         PageOutOfRange,
         PageRangeUnsupported,
         OcrNotConfigured,
+        UnknownOcrBackend,
         OcrFailed,
         OcrRateLimited,
     ),
@@ -61,6 +63,8 @@ async def markdown(request: Request) -> Response:
     services: Services = request.app.state.services
     async with op_context(request, MarkdownRequest) as op:
         options = op.model.options
+        # before the source is read: a wrong name fails also when the document needs no OCR
+        backend = services.ocr.resolve(options.ocr.backend if options.ocr else None)
         with stage('materialize'):
             source = await op.source.get(op.workspace)
         name = source.path.name
@@ -77,15 +81,15 @@ async def markdown(request: Request) -> Response:
         pages = options.pages
         # outside PDFs only OCR has pages, and auto must not let the content decide whether a request fails
         paged = pages is not None and document.format.label != FormatLabel.PDF
-        ocr_reads = services.ocr.configured and services.ocr.accepts(document.format)
+        ocr_reads = backend is not None and services.ocr.accepts(document.format)
         mode = options.read_mode
         if mode == ReadMode.OCR:
-            if not services.ocr.configured:
+            if backend is None:
                 raise OcrNotConfigured('readMode ocr needs an OCR backend, this server has none')
             if not services.ocr.accepts(document.format):
                 mode = ReadMode.TEXT  # fallback: formats without pages are read as text
         elif mode == ReadMode.AUTO:
-            if not services.ocr.configured or not services.ocr.accepts(document.format):
+            if backend is None or not services.ocr.accepts(document.format):
                 mode = ReadMode.TEXT  # fallback: no backend, or a format without pages
             elif document.format.group in OCR_ONLY:
                 mode = ReadMode.OCR  # images, presentations
@@ -112,6 +116,7 @@ async def markdown(request: Request) -> Response:
                         options.chunking,
                         chunks_target,
                         pages,
+                        backend=backend,
                         sha256=sha256,
                         document_target=document_target,
                         images=images,
@@ -142,7 +147,9 @@ async def markdown(request: Request) -> Response:
 
         response = MarkdownResponse(
             source=source_of(name, original, source, **asdict(result)),
-            options=options.model_copy(update={'read_mode': mode}),
+            options=options.model_copy(
+                update={'read_mode': mode, 'ocr': OcrOptions(backend=backend) if mode == ReadMode.OCR else None}
+            ),
             result=result_of(target, FormatLabel.MARKDOWN),
             chunks=CHUNKS.validate_json(chunks_target.read_bytes()) if chunks_target else None,
             document=PagedDocument.model_validate_json(document_target.read_bytes()) if document_target else None,

@@ -84,7 +84,7 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 
 | Method | Response | Own parameters |
 |---|---|---|
-| `markdown` | `MarkdownResponse` | `read_mode`, `chunking` |
+| `markdown` | `MarkdownResponse` | `read_mode`, `page_range`, `ocr`, `chunking`, `blocks`, `images` |
 | `render` | `RenderResponse` | render options |
 | `thumbnail` | `ThumbnailResponse` | thumbnail options |
 | `screenshot(url)` | `ScreenshotResponse` | screenshot options |
@@ -96,7 +96,7 @@ with Papyrus(base_url='http://127.0.0.1:8000', api_key='dev') as client:
 | `health` | `StatusResponse` | none |
 | `ready` | `bool` | none |
 
-- Options are flat keyword arguments in snake_case. Only arguments that are not `None` are sent, so defaults stay the server's. `ChunkingOptions` is dumped with `exclude_unset`.
+- Options are flat keyword arguments in snake_case. Only arguments that are not `None` are sent, so defaults stay the server's. `ChunkingOptions` and `OcrOptions` mirror the nested wire options and are dumped with `exclude_unset`.
 - Enum parameters accept the enum or its literal value (`ImageFormat | Literal['png', 'jpeg', 'webp']`).
 - The SDK does not validate options: bounds and combinations are the server's `422`.
 

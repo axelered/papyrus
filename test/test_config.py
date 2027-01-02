@@ -74,14 +74,11 @@ def test_accepts_bcp47_locales(locale: str | None):
         'http: { locale: italian }',
         "http: { locale: '' }",
         'ocr: {}',
-        'ocr: { type: dots, model: m, url: "http://vllm/v1" }',
-        'ocr: { type: qwen, model: m }',
-        'ocr: { type: qwen, url: "http://vllm/v1" }',
-        'ocr: { type: qwen, model: m, url: vllm }',
-        'ocr: { type: qwen, model: m, url: "http://vllm/v1", api_key: "" }',
-        'ocr: { type: qwen, model: m, url: "http://vllm/v1", concurrency: 0 }',
-        'ocr: { type: mistral }',
-        'ocr: { type: mistral, api_key: k, extra_body: {} }',
+        'ocr: { type: mistral, api_key: k }',
+        'ocr: { default: a, backends: {} }',
+        'ocr: { backends: { a: { type: mistral, api_key: k } } }',
+        'ocr: { default: b, backends: { a: { type: mistral, api_key: k } } }',
+        'ocr: { default: Bad.Name, backends: { Bad.Name: { type: mistral, api_key: k } } }',
     ],
 )
 def test_rejects_invalid_config(content: str):
@@ -89,14 +86,53 @@ def test_rejects_invalid_config(content: str):
         _parse(content)
 
 
+@pytest.mark.parametrize(
+    'backend',
+    [
+        '{ type: dots, model: m, url: "http://vllm/v1" }',
+        '{ type: qwen, model: m }',
+        '{ type: qwen, url: "http://vllm/v1" }',
+        '{ type: qwen, model: m, url: vllm }',
+        '{ type: qwen, model: m, url: "http://vllm/v1", api_key: "" }',
+        '{ type: qwen, model: m, url: "http://vllm/v1", concurrency: 0 }',
+        '{ type: mistral }',
+        '{ type: mistral, api_key: k, extra_body: {} }',
+    ],
+)
+def test_rejects_invalid_ocr_backend(backend: str):
+    with pytest.raises(ValidationError):
+        _parse(f'ocr: {{ default: a, backends: {{ a: {backend} }} }}')
+
+
+@pytest.mark.parametrize(
+    'content',
+    [
+        # the layout before named backends
+        'ocr: { type: mistral, api_key: secret-key }',
+        'ocr: { default: a, backends: { a: { type: mistral, apikey: secret-key } } }',
+        'connectors: { prod: { type: s3, access_key_id: id, secret_key: secret-key } }',
+    ],
+)
+def test_config_errors_never_print_secrets(content: str):
+    with pytest.raises(ValidationError) as error:
+        _parse(content)
+
+    assert 'secret-key' not in str(error.value)
+
+
 def test_ocr_is_off_by_default():
     assert Config().ocr is None
 
 
 def test_parses_ocr_backends():
-    qwen = _parse('ocr: { type: qwen, model: qwen-vl, url: "http://vllm:8000/v1", extra_body: { top_k: 1 } }').ocr
-    mistral = _parse('ocr: { type: mistral, api_key: secret, max_pages: 5 }').ocr
+    ocr = _parse(
+        'ocr: { default: fast, backends: {'
+        ' fast: { type: qwen, model: qwen-vl, url: "http://vllm:8000/v1", extra_body: { top_k: 1 } },'
+        ' accurate: { type: mistral, api_key: secret, max_pages: 5 } } }'
+    ).ocr
 
+    assert ocr is not None and ocr.default == 'fast'
+    qwen, mistral = ocr.backends['fast'], ocr.backends['accurate']
     assert isinstance(qwen, QwenConfig) and isinstance(mistral, MistralConfig)
     assert (qwen.api_key, qwen.extra_body, qwen.concurrency, qwen.max_pages) == (None, {'top_k': 1}, 8, 100)
     assert (mistral.model, mistral.url, mistral.max_pages) == ('mistral-ocr-latest', None, 5)

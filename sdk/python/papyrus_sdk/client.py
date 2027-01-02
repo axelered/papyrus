@@ -24,6 +24,7 @@ from papyrus_sdk.models import (
     Locator,
     MarkdownResponse,
     MergeResponse,
+    OcrOptions,
     ReadMode,
     RenderResponse,
     ScreenshotResponse,
@@ -97,6 +98,7 @@ class Papyrus:
         filename: str | None = None,
         read_mode: ReadModeName | None = None,
         page_range: str | None = None,
+        ocr: OcrOptions | None = None,
         chunking: ChunkingOptions | None = None,
         blocks: bool | None = None,
         images: ImageModeName | None = None,
@@ -106,6 +108,7 @@ class Papyrus:
         """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`
 
         `page_range` reads only those pages, from 1 (`"1-5,8"`): PDFs in every mode, other paged formats with `ocr`.
+        `ocr` names the OCR backend that reads the pages, `read_mode` still decides whether OCR runs.
         `blocks` adds `document`, the pages as typed blocks with offsets and, for PDFs and Mistral OCR, bounding boxes;
         `images="embed"` puts the image bytes in it.
         """
@@ -113,6 +116,7 @@ class Papyrus:
         options = {
             'read_mode': read_mode,
             'page_range': page_range,
+            'ocr': ocr,
             'chunking': chunking,
             'blocks': blocks,
             'images': images,
@@ -376,6 +380,7 @@ class AsyncPapyrus:
         filename: str | None = None,
         read_mode: ReadModeName | None = None,
         page_range: str | None = None,
+        ocr: OcrOptions | None = None,
         chunking: ChunkingOptions | None = None,
         blocks: bool | None = None,
         images: ImageModeName | None = None,
@@ -385,6 +390,7 @@ class AsyncPapyrus:
         """Markdown of a document or web page, from its text or page images per `read_mode`, chunked with `chunking`
 
         `page_range` reads only those pages, from 1 (`"1-5,8"`): PDFs in every mode, other paged formats with `ocr`.
+        `ocr` names the OCR backend that reads the pages, `read_mode` still decides whether OCR runs.
         `blocks` adds `document`, the pages as typed blocks with offsets and, for PDFs and Mistral OCR, bounding boxes;
         `images="embed"` puts the image bytes in it.
         """
@@ -392,6 +398,7 @@ class AsyncPapyrus:
         options = {
             'read_mode': read_mode,
             'page_range': page_range,
+            'ocr': ocr,
             'chunking': chunking,
             'blocks': blocks,
             'images': images,

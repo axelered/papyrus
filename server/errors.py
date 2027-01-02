@@ -44,7 +44,7 @@ class ImageTooLarge(SourceTooLarge):
 
 
 class TooManyPages(SourceTooLarge):
-    """Document has more pages than ocr.max_pages"""
+    """Document has more pages than max_pages of the OCR backend"""
 
     code = 'too_many_pages'
 
@@ -110,9 +110,15 @@ class UnknownConnector(ProblemError):
 
 
 class OcrNotConfigured(ProblemError):
-    """readMode ocr without an OCR backend in the config"""
+    """readMode ocr, or a named OCR backend, without an OCR backend in the config"""
 
     status, code = 422, 'ocr_not_configured'
+
+
+class UnknownOcrBackend(ProblemError):
+    """options.ocr.backend names a backend missing from the config"""
+
+    status, code = 422, 'unknown_ocr_backend'
 
 
 class ProcessingFailed(ProblemError):

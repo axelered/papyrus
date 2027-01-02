@@ -100,7 +100,7 @@ const client = new Papyrus({
 
 - Names are camelCase as on the wire, no conversion.
 - The client takes its own four fields and sends all the others: a typo in plain JavaScript is the server's `422`, never ignored. `undefined` is not sent.
-- Input option types are `Partial` of the echoed options (`Partial<RenderOptions>`, `chunking` included), so every option is written once.
+- Input option types are `Partial` of the echoed options (`Partial<RenderOptions>`, `chunking` and `ocr` included), so every option is written once.
 
 - `cut(input, { ranges })` takes Page Range strings or `{ pageRange, destination }`; `merge(items, options)` takes inputs or `{ input, pageRange, filename }` (`specs/sdk-python.md`, Cut and Merge).
 

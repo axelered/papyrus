@@ -291,11 +291,18 @@ class ChunkingOptions(ApiModel):
     tokenizer: Tokenizer = Tokenizer.O200K_BASE
 
 
+class OcrOptions(ApiModel):
+    backend: str | None = None
+    """Name of an OCR backend of the server, its default when None; in a response the one used"""
+
+
 class MarkdownOptions(ApiModel):
     read_mode: ReadMode = ReadMode.AUTO
     """ In a response the mode used, `text` or `ocr`; formats without pages fall back to `text` """
     page_range: str | None = None
     """ Pages read, from 1, normalized by the server (`8, 1-3` is `1-3,8`) """
+    ocr: OcrOptions | None = None
+    """ In a response only when the document was read with `ocr` """
     chunking: ChunkingOptions | None = None
     blocks: bool = False
     """ Adds `document`: the pages as typed blocks with offsets into `result.text` """

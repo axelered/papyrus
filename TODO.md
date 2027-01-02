@@ -66,8 +66,6 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### OCR (spec: `specs/ocr.md`)
 
-- [ ] 1. Named OCR backends (`mistral` and `qwen`), chosen per request (done: Backend Choice, Configuration)
-  - Breaking: replaces the single `ocr` section (`ocr.type`), announce it in the release notes
 - [!] Caller keys in requests
 - [!] Quality and speed on real documents, hidden slides in the PDF export
 - [!] `options.onPageError: skip`
@@ -106,7 +104,7 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 - [x] Op file rule: JSON document as file and destination output when data sections are present (chunking)
 - [x] OpenAPI: named components, `Problem` with generated `code` enum, per-route errors, multipart encoding, spec validator test, `scripts/openapi.py`
 - [x] Bruno docs to camelCase and the new shapes
-- [ ] Tag `v0.3.0` and announce the breaking change in the release notes
+- [ ] Tag `v0.3.0` and announce the breaking changes in the release notes: the wire contract, and `ocr` with named `backends` instead of `ocr.type`
 - [!] Metadata for `output=file` responses, opt-in data URI content
 - [ ] `sha256` in `FileInfo`, filled for `source` and `result` by every operation
 - [x] Error codes aligned with idp: `retryable` on every problem, `422 unreadable_file` split from `unsupported_format`, `422 file_too_complex` for local pool timeouts; SDKs, docs, Bruno

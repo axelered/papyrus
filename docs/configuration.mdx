@@ -82,25 +82,32 @@ These settings apply to URL sources and to everything a screenshot page loads.
 
 ## OCR
 
-A vision model on a remote server reads page images. With this section, Markdown requests in the default `readMode: auto` send it scans, images and presentations, and `readMode: ocr` sends it every page. Without it OCR is off: `auto` reads every document as text, `ocr` fails with `422 ocr_not_configured`, and no document leaves the server. A deployment has one backend, and requests cannot choose another. [OCR](./ocr#choose-a-backend) compares the two.
+A vision model on a remote server reads page images. With this section, Markdown requests in the default `readMode: auto` send it scans, images and presentations, and `readMode: ocr` sends it every page. Without it OCR is off: `auto` reads every document as text, `ocr` fails with `422 ocr_not_configured`, and no document leaves the server. [OCR](./ocr#choose-a-backend) compares the two types of backend.
 
-With a Qwen VL model on any OpenAI-compatible server, such as vLLM, Ollama or OpenRouter:
-
-```yaml
-ocr:
-  type: qwen
-  model: Qwen/Qwen3-VL-8B-Instruct
-  url: http://vllm:8000/v1
-  api_key: ${OCR_API_KEY}
-```
-
-With Mistral OCR:
+List one or more backends under names of your choice. This example has a Qwen VL model on an OpenAI-compatible server, such as vLLM, Ollama or OpenRouter, and Mistral OCR:
 
 ```yaml
 ocr:
-  type: mistral
-  api_key: ${MISTRAL_API_KEY}
+  default: qwen
+  backends:
+    qwen:
+      type: qwen
+      model: Qwen/Qwen3-VL-8B-Instruct
+      url: http://vllm:8000/v1
+      api_key: ${QWEN_API_KEY}
+    mistral:
+      type: mistral
+      api_key: ${MISTRAL_API_KEY}
 ```
+
+| Key | Meaning |
+|---|---|
+| `default` | Name of the backend for requests that name none. Required, also with one backend |
+| `backends` | The backends by name: lowercase letters, digits, `-` and `_`, starting with a letter or digit |
+
+A request picks a backend with `options.ocr.backend`, and any API key can pick any of them. List only backends that every caller may send documents to. The `id` of document [blocks](./markdown#cite-and-highlight-with-blocks) derives from the backend name, so renaming a backend changes the ids of what it reads from then on.
+
+Each backend takes these keys:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -108,11 +115,11 @@ ocr:
 | `model` | `mistral-ocr-latest` | Model name on the server. Required for `qwen` |
 | `url` | Mistral API | Base URL of the API, private addresses included. Required for `qwen`, optional for `mistral` |
 | `api_key` | none | Key of the backend. Required for `mistral` |
-| `concurrency` | `8` | Pages read at once by one container; every replica adds its own |
-| `max_pages` | `100` | Longest document read with OCR. Longer ones are read as text in `auto` and fail with `413 too_many_pages` in `ocr`. Raise `limits.deadline` with it |
+| `concurrency` | `8` | Pages read at once from this backend by one container; every replica adds its own |
+| `max_pages` | `100` | Longest document read with this backend. Longer ones are read as text in `auto` and fail with `413 too_many_pages` in `ocr`. Raise `limits.deadline` with it |
 | `extra_body` | `{}` | `qwen` only. Extra fields sent with every call, for example `chat_template_kwargs: {enable_thinking: false}` to turn off reasoning on vLLM |
 
-The backend is not contacted at startup, so its outages do not affect `/ready`. See [security](./security#ocr) for where documents go.
+Backends are not contacted at startup, so their outages do not affect `/ready`. See [security](./security#ocr) for where documents go.
 
 ## CORS
 
