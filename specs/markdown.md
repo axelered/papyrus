@@ -7,6 +7,7 @@ service conventions of `specs/architecture.md`.
 ## Contract
 
 - Request: the common `OpRequest` fields plus `options.readMode` (`text` | `ocr`, see `specs/ocr.md`),
+  `options.ocr.backend` (optional, `specs/ocr.md`, Backend Choice),
   `options.chunking` (optional, see `specs/chunking.md`) and `options.blocks`, `options.images` (`specs/blocks.md`).
 - Every reader builds the document as blocks; the markdown is serialized from them (`specs/blocks.md`).
 - `output` defaults to `json`. Responses follow `specs/api.md`: `source.title` is the extracted title, `result` is

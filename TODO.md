@@ -66,8 +66,8 @@ Roadmap and tickets of Papyrus. Specs live in `specs/`, and each lists its known
 
 ### OCR (spec: `specs/ocr.md`)
 
-- [ ] Named OCR backends (`mistral` and `qwen`): replace the single `ocr` section with `ocr.default` and `ocr.backends.<name>`, selected per request with `options.ocr.backend`; `concurrency` and `max_pages` per backend, per container; no keys or URLs in requests
-- [ ] Pass the provider's `Retry-After` through `503 ocr_rate_limited`, now always 30 s
+- [ ] 1. Named OCR backends (`mistral` and `qwen`), chosen per request (done: Backend Choice, Configuration)
+  - Breaking: replaces the single `ocr` section (`ocr.type`), announce it in the release notes
 - [!] Caller keys in requests
 - [!] Quality and speed on real documents, hidden slides in the PDF export
 - [!] `options.onPageError: skip`

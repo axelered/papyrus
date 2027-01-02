@@ -154,7 +154,7 @@ The problem+json shape of `specs/architecture.md` is unchanged except for camelC
   operation by `4XX` and `5XX` Problem responses (OpenAPI status ranges; explicit statuses take precedence) instead
   of being repeated per route, so each reference page shows the errors that matter for it.
 - Routes list only their own errors, as error classes: markdown `UnsupportedFormat`, `UnreadableFile`,
-  `ImageTooLarge`, `TooManyPages`, `OcrNotConfigured`, `OcrFailed`, `OcrRateLimited`; thumbnail and render
+  `ImageTooLarge`, `TooManyPages`, `OcrNotConfigured`, `UnknownOcrBackend`, `OcrFailed`, `OcrRateLimited`; thumbnail and render
   `UnsupportedFormat`, `UnreadableFile`, `ImageTooLarge`, `PageOutOfRange`; convert `UnsupportedFormat`, `UnreadableFile`; cut `UnsupportedFormat`, `UnreadableFile`, `PageOutOfRange`, `ResultTooLarge`; merge `UnsupportedFormat`, `UnreadableFile`, `PageOutOfRange`; screenshot none.
 - A listed status carries every code it can return, shared ones included (render `422`: `page_out_of_range`,
   `validation_error`, `unsupported_uri`, `unknown_connector`). Headers come from the error classes' `headers()`;

@@ -11,11 +11,12 @@ so scans get read and born-digital files keep the exact text. Extends `specs/ocr
 | `readMode` | `text` \| `auto` \| `ocr`    | `auto`  |
 
 - `options.readMode` in the response is the resolved mode, `text` or `ocr`, never `auto` (`specs/api.md`: options
-  report how the document was processed). It names the engine: markitdown or the configured backend.
+  report how the document was processed). With `ocr`, `options.ocr.backend` names the
+  backend that read it (`specs/ocr.md`, Backend Choice).
 - The document class is logged at info with the request, not returned: classes and thresholds stay internal.
   todo: a response field (`source.contentClass`) if clients ask why a document was read with OCR.
-- With a backend configured, documents of clients that never asked for OCR are now sent to it, a third party with
-  `mistral`: stated in `config.example.yml` and the docs.
+- With a backend configured, documents of clients that never asked for OCR are now sent to the default one, a third
+  party with `mistral`: stated in `config.example.yml` and the docs.
 
 ## Routing
 
@@ -23,6 +24,9 @@ The routing is the business logic of `api/markdown.py` and stays inline, one `if
 report what they can read.
 
 ```python
+# the requested name or the default, None without backends; an unknown name fails before any work
+backend = ocr.resolve(options.ocr.backend if options.ocr else None)
+
 document = await detect.detect(source.path)
 # todo: for mode=OCR modernize can be skipped, office files are converted to PDF anyway
 document = await convert.modernize(document, workspace)
@@ -43,7 +47,7 @@ elif mode == ReadMode.AUTO:
 
 if mode == ReadMode.OCR:
     try:
-        result = await ocr.read(document, workspace, target, options.chunking, chunks_target)
+        result = await ocr.read(document, workspace, target, options.chunking, chunks_target, backend=backend)
     except TooManyPages:
         if options.read_mode != ReadMode.AUTO:
             raise
@@ -73,7 +77,7 @@ if mode == ReadMode.TEXT:
 |----------------------------|-----------------------------------------------------------------------------------------|
 | `ConvertService.modernize` | `doc`, `rtf`, `odt` to `docx`; `ppt`, `odp` to `pptx`; `ods` to `xlsx`; others as is. Returns `Document(path, lookup(label))`, no second detection. Owns the former `CONVERSIONS` |
 | `MarkdownService`          | `accepts(format)` (former `MARKDOWN_FORMATS`), `read(document, target, chunking, chunks_target) -> Extracted` (markitdown or `fence_code`, chunking fused in the same worker call), `needs_ocr(document) -> bool` (logs the class), `chunk` |
-| `OcrService(render, convert, markdown)` | `configured`, `accepts(format)` (`pdf`, images, `docx`, `pptx`), `read(document, workspace, target, chunking, chunks_target) -> Extracted`: the whole OCR path of `specs/ocr.md` |
+| `OcrService(render, convert, markdown)` | `configured`, `resolve(name) -> str \| None` (the backend to use), `accepts(format)` (`pdf`, images, `docx`, `pptx`), `read(document, workspace, target, chunking, chunks_target, backend) -> Extracted`: the whole OCR path of `specs/ocr.md` |
 
 - `Extracted(title, page_count, width, height)` in `types/markdown.py`; the response `source` describes the detected
   original, filled with these facts.
@@ -91,7 +95,8 @@ Falls back to `text` only on facts known before any model call; a backend failur
 
 | Case                                | `auto`                       | `ocr`                              |
 |-------------------------------------|------------------------------|------------------------------------|
-| No backend configured               | `text`                       | `422 ocr_not_configured`           |
+| No backend configured               | `text`, `422 ocr_not_configured` when the request names one | `422 ocr_not_configured` |
+| Unknown backend name                | `422 unknown_ocr_backend`    | `422 unknown_ocr_backend`          |
 | More pages than the backend's `max_pages` | `text`, logged               | `413 too_many_pages`               |
 | Backend error, rate limit, timeout  | as `ocr`                     | `502`, `503`, `504` (`specs/ocr.md`) |
 | Format without pages                | `text`                       | `text`                             |

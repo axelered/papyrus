@@ -97,7 +97,7 @@ server/ocr/
   qwen.py       openai SDK, prompt, parameters, cleaning
   mistral.py    mistralai SDK, parameters, cleaning
   classify/     auto mode classifiers, run in the markdown pool (specs/ocr-auto.md)
-server/services/ocr.py   OcrService(render, convert, markdown): configured, accepts, read(document, workspace, target, chunking, chunks_target, pages, document_target, images)
+server/services/ocr.py   OcrService(render, convert, markdown): configured, resolve(backend), accepts, read(document, workspace, target, chunking, chunks_target, pages, document_target, images, backend)
 ```
 
 - **Layering:** `server/ocr/` imports stdlib and third-party only, like `utils/`; only `services/ocr.py` (adapters),
@@ -151,6 +151,7 @@ server/services/ocr.py   OcrService(render, convert, markdown): configured, acce
 ### Scheduling
 
 ```
+ocr.backend unknown? 422                         coordinator, before the source is read
 ocr not configured? 422                          coordinator, after detect
 render page 1 -> page count > max_pages? 413     before any model call
                                                  with pageRange: the first selected page, past the end 422,
@@ -204,7 +205,6 @@ ocr:                                    # absent: OCR is disabled
   from `backends` fails at startup.
 - Where a document may be sent stays the operator's decision: requests choose only among the listed backends. Any API
   Key can choose any of them, so two data perimeters are still two deployments.
-- Breaking: replaces the single `ocr` section (`ocr.type`), announced in the release notes.
 - `concurrency` is per container: replicas multiply it. No rate limit: a stateless replica counts only its own
   calls, so quotas and scheduling belong to the calling system, which follows `503 ocr_rate_limited`.
 - `warm()` builds every client and never calls a backend: an OCR outage must not stop startup or affect `/ready`.
